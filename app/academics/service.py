@@ -1467,9 +1467,15 @@ class TimetableService:
     ) -> dict:
         """Timetable a WHOLE term in one action: every offering that has no
         weekly slots yet gets auto-scheduled, trying each supplied room in turn
-        until one is free at a conflict-free time. Classes per week default to
-        the course's credit hours. Each offering is independent -- one that
-        cannot be placed is reported with the reason and never blocks the rest."""
+        until one is free at a conflict-free time. Classes a week follow the course
+        catalog: one theory class per theory credit hour and one lab per lab credit
+        hour (a 3+1 course: 3 theory classes + 1 lab), unless the section says
+        otherwise on the smart timetable. A lab is two back-to-back periods in a
+        lab room (rooms listed as labs under Timetable -> Rooms), on a day with no
+        theory class of that course. `sessions_per_week`, when given, sets the
+        number of THEORY classes; labs still follow the catalog. Each offering is
+        all or nothing and independent -- one that cannot be placed is reported
+        with the reason and never blocks the rest."""
         rooms = [r.strip() for r in rooms if r and r.strip()]
         if not rooms:
             raise BusinessRuleViolationError("Give at least one room to schedule into.")
@@ -1480,6 +1486,13 @@ class TimetableService:
         periods = await self.period_repo.list_all()
         if not periods:
             raise BusinessRuleViolationError("No periods have been defined yet — define at least one Period first.")
+        from app.academics.rooms import Room
+        from app.timetabling.labs import default_per_week, labs_for
+
+        lab_names = {r.name.lower() for r in (await self.session.execute(select(Room).where(Room.kind == "LAB", Room.is_active.is_(True)))).scalars()}
+        lab_rooms_listed = sorted((await self.session.execute(select(Room.name).where(Room.kind == "LAB", Room.is_active.is_(True)))).scalars())
+        theory_rooms = [r for r in rooms if r.lower() not in lab_names] or rooms      # labs are kept for labs, when listed
+        lab_rooms = [r for r in rooms if r.lower() in lab_names] or lab_rooms_listed or rooms
         scheduled, skipped, failed = [], [], []
         rows = []
         for o in offerings:
@@ -1489,14 +1502,25 @@ class TimetableService:
             if await self.slot_repo.list_for_offering(o.id):
                 skipped.append({"course_code": code, "section": section, "reason": "already has a timetable"})
                 continue
-            per_week = sessions_per_week or max(1, min(5, course.credit_hours if course else 3))
-            placement = await self._find_placement(o, per_week, rooms, periods)
-            if placement is None:
+            need = default_per_week(course, o)
+            labs = labs_for(o, need, course)
+            theory = need - labs
+            if sessions_per_week and not o.double_period:
+                theory = sessions_per_week
+            if theory + labs > 5:
                 failed.append({"course_code": code, "section": section,
-                               "reason": f"No {per_week}-day slot was free (teacher, students and a room) at any period. "
-                                         "Add rooms or periods, or reduce classes per week."})
+                               "reason": f"It needs {theory} theory classes and {labs} labs a week, more than one a weekday. Reduce them."})
                 continue
-            period, day_rooms = placement
+            day_rooms: dict = {}
+            period = None
+            if theory:
+                placement = await self._find_placement(o, theory, theory_rooms, periods)
+                if placement is None:
+                    failed.append({"course_code": code, "section": section,
+                                   "reason": f"No {theory}-day slot was free (teacher, students and a room) at any period. "
+                                             "Add rooms or periods, or reduce classes per week."})
+                    continue
+                period, day_rooms = placement
             try:
                 async with self.session.begin_nested():
                     generated = 0
@@ -1505,8 +1529,23 @@ class TimetableService:
                             course_offering_id=o.id, period_id=period.id, day_of_week=day, room=chosen_room, actor_id=actor_id
                         )
                         generated += count
-                scheduled.append({"course_code": code, "section": section, "room": ", ".join(sorted(set(day_rooms.values()))),
-                                  "classes_per_week": per_week, "sessions_generated": generated})
+                    lab_rooms_used = []
+                    if labs:
+                        found = await self._find_lab_placement(o, labs, lab_rooms, periods, avoid=set(day_rooms))
+                        if found is None:
+                            raise BusinessRuleViolationError(
+                                f"Its {labs} lab{'s' if labs > 1 else ''} (two back-to-back periods in a lab) could not be placed: no day "
+                                "without its theory class had two free periods in a row with a free lab. Add a lab or periods, "
+                                "or place the lab by hand. Nothing was placed for this course.")
+                        for day, p1, p2, lab_room in found:
+                            for p in (p1, p2):
+                                _slot, count = await self.create_slot(
+                                    course_offering_id=o.id, period_id=p.id, day_of_week=day, room=lab_room, actor_id=actor_id)
+                                generated += count
+                            lab_rooms_used.append(lab_room)
+                scheduled.append({"course_code": code, "section": section,
+                                  "room": ", ".join(sorted(set(day_rooms.values()) | set(lab_rooms_used))),
+                                  "classes_per_week": theory + labs, "theory": theory, "labs": labs, "sessions_generated": generated})
             except BusinessRuleViolationError as exc:
                 self._day_memo.clear()          # the rolled-back slots must not linger in the remembered lists
                 failed.append({"course_code": code, "section": section, "reason": exc.message})
@@ -1770,6 +1809,45 @@ class TimetableService:
             common = [r for r in rooms if all(r in usable[d] for d in chosen)]      # one room all week, if possible
             return period, {d: (common[0] if common else usable[d][0]) for d in chosen}
         return None
+
+    async def _find_lab_placement(self, offering: CourseOffering, labs: int, rooms: list[str], periods: list, *, avoid: set):
+        """Labs for the term tool: each lab is two back-to-back class periods (the second starting within 15 minutes of
+        the first's end) on a weekday with no other class of this course, with the teacher and students free for both
+        and one room free for both. Spread over the week where possible. Returns [(day, period1, period2, room)] or None."""
+        weekdays = [DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY]
+        cls = sorted([p for p in periods if p.kind == "CLASS"], key=lambda p: (p.start_time, p.period_number))
+
+        def _m(t):
+            return t.hour * 60 + t.minute
+
+        out: list = []
+        used = set(avoid)
+        # days farthest from the theory days first, so a lab does not sit next to them when it need not
+        order = sorted([d for d in weekdays if d not in used],
+                       key=lambda d: -min([abs(weekdays.index(d) - weekdays.index(x)) for x in used] or [9]))
+        for day in order:
+            if len(out) == labs:
+                break
+            day_periods = [p for p in cls if p.applies_on(day)]
+            for p1, p2 in zip(day_periods, day_periods[1:]):
+                if not 0 <= _m(p2.start_time) - _m(p1.end_time) <= 15:
+                    continue
+                taken: set = set()
+                ok = True
+                for p in (p1, p2):
+                    neighbours = await self._live_neighbours(offering, day, p.start_time, p.end_time)
+                    if await self._people_conflict(offering, neighbours, f"{day.value.title()} {{}}\u2013{{}}") is not None:
+                        ok = False
+                        break
+                    taken |= {sl.room for sl, _o in neighbours}
+                if not ok:
+                    continue
+                free = [r for r in rooms if r not in taken]
+                if free:
+                    out.append((day, p1, p2, free[0]))
+                    used.add(day)
+                    break
+        return out if len(out) == labs else None
 
     @silently                     # building a timetable in bulk: no message per class (app/notifications/changes.py)
     async def auto_assign(

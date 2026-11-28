@@ -514,7 +514,8 @@ class AutoScheduleTermRequest(BaseModel):
     term_label: str = Field(min_length=1, max_length=50)
     # Rooms to try, in order, for each course (a room already in use at that time is skipped).
     rooms: list[str] = Field(min_length=1, max_length=30)
-    # Classes per week for every course. Empty = use each course's credit hours (1-5).
+    # Theory classes a week for every course. Empty = as the course catalog says (theory credit hours); labs always
+    # follow the catalog / the section's setting.
     sessions_per_week: int | None = Field(default=None, ge=1, le=5)
 
 

@@ -19,6 +19,11 @@
         "kind": "improved",
         "for": "Everyone",
         "text": "Lab periods show a Lab label on the weekly timetable, the printed timetable, class lists and home pages, and in calendar files."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Courses → Auto-schedule the whole term follows the catalog too: a 3+1 course gets 3 theory classes and its lab as two back-to-back periods in a room listed as a lab, on another day. A course whose lab cannot fit is left out completely and listed, never half-placed."
       }
     ]
   },
