@@ -92,6 +92,29 @@
       try { const r = await api("POST", "/api/round"); toast("Checked. " + r.opened + " new, " + r.closed + " resolved, " + r.sent + " alerts sent."); await overview(); }
       catch (err) { toast(err.message); } e.target.disabled = false;
     });
+    let srvT = null;
+    async function drawSrv() {
+      try {
+        const r = await api("GET", "/api/server-portals");
+        $("#srv-body").innerHTML = r.portals.map(function (p) {
+          const btn = p.linked ? '<a class="ghost btn small" href="/institutes/' + p.institute_id + '">Linked ✓</a>'
+            : p.linking ? '<span class="pill warn">Linking… (within a minute)</span>'
+            : '<button type="button" class="primary small" data-link="' + esc(p.name) + '">Link</button>';
+          return "<tr><td><b>" + esc(p.title) + "</b><small>" + esc(p.name) + (p.demo ? " · demo" : "") + (p.enabled ? "" : " · switched off") + "</small></td>" +
+            "<td>" + esc(p.domain || "—") + "</td><td>" + btn + "</td></tr>";
+        }).join("") || '<tr><td colspan="3" class="muted">' + (r.ready ? "No portals listed yet: the server lists them every minute." : "The server's list is not here yet (it appears within a minute after the next deploy).") + "</td></tr>";
+        if (r.added && r.added.length) { toast("Added: " + r.added.join(", ")); overview(); }
+        clearTimeout(srvT);
+        if ($("#srv-dlg").open && r.portals.some(function (p) { return p.linking; })) srvT = setTimeout(drawSrv, 10000);
+      } catch (err) { $("#srv-err").textContent = err.message; $("#srv-err").hidden = false; }
+    }
+    $("#ov-srv").addEventListener("click", function () { $("#srv-err").hidden = true; $("#srv-dlg").showModal(); drawSrv(); });
+    $("#srv-body").addEventListener("click", async function (e) {
+      const b = e.target.closest("[data-link]"); if (!b) return;
+      b.disabled = true;
+      try { await api("POST", "/api/server-portals/" + encodeURIComponent(b.getAttribute("data-link")) + "/link"); await drawSrv(); }
+      catch (err) { $("#srv-err").textContent = err.message; $("#srv-err").hidden = false; b.disabled = false; }
+    });
     $("#ov-add").addEventListener("click", function () { $("#add-err").hidden = true; $("#add-form").reset(); $("#add-dlg").showModal(); });
     $("#add-form").addEventListener("submit", async function (e) {
       e.preventDefault();

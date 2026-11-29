@@ -11,6 +11,7 @@
 #   restart <name>             restart one institute's app, worker and sender (a few seconds)
 #   off <name> / on <name>     switch an institute off (data kept; updates skip it) / back on, on the version it had
 #   logs <name>                its recent warnings and errors, for the owner console (logs/<name>.txt)
+#   (link <name>, from the console only: "Add from this server", via sites.sh console-link-auto)
 #   requests                   carry out what the owner console asked for (every minute, from sites.sh jobs)
 #   build                      (deploy_all.sh) build the image from the code here and tag it with its version
 #   cleanup                    (deploy_all.sh) remove old version images no institute uses (the newest 3 are kept)
@@ -170,7 +171,7 @@ logs_one() {     # warnings and errors of the last 24 hours (app, worker, sender
 }
 
 # ---------------------------------------------------------------------- the owner console's requests
-# Each request is one small file the console writes in requests/: ACTION=approve|update|rollback|hold|release|restart|off|on|logs,
+# Each request is one small file the console writes in requests/: ACTION=approve|update|rollback|hold|release|restart|off|on|logs|link,
 # NAME=<institute>, IMAGE=<tag the owner saw>, REASON=<text>, ID=<number>. Everything is checked here again; the
 # result goes to done/<id>.env. One request at a time; a running rollout is never started twice.
 requests() {
@@ -196,6 +197,7 @@ requests() {
       off)      out="$(off_one "$name" 2>&1 | tee -a "$ROLLOUT_DIR/run.log")" || rc=$? ;;
       on)       out="$(on_one "$name" 2>&1 | tee -a "$ROLLOUT_DIR/run.log")" || rc=$? ;;
       logs)     out="$(logs_one "$name" 2>&1)" || rc=$? ;;
+      link)     out="$(bash "$CODE_DIR/scripts/server/sites.sh" console-link-auto "$name" 2>&1)" || rc=$? ;;
       *)        out="unknown action"; rc=2 ;;
     esac
     printf 'RESULT=%s\nACTION=%s\nNAME=%s\nAT=%s\nDETAIL=%s\n' "$([ "$rc" = 0 ] && echo OK || echo FAILED)" "$action" "$name" "$(date -u +%FT%TZ)" \
