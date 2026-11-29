@@ -52,7 +52,7 @@ async def test_menu_is_grouped_and_shell_has_phone_bar_and_no_api_docs_button(ap
     assert len(re.findall(r'<button type="button" class="drawer-group" aria-expanded="true" aria-controls="nav-g\d+">', html)) == 9
     assert 'id="nav-search"' in html and 'data-nav="students"' in html
     # rarely used setup pages: kept for the search (hidden), listed on Settings -> More tools
-    assert re.search(r'data-nav="backups"[^>]*hidden', html) and 'data-badge="approvals"' in html
+    assert re.search(r'data-nav="imports"[^>]*hidden', html) and 'data-badge="approvals"' in html
     assert 'class="bottom-nav"' in html
     assert len(re.findall(r'class="bottom-link', html)) == 5          # 4 quick links + More
     assert 'href="/docs"' not in html and "API Docs" not in html

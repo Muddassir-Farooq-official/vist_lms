@@ -756,7 +756,7 @@ THIS FILE HOLDS EVERYONE'S DATA (names, CNICs, phone numbers, fees, results). Ke
 
 TO RESTORE (on a server with the portal installed, see docs/multi-institute.md):
   1. Make an empty database and user for the institute (sites.sh add does this for a new institute).
-  2. pg_restore --no-owner --clean --if-exists -d "postgresql://USER:PASSWORD@HOST/DB" database/{inst}.dump
+  2. pg_restore --no-owner --clean --if-exists -d <that database's address, from its .env> database/{inst}.dump
   3. Copy everything in files/ into the institute's var/storage/ folder (owned by uid 1000).
   4. Start the institute and run the migrations (scripts/deploy.sh --site <name>): a newer version updates the
      database by itself.

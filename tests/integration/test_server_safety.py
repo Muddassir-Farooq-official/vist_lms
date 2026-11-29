@@ -61,9 +61,10 @@ async def test_backup_status_on_the_dashboard(db_session, monkeypatch):
     assert st["problem"] is None and not st["failed"] and st["detail"].startswith("database 12M")
 
 
-async def test_system_status_reports_the_backup(app_client, admin_user):
+async def test_system_status_no_longer_reports_the_backup(app_client, admin_user):
+    """Backups are the portal provider's (owner console): the institute's status box does not show them any more."""
     from tests.integration.test_fees import _login_admin
 
     await _login_admin(app_client)
     st = (await app_client.get("/api/v1/system/status")).json()
-    assert "backup" in st and st["backup"]["problem"] is None                   # tests do not run as production
+    assert "backup" not in st and all("backup" not in p.lower() for p in st["problems"])

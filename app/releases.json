@@ -6,7 +6,7 @@
     "summary": "Backups and Server health leave the administration's menu: your portal provider looks after the server and the nightly backups, and can make you a complete copy of your data at any time.",
     "changes": [
       {
-        "kind": "change",
+        "kind": "improved",
         "for": "Administrators",
         "text": "Backups and Server health are no longer in the menu, and backup or server alerts are no longer sent to administrators: your portal provider is told straight away instead. Ask your provider for a complete copy of your data whenever you need one."
       },
