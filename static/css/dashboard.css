@@ -4517,6 +4517,7 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 .pc-chip.NOT_CLEAR { background: #fde7e7; color: #b42318; }
 .pc-chip.EXCUSED { background: #fff4d6; color: #8a5a00; }
 .pc-chip.CLEAR { background: #e3f4ec; color: #1f6f54; }
+.pc-chip.NOT_PAID { background: #eceef2; color: #475467; }
 .pc-items { margin: 0; padding-left: 16px; font-size: 0.86rem; text-align: left; }
 #pc-body td, [data-tab-panel="clearance"] th { text-align: left; }
 .pc-items small { color: var(--text-secondary); }

@@ -167,3 +167,65 @@ async def test_settings_show_the_pay_clearance_rules(app_client, admin_user):
               "pay_clearance_lesson_topics", "pay_clearance_results", "pay_clearance_results_grace_days", "pay_clearance_results_lookback_days"):
         assert k in keys and keys[k]["ui"]["section"] == "Pay clearance"
     assert keys["pay_clearance_on"]["value"] == 0
+
+
+async def test_someone_who_left_counts_only_up_to_their_last_day(app_client, admin_user, db_session, monkeypatch):
+    """A teacher who left in the month is still paid for the days worked, so they are on the list -- but classes left on
+    their name after their last day are not theirs, and someone who left before the month is not checked at all."""
+    from app.employees.models import Employee, EmployeeStatus
+
+    monkeypatch.setattr(settings, "pay_clearance_on", 1)
+    team, ids = await _setup(app_client, db_session, admin_user)        # a's unmarked classes are on D(9) and D(10)
+    emp = await db_session.get(Employee, uuid.UUID(team["a"]["id"]))
+    emp.status, emp.left_on = EmployeeStatus.TERMINATED, D(5)            # left before both classes and the term's end + grace
+    await db_session.commit()
+    await _as(app_client, team, "officer")
+    rep = (await app_client.get(f"{PR}/clearance", params={"month": str(PREV)})).json()
+    a = _row(rep, team, "a")
+    assert a["left_on"] == str(D(5)) and a["status"] == "CLEAR", a
+    # had the class been before the last day, it would count
+    cs = await db_session.get(ClassSession, ids["cls"])
+    cs.session_date = D(3)
+    await db_session.commit()
+    a = _row((await app_client.get(f"{PR}/clearance", params={"month": str(PREV)})).json(), team, "a")
+    assert a["status"] == "NOT_CLEAR" and {i["key"] for i in a["items"]} >= {"ATTENDANCE", "TOPICS"} and "RESULTS" not in {i["key"] for i in a["items"]}
+    # the month after they left: not on the list at all
+    nxt = (await app_client.get(f"{PR}/clearance", params={"month": str(THIS)})).json()
+    assert team["a"]["id"] not in {p["employee_id"] for p in nxt["people"]}
+
+
+async def test_someone_who_left_without_notice_is_not_paid_so_nothing_is_held(app_client, admin_user, db_session, monkeypatch):
+    """A resignation short of the notice period (or leaving with no notice at all) means the month's worked days are not paid,
+    so pay clearance shows them as "Not paid" and never holds their payslip. Enough notice, or a termination, and the
+    normal check is back (up to the last day)."""
+    from app.employees.models import Employee, EmployeeStatus
+
+    monkeypatch.setattr(settings, "pay_clearance_on", 1)
+    team, _ids = await _setup(app_client, db_session, admin_user)       # a's unmarked classes are on D(9) and D(10)
+    emp = await db_session.get(Employee, uuid.UUID(team["a"]["id"]))
+    emp.status, emp.left_on, emp.leaving_type, emp.notice_given_on = EmployeeStatus.TERMINATED, D(12), "RESIGNED", None
+    await db_session.commit()
+    await _as(app_client, team, "officer")
+    a = _row((await app_client.get(f"{PR}/clearance", params={"month": str(PREV)})).json(), team, "a")
+    assert a["status"] == "NOT_PAID" and a["items"] == [] and a["not_paid"]["short"] == settings.payroll_notice_days, a
+    run = (await app_client.post(f"{PR}/runs", json={"month": str(PREV)})).json()
+    slip = {s["employee_id"]: s for s in run["payslips"]}[team["a"]["id"]]
+    assert not slip["held"], slip
+
+    # a few days' notice is still short
+    emp.notice_given_on = D(2)
+    await db_session.commit()
+    a = _row((await app_client.get(f"{PR}/clearance", params={"month": str(PREV)})).json(), team, "a")
+    assert a["status"] == "NOT_PAID" and a["not_paid"]["short"] == settings.payroll_notice_days - 10, a
+
+    # full notice: paid for the days worked, so the duties count again
+    emp.notice_given_on = D(12) - timedelta(days=settings.payroll_notice_days)
+    await db_session.commit()
+    a = _row((await app_client.get(f"{PR}/clearance", params={"month": str(PREV)})).json(), team, "a")
+    assert a["status"] == "NOT_CLEAR" and a.get("not_paid") is None and {i["key"] for i in a["items"]} >= {"ATTENDANCE", "TOPICS"}, a
+
+    # terminated by the institute: paid for the days worked, so checked as usual
+    emp.leaving_type, emp.notice_given_on = "TERMINATED", None
+    await db_session.commit()
+    a = _row((await app_client.get(f"{PR}/clearance", params={"month": str(PREV)})).json(), team, "a")
+    assert a["status"] == "NOT_CLEAR" and a.get("not_paid") is None, a

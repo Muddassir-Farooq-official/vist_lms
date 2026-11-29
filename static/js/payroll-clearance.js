@@ -7,7 +7,7 @@
   if (!$("pc-body")) return;
   const esc = function (v) { return VA.escapeHtml(v == null ? "" : String(v)); };
   const API = "/api/v1/payroll/clearance";
-  const LABEL = { NOT_CLEAR: "Not clear", EXCUSED: "Excused", CLEAR: "Clear" };
+  const LABEL = { NOT_CLEAR: "Not clear", EXCUSED: "Excused", NOT_PAID: "Not paid", CLEAR: "Clear" };
   const now = new Date();
   // default: last month until the 10th (when its payroll is usually made), then this month
   const d = now.getDate() <= 10 ? new Date(now.getFullYear(), now.getMonth() - 1, 1) : now;
@@ -23,10 +23,14 @@
     const f = $("pc-filter").value;
     const rows = data.people.filter(function (p) { return !f || p.status === f; });
     $("pc-off").hidden = data.on;
-    $("pc-counts").textContent = data.counts.NOT_CLEAR + " not clear · " + data.counts.EXCUSED + " excused · " + data.counts.CLEAR + " clear";
+    $("pc-counts").textContent = data.counts.NOT_CLEAR + " not clear · " + data.counts.EXCUSED + " excused · " +
+      (data.counts.NOT_PAID ? data.counts.NOT_PAID + " not paid · " : "") + data.counts.CLEAR + " clear";
     $("pc-empty").hidden = !!rows.length;
     $("pc-body").innerHTML = rows.map(function (p) {
-      const items = p.items.length ? '<ul class="pc-items">' + p.items.map(function (i) {
+      const day = function (d) { return new Date(d + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
+      const items = p.not_paid ? '<span class="cc-meta">Left without ' + esc(p.not_paid.notice_days) + " days' notice (" +
+        (p.not_paid.notice_given_on ? "notice given " + esc(day(p.not_paid.notice_given_on)) : "no notice given") + ", " + esc(p.not_paid.short) +
+        " days short): this month's worked days are not paid, so nothing is held.</span>" : p.items.length ? '<ul class="pc-items">' + p.items.map(function (i) {
         return "<li><strong>" + esc(i.label) + "</strong>" + ((i.list || []).length ? "<br><small>" + i.list.slice(0, 3).map(esc).join("; ") +
           (i.list.length > 3 ? " …" : "") + "</small>" : "") + "</li>";
       }).join("") + "</ul>" : '<span class="cc-meta">Nothing</span>';
@@ -34,7 +38,8 @@
       if (data.can_excuse && p.status === "NOT_CLEAR") act = '<button type="button" class="role-btn small-btn secondary-btn pc-excuse" data-id="' + esc(p.employee_id) + '" data-name="' + esc(p.name) + '">Excuse…</button>';
       if (p.status === "EXCUSED") act = '<small class="list-sub">' + esc(p.excused.reason) + "</small>";
       return "<tr><td><strong>" + esc(p.name) + '</strong><small class="list-sub">' + esc(p.employee_code) + " · " + esc(p.job_title || "") + (p.teacher ? " · teacher" : "") +
-        '</small></td><td><span class="pc-chip ' + p.status + '">' + LABEL[p.status] + "</span></td><td>" + items + "</td><td>" + act + "</td></tr>";
+        '</small></td><td><span class="pc-chip ' + p.status + '">' + LABEL[p.status] + "</span>" +
+        (p.left_on ? '<small class="list-sub">Left on ' + esc(day(p.left_on)) + (p.not_paid ? "" : ": counted up to that day") + "</small>" : "") + "</td><td>" + items + "</td><td>" + act + "</td></tr>";
     }).join("");
     $("pc-ex-body").innerHTML = (data.excuses || []).map(function (x) {
       const live = !x.withdrawn_at;
