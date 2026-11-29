@@ -12,6 +12,8 @@ One private website for **you only**, to see and run every institute on the serv
 - **Control:** per institute: set an administrator's password, download a complete backup package, restart or switch
   it off and on, see its recent errors, send its people a message, and see who signed in. **Server:** the whole server.
 - **Documents:** invoices, quotations and receipts for anyone, with your logo.
+- **Setup progress:** how far each new institute has got (programs, terms, courses, staff, students, timetable, fees and
+  more): a % on the Institutes table and the list of steps on its page. Their admins see the same list on their dashboard.
 - **Billing:** what each institute pays you, invoices made by themselves, payments you record, and "Who owes me". A paid
   invoice moves the licence end date by itself.
 - **Alerts:** to your email and/or WhatsApp when an institute is down, a backup failed or is missing, a restore test
