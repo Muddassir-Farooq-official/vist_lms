@@ -105,7 +105,7 @@ current_image() {
   cid="$($COMPOSE ps -q app 2>/dev/null | head -1)"
   [ -n "$cid" ] || return 0
   id="$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)" || return 0
-  docker tag "$id" "vist-lms:base-$NAME" && echo "vist-lms:base-$NAME"
+  docker tag "$id" "vist-lms:base-$NAME" && echo "vist-lms:base-$NAME" || true
 }
 
 # Put this institute back on TARGET (it was on FROM). Leaves the database as it is when TARGET can work on a newer
