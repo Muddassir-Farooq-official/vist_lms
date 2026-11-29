@@ -9,6 +9,9 @@ One private website for **you only**, to see and run every institute on the serv
 - **Server:** "Back up now" and "Test-restore the newest backup" for any institute.
 - **Updates:** each new version goes to your demo institute first and waits for you; you roll it out to everyone,
   put one institute back on its previous version, or hold one (e.g. during exams). A failing update is put back by itself.
+- **Control:** per institute: set an administrator's password, download a complete backup package, restart or switch
+  it off and on, see its recent errors, send its people a message, and see who signed in. **Server:** the whole server.
+- **Documents:** invoices, quotations and receipts for anyone, with your logo.
 - **Billing:** what each institute pays you, invoices made by themselves, payments you record, and "Who owes me". A paid
   invoice moves the licence end date by itself.
 - **Alerts:** to your email and/or WhatsApp when an institute is down, a backup failed or is missing, a restore test
@@ -29,7 +32,7 @@ Run every command **on the VPS as root**, in the SSH window. Never paste a passw
 |---|---|
 | From *warn days* (15) before the end date | Administrators see a yellow bar: "The subscription ends on …", with your contact. |
 | After the end date, for *grace days* (14) | Administrators see a bar saying the portal becomes read-only on that date. Everything still works. |
-| After the grace days (or when you switch read-only on) | Everyone sees a red bar. **Read-only:** they can see, print and download everything, and export their full data (Backups page), but nothing can be changed. Signing in and out and notifications keep working. |
+| After the grace days (or when you switch read-only on) | Everyone sees a red bar. **Read-only:** they can see, print and download everything, but nothing can be changed (you can always make them a complete copy: Control → Complete backup package). Signing in and out and notifications keep working. |
 | You renew (new end date, or read-only off) | Everything works again within seconds. |
 
 **Nothing is ever deleted.** Modules switched off by a plan disappear from the menus, and their pages and API are
@@ -207,6 +210,42 @@ bash /opt/vist-lms/scripts/server/sites.sh rollout release fims
 - **No demo institute on the server:** every institute is updated straight away, as before, still with the automatic
   rollback. To get the waiting step, make a demo: `sites.sh add-demo demo "Demo College"`.
 - **Old versions:** the server keeps the 3 newest versions, plus any version an institute runs or could go back to.
+
+## Step 9: control over each institute
+
+Open an institute (**Institutes** → its name) → **Control**. Everything you do here is also kept in that institute's
+**Activity log** as "owner console".
+
+| What | How |
+|---|---|
+| **Administrator password** | Pick the administrator, type the new password twice, then a **new** 6-digit code from your app. Tick **Sign them out everywhere** (recommended) and, if they lost their phone, **Also switch off their sign-in code app**. Nobody can see an existing password: you set a new one and give it to them yourself. |
+| **Complete backup package** | **Prepare it**: within a few minutes the server makes one ZIP: a fresh copy of the database, every uploaded file, and `RESTORE.txt` (how to bring it back). Then type a new 6-digit code and **Download**. The file is kept on the server for 1 hour; each download link works once. It holds everyone's data: keep it on an encrypted drive (BitLocker). |
+| **Restart** | Restarts that portal (a few seconds). Type its short name to confirm. |
+| **Switch off / Switch on** | Off: nobody can use it, every record, file and backup is kept, and updates skip it. On: it starts again on the version it had. Vertex can't be switched off from here. |
+| **Get recent errors** | Within a minute, the server collects that portal's warnings and errors from the last 24 hours (passwords and keys are blanked out). They appear under **Recent warnings and errors**. |
+| **Message to the institute** | A bar at the top of their portal for **Administrators** or **Everyone**, for 1 day to 30 days, and (ticked) a notification to the administrators. **Take it down** removes it early. |
+| **Sign-ins & activity** | **Load**: how many signed in today and this week, failed sign-ins (and for which usernames), the latest sign-ins with their IP address, and the latest actions in the portal. |
+
+Restart, switch off/on and errors go through the server's request folder, like **Updates**. They are carried out within a
+minute, and **Updates → Your requests** shows the result.
+
+**Server** (top menu): the server's disk, memory and load, and every portal on it, each with its version, how fast it
+answers, its uploaded files, its HTTPS certificate and its last backup.
+
+Institutes' own panels no longer have **Backups** or **Server health**: the server and backups are yours to look after.
+Their administrators are no longer sent backup or server alerts; you get them in the console.
+
+## Step 10: Documents (invoices, quotations, receipts)
+
+**Documents** (top menu) makes invoices, quotations and receipts for anyone, not only your institutes. They carry your
+company details and logo from **Billing → Your details on invoices**; add the logo there (PNG, JPG or WEBP, under 300 KB).
+
+- **New invoice / quotation / receipt:** customer (remembered for next time: start typing the name), the date, the due date (invoice) or valid-until date (quotation), and lines with **quantity × unit price**. Then add a **discount** (an amount or a %) and **tax** (e.g. GST 16%). The totals update as you type. **Save and open** shows the page to print or save as PDF (Ctrl+P).
+- **Invoice numbers** (`INV-2026-0001`) are one sequence with your subscription invoices in Billing, so they never clash. Quotations are `QUO-…` and receipts `RCT-…`.
+- **Paid…** on an invoice: the amount, the day, how (bank, JazzCash, Easypaisa, cash, cheque, card) and the reference. The invoice then shows **Part paid** or **Paid** and the balance due. Tick **Make a receipt** to get the receipt at once.
+- **Make invoice** on a quotation: the invoice is made from it, and the quotation shows **Accepted**.
+- **Copy** makes a new one from an old one (same customer and lines, today's date). **Cancel** keeps it in the list, marked Cancelled, with your reason.
+- **Statuses:** Unpaid, Part paid, Paid, Overdue (past its due date) for invoices; Open, Expired, Accepted for quotations; Received for receipts.
 
 ---
 

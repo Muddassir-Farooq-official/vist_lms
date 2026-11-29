@@ -8,6 +8,9 @@
 #   rollback <name>            one institute back to the version it ran before (the database is kept)
 #   hold <name> [reason]       keep an institute on its version: "approve" skips it (e.g. during exams)
 #   release <name>             take it off hold (it is updated with the next approval, or with "update <name>")
+#   restart <name>             restart one institute's app, worker and sender (a few seconds)
+#   off <name> / on <name>     switch an institute off (data kept; updates skip it) / back on, on the version it had
+#   logs <name>                its recent warnings and errors, for the owner console (logs/<name>.txt)
 #   requests                   carry out what the owner console asked for (every minute, from sites.sh jobs)
 #   build                      (deploy_all.sh) build the image from the code here and tag it with its version
 #   cleanup                    (deploy_all.sh) remove old version images no institute uses (the newest 3 are kept)
@@ -31,8 +34,8 @@ log_line() { printf '%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "$2" "${3:-
 all_names() { echo vertex; local d; [ -d "$SITES_DIR" ] && for d in "$SITES_DIR"/*/; do [ -f "$d/site.env" ] && basename "$d"; done; return 0; }
 
 prepare() {      # the folder, readable by the console (uid 1000 in its container) and writable only in requests/
-  mkdir -p "$ROLLOUT_DIR"/{sites,holds,releases,requests,done}
-  chmod 755 "$ROLLOUT_DIR" "$ROLLOUT_DIR"/{sites,holds,releases,done}
+  mkdir -p "$ROLLOUT_DIR"/{sites,holds,releases,requests,done,logs}
+  chmod 755 "$ROLLOUT_DIR" "$ROLLOUT_DIR"/{sites,holds,releases,done,logs}
   chown 1000:1000 "$ROLLOUT_DIR/requests" 2>/dev/null || true
   chmod 770 "$ROLLOUT_DIR/requests"
   touch "$ROLLOUT_DIR/log" "$ROLLOUT_DIR/run.log"; chmod 644 "$ROLLOUT_DIR/log"; chmod 600 "$ROLLOUT_DIR/run.log"
@@ -117,8 +120,57 @@ release() {
   say "$name is off hold."
 }
 
+# ---------------------------------------------------------------------- control one institute
+compose_for() {  # the docker compose command of one institute (its pinned version comes from its own env file)
+  if [ "$1" = vertex ]; then echo "docker compose --project-directory $CODE_DIR -f $CODE_DIR/docker-compose.prod.yml"
+  else echo "docker compose -p lms-$1 -f $CODE_DIR/docker-compose.prod.yml --env-file $SITES_DIR/$1/compose.env"; fi
+}
+port_of() { if [ "$1" = vertex ]; then echo 8000; else kv "$SITES_DIR/$1/compose.env" LMS_PORT; fi; }
+wait_ready() { local i; for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:$(port_of "$1")/health/ready" >/dev/null 2>&1 && return 0; sleep 2; done; return 1; }
+
+restart_one() {
+  local name="$1"; is_site "$name" || die "No institute called $name."
+  [ "$name" = vertex ] || [ "$(kv "$SITES_DIR/$name/site.env" ENABLED)" != 0 ] || die "$name is switched off: switch it on instead."
+  log_line "$name" RESTART "" "asked from the owner console"
+  (cd "$CODE_DIR" && $(compose_for "$name") restart app worker sms) >/dev/null 2>&1 || die "The restart did not work."
+  wait_ready "$name" || die "$name did not come back within a minute after the restart."
+  log_line "$name" RESTARTED "" "OK"; say "$name restarted."
+}
+
+off_one() {
+  local name="$1"; [ "$name" != vertex ] || die "Vertex cannot be switched off from here (it is the server's own institute)."
+  [ -f "$SITES_DIR/$name/site.env" ] || die "No institute called $name."
+  (cd "$CODE_DIR" && $(compose_for "$name") stop) >/dev/null 2>&1 || true
+  sed -i '/^ENABLED=/d' "$SITES_DIR/$name/site.env"; printf 'ENABLED=0\n' >> "$SITES_DIR/$name/site.env"
+  log_line "$name" SWITCHED_OFF "" "data, files and backups kept"; say "$name is switched off."
+}
+
+on_one() {
+  local name="$1"; [ -f "$SITES_DIR/$name/site.env" ] || die "No institute called $name."
+  sed -i '/^ENABLED=/d' "$SITES_DIR/$name/site.env"; printf 'ENABLED=1\n' >> "$SITES_DIR/$name/site.env"
+  local img; img="$(kv "$SITES_DIR/$name/compose.env" LMS_IMAGE)"
+  if [ -n "$img" ] && docker image inspect "$img" >/dev/null 2>&1; then
+    (cd "$CODE_DIR" && LMS_DEPLOY_IMAGE="$img" bash scripts/deploy.sh --site "$name") || die "$name did not start: see the log."
+  else (cd "$CODE_DIR" && bash scripts/deploy.sh --site "$name") || die "$name did not start: see the log."; fi
+  log_line "$name" SWITCHED_ON "$img" "running again"; say "$name is on again."
+}
+
+logs_one() {     # warnings and errors of the last 24 hours (app, worker, sender), newest last, at most 300 lines
+  local name="$1"; is_site "$name" || die "No institute called $name."
+  mkdir -p "$ROLLOUT_DIR/logs"; chmod 755 "$ROLLOUT_DIR/logs"
+  local out="$ROLLOUT_DIR/logs/$name.txt"
+  { printf '# %s: warnings and errors of the last 24 hours (app, worker, sender), taken %s\n' "$name" "$(date -u '+%F %T UTC')"
+    (cd "$CODE_DIR" && $(compose_for "$name") logs --no-color --since 24h --timestamps app worker sms 2>&1) \
+      | grep -iE '"level": *"(warning|error|critical)"|Traceback|ERROR|CRITICAL|Exception' | tail -n 300
+  } > "$out.tmp" 2>/dev/null
+  # never secrets: drop anything that looks like a password, key or token value
+  sed -i -E 's/((password|passwd|secret|token|key|authorization)[^:=]{0,20}[:=] *"?)[^", ]+/\1***/Ig' "$out.tmp"
+  mv -f "$out.tmp" "$out"; chmod 644 "$out"
+  say "$(($(wc -l < "$out") - 1)) line(s) for $name."
+}
+
 # ---------------------------------------------------------------------- the owner console's requests
-# Each request is one small file the console writes in requests/: ACTION=approve|update|rollback|hold|release,
+# Each request is one small file the console writes in requests/: ACTION=approve|update|rollback|hold|release|restart|off|on|logs,
 # NAME=<institute>, IMAGE=<tag the owner saw>, REASON=<text>, ID=<number>. Everything is checked here again; the
 # result goes to done/<id>.env. One request at a time; a running rollout is never started twice.
 requests() {
@@ -140,6 +192,10 @@ requests() {
       rollback) out="$(rollback "$name" 2>&1 | tee -a "$ROLLOUT_DIR/run.log")" || rc=$? ;;
       hold)     out="$(hold "$name" "$reason" 2>&1)" || rc=$? ;;
       release)  out="$(release "$name" 2>&1)" || rc=$? ;;
+      restart)  out="$(restart_one "$name" 2>&1)" || rc=$? ;;
+      off)      out="$(off_one "$name" 2>&1 | tee -a "$ROLLOUT_DIR/run.log")" || rc=$? ;;
+      on)       out="$(on_one "$name" 2>&1 | tee -a "$ROLLOUT_DIR/run.log")" || rc=$? ;;
+      logs)     out="$(logs_one "$name" 2>&1)" || rc=$? ;;
       *)        out="unknown action"; rc=2 ;;
     esac
     printf 'RESULT=%s\nACTION=%s\nNAME=%s\nAT=%s\nDETAIL=%s\n' "$([ "$rc" = 0 ] && echo OK || echo FAILED)" "$action" "$name" "$(date -u +%FT%TZ)" \
@@ -187,6 +243,8 @@ case "$cmd" in
   release) [ -n "${1:-}" ] || die "Use: rollout.sh release <name>"; valid_name "$1" || die "Bad name."; release "$1" ;;
   requests) requests ;;
   prepare) prepare ;;
+  restart|off|on|logs) [ -n "${1:-}" ] && valid_name "$1" || die "Use: rollout.sh $cmd <name>"; prepare
+    case "$cmd" in restart) restart_one "$1" ;; off) off_one "$1" ;; on) on_one "$1" ;; logs) logs_one "$1" ;; esac ;;
   status) status ;;
   cleanup) cleanup ;;
   *) die "Unknown command '$cmd'. Use: status | approve | update <name> | rollback <name> | hold <name> [reason] | release <name>" ;;

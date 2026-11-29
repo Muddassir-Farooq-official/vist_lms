@@ -71,10 +71,9 @@ from app.fees.dashboard_router import router as fee_dashboard_router
 from app.fees.router import structures_router as fee_structures_router, types_router as fee_types_router
 from app.fines.router import router as fines_router
 from app.imports.router import router as imports_router
-from app.backups.router import router as backups_router
-from app.serverhealth.router import router as server_health_router
 from app.licence import models as _licence_models  # noqa: F401,E402 - registers the table
 from app.licence.router import internal as licence_internal_router, router as licence_router
+from app.licence.console_ops import ops as console_ops_router
 from app.library.dashboard_router import router as library_dashboard_router
 from app.library.eresources_router import router as library_eresources_router
 from app.library.issue_router import router as library_issue_router
@@ -302,8 +301,6 @@ ADMIN_NAV_ITEMS = [
     _nav("sms", "SMS & WhatsApp", "megaphone", "/dashboard/admin/sms", group="System", hub=True, keywords="messages text"),
     _nav("top-bars", "Top bars", "megaphone", "/dashboard/admin/top-bars", group="System", hub=True, keywords="banner notice"),
     _nav("activity", "Activity log", "clock", "/dashboard/admin/activity", group="System", hub=True, keywords="audit who changed"),
-    _nav("backups", "Backups", "cloud-upload", "/dashboard/admin/backups", group="System", hub=True, keywords="restore"),
-    _nav("server-health", "Server health", "dashboard", "/dashboard/admin/server-health", group="System", hub=True, keywords="disk memory certificate"),
 ]
 
 # Which rights open each administration page for someone who is not an Administrator (Settings -> Access control).
@@ -904,10 +901,9 @@ app.include_router(profiles_router, prefix=settings.api_v1_prefix)
 app.include_router(reference_data_router, prefix=settings.api_v1_prefix)
 app.include_router(notifications_router, prefix=settings.api_v1_prefix)
 app.include_router(imports_router, prefix=settings.api_v1_prefix)
-app.include_router(backups_router, prefix=settings.api_v1_prefix)
-app.include_router(server_health_router, prefix=settings.api_v1_prefix)
 app.include_router(licence_router, prefix=settings.api_v1_prefix)
 app.include_router(licence_internal_router)
+app.include_router(console_ops_router)
 app.include_router(reports_router, prefix=settings.api_v1_prefix)
 app.include_router(employees_router, prefix=settings.api_v1_prefix)
 app.include_router(job_roles_router, prefix=settings.api_v1_prefix)
@@ -1377,14 +1373,12 @@ async def admin_offering_detail_page(request: Request, offering_id: str):
     )
 
 
+# Backups and Server health are the portal provider's (the owner console, docs/owner-console.md): not in institutes'
+# panels any more. An old bookmark lands on the dashboard.
 @app.get("/dashboard/admin/server-health", include_in_schema=False)
-async def admin_server_health_page(request: Request):
-    return templates.TemplateResponse(request, "admin/server_health.html", {"nav_items": ADMIN_NAV_ITEMS, "active_nav": "server-health"})
-
-
 @app.get("/dashboard/admin/backups", include_in_schema=False)
-async def admin_backups_page(request: Request):
-    return templates.TemplateResponse(request, "admin/backups.html", {"nav_items": ADMIN_NAV_ITEMS, "active_nav": "backups"})
+async def admin_moved_to_console(request: Request):
+    return RedirectResponse("/dashboard/admin", status_code=302)
 
 
 @app.get("/dashboard/admin/imports", include_in_schema=False)

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Server</h1><p class="muted" id="sv-sub">The server's disk, memory and load, and every portal on it, as last reported (every minute).</p></div>
+  <div class="actions"><button type="button" class="ghost" id="sv-reload">Reload</button></div>
+</section>
+<p class="alert warn" id="sv-none" hidden>No report yet: link an institute (Institutes) and press Check all now.</p>
+<section class="tiles" id="sv-tiles"></section>
+<div id="sv-problems"></div>
+<section class="card">
+  <h2>Portals on this server</h2>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Portal</th><th>Status</th><th>Version</th><th>Answers in</th><th>Files</th><th>HTTPS until</th><th>Last backup</th></tr></thead>
+    <tbody id="sv-sites"></tbody></table></div>
+  <p class="muted small">Restart, switch off / on and recent errors: open the institute (Institutes) → Control.</p>
+</section>
+{% endblock %}

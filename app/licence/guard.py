@@ -15,9 +15,9 @@ from app.licence.catalog import MODULES, module_of
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # What still works while read-only: signing in / out and passwords, notifications and phone alerts, leaving "view as",
-# top-bar banners, and the full data downloads (Backups -> exports) -- the institute's data is always theirs to take.
+# top-bar banners, and the owner console (which can always prepare a complete copy of the institute's data for them).
 READ_ONLY_ALLOWED = ("/api/v1/auth/", "/api/v1/notifications/", "/api/v1/push/", "/api/v1/view-as/", "/api/v1/banners/",
-                     "/api/v1/backups/exports", "/api/v1/backups/backup-now", "/internal/console/")
+                     "/internal/console/")
 
 
 def _json(status: int, code: str, message: str):

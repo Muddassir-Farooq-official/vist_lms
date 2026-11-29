@@ -15,6 +15,38 @@ INVOICE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; bas
 STATUS_TEXT = {"ISSUED": "Unpaid", "PART_PAID": "Part paid", "PAID": "Paid", "CANCELLED": "Cancelled"}
 
 
+STYLE = """body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1d2433; background: #f3f5f8; margin: 0; }
+.page { max-width: 760px; margin: 24px auto; background: #fff; padding: 40px 44px; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+header { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #1d2433; padding-bottom: 18px; }
+h1 { font-size: 26px; margin: 0; letter-spacing: .5px; } h2 { font-size: 18px; margin: 0 0 4px; } h3 { font-size: 14px; margin: 0 0 6px; }
+.muted { color: #5b6475; font-size: 13px; } .right { text-align: right; }
+.chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; background: #eceef2; }
+.chip.PAID { background: #e3f4ec; color: #1f6f54; } .chip.OVERDUE { background: #fde7e7; color: #b42318; }
+.chip.ISSUED, .chip.PART_PAID { background: #fff4d6; color: #8a5a00; } .chip.CANCELLED { background: #eceef2; color: #475467; }
+.cols { display: flex; justify-content: space-between; gap: 24px; margin: 22px 0; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0 18px; }
+th, td { padding: 9px 6px; border-bottom: 1px solid #e4e7ec; text-align: left; vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; color: #5b6475; letter-spacing: .4px; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+tr.total td { font-weight: 700; font-size: 16px; border-bottom: 2px solid #1d2433; }
+.box { border: 1px solid #e4e7ec; border-radius: 8px; padding: 14px 16px; margin-top: 10px; }
+.hint { text-align: center; color: #5b6475; font-size: 13px; margin: 0 0 18px; }
+.foot { margin-top: 28px; text-align: center; }
+@media print { body { background: #fff; } .page { box-shadow: none; margin: 0; max-width: none; padding: 0; } .hint { display: none; } }
+.logo { max-height: 64px; max-width: 220px; display: block; margin-bottom: 8px; }
+"""
+
+LOGO_RE = r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$"
+
+
+def logo_html(company: dict) -> str:
+    """The owner's logo (a data: URL checked when it was uploaded, console/documents.py), or nothing."""
+    import re
+
+    logo = str(company.get("logo") or "")
+    return f'<img class="logo" src="{escape(logo)}" alt="">' if logo and re.match(LOGO_RE, logo) else ""
+
+
 def money(v, currency: str = "Rs") -> str:
     try:
         d = Decimal(str(v or 0))
@@ -75,29 +107,12 @@ def render(inv: dict, company: dict, customer: dict, *, today: date | None = Non
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Invoice {escape(str(inv.get('number') or ''))}</title>
 <style>
-body {{ font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1d2433; background: #f3f5f8; margin: 0; }}
-.page {{ max-width: 760px; margin: 24px auto; background: #fff; padding: 40px 44px; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }}
-header {{ display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #1d2433; padding-bottom: 18px; }}
-h1 {{ font-size: 26px; margin: 0; letter-spacing: .5px; }} h2 {{ font-size: 18px; margin: 0 0 4px; }} h3 {{ font-size: 14px; margin: 0 0 6px; }}
-.muted {{ color: #5b6475; font-size: 13px; }} .right {{ text-align: right; }}
-.chip {{ display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; background: #eceef2; }}
-.chip.PAID {{ background: #e3f4ec; color: #1f6f54; }} .chip.OVERDUE {{ background: #fde7e7; color: #b42318; }}
-.chip.ISSUED, .chip.PART_PAID {{ background: #fff4d6; color: #8a5a00; }} .chip.CANCELLED {{ background: #eceef2; color: #475467; }}
-.cols {{ display: flex; justify-content: space-between; gap: 24px; margin: 22px 0; }}
-table {{ width: 100%; border-collapse: collapse; margin: 8px 0 18px; }}
-th, td {{ padding: 9px 6px; border-bottom: 1px solid #e4e7ec; text-align: left; vertical-align: top; }}
-th {{ font-size: 12px; text-transform: uppercase; color: #5b6475; letter-spacing: .4px; }}
-td.n, th.n {{ text-align: right; white-space: nowrap; }}
-tr.total td {{ font-weight: 700; font-size: 16px; border-bottom: 2px solid #1d2433; }}
-.box {{ border: 1px solid #e4e7ec; border-radius: 8px; padding: 14px 16px; margin-top: 10px; }}
-.hint {{ text-align: center; color: #5b6475; font-size: 13px; margin: 0 0 18px; }}
-.foot {{ margin-top: 28px; text-align: center; }}
-@media print {{ body {{ background: #fff; }} .page {{ box-shadow: none; margin: 0; max-width: none; padding: 0; }} .hint {{ display: none; }} }}
+{STYLE}
 </style></head>
 <body><div class="page">
 <p class="hint">To save it as a PDF or print it, press Ctrl+P (⌘P on a Mac) and choose "Save as PDF" or your printer.</p>
 <header>
-  <div><h2>{escape(str(company.get('name') or ''))}</h2><p class="muted">{'<br>'.join(x for x in (_lines(company.get('address')), escape(str(company.get('phone') or '')), escape(str(company.get('email') or ''))) if x)}</p></div>
+  <div>{logo_html(company)}<h2>{escape(str(company.get('name') or ''))}</h2><p class="muted">{'<br>'.join(x for x in (_lines(company.get('address')), escape(str(company.get('phone') or '')), escape(str(company.get('email') or ''))) if x)}</p></div>
   <div class="right"><h1>INVOICE</h1><p><b>{escape(str(inv.get('number') or ''))}</b><br><span class="chip {st}">{escape(label)}</span></p></div>
 </header>
 <div class="cols">

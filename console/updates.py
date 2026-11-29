@@ -19,7 +19,7 @@ from console.db import DB
 NAME_RE = re.compile(r"^[a-z][a-z0-9]{1,19}$")
 IMAGE_RE = re.compile(r"^vist-lms:[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 VERSION_RE = re.compile(r"^vist-lms:v(\d+(?:\.\d+)*)-")
-ACTIONS = ("approve", "update", "rollback", "hold", "release")
+ACTIONS = ("approve", "update", "rollback", "hold", "release", "restart", "off", "on", "logs")
 STAGE_TEXT = {"WAITING": "Waiting for your approval", "ROLLING": "Rolling out now", "DONE": "Rolled out to everyone",
               "PARTLY": "Rolled out, with problems", "FAILED_EARLY": "Failed on the early institutes: not rolled out"}
 

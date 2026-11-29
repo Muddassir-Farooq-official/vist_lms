@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.78.0",
+    "date": "2026-11-29",
+    "title": "Backups and the server are looked after by your provider",
+    "summary": "Backups and Server health leave the administration's menu: your portal provider looks after the server and the nightly backups, and can make you a complete copy of your data at any time.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Backups and Server health are no longer in the menu, and backup or server alerts are no longer sent to administrators: your portal provider is told straight away instead. Ask your provider for a complete copy of your data whenever you need one."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Your portal provider can show a message at the top of the portal (for example before maintenance), and you get it as a notification too."
+      }
+    ]
+  },
+  {
     "version": "1.77.0",
     "date": "2026-11-29",
     "title": "Invoices from your portal provider",

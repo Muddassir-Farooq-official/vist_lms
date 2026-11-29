@@ -56,42 +56,6 @@ def test_what_counts_as_a_problem():
     assert len(stale) == 1 and "has not reported" in stale[0]
 
 
-async def test_page_and_alert(app_client, admin_user, db_session, monkeypatch):
-    from app.serverhealth.service import MARK, health_alert_round
-
-    monkeypatch.setattr(settings, "rate_limit_login_per_minute", 1000)
-    await db_session.execute(delete(ServiceHeartbeat))
-    await _login_admin(app_client)
-    r = (await app_client.get("/api/v1/server-health")).json()
-    assert r["reported"] is False and r["problems"] == []
-
-    db_session.add(_row({"disk_used_pct": 92.5}))
-    await db_session.commit()
-    r = (await app_client.get("/api/v1/server-health")).json()
-    assert r["reported"] and r["data"]["server"]["disk_used_pct"] == 92.5 and "92.5% full" in r["problems"][0]
-
-    assert await health_alert_round(db_session) >= 1
-    assert await health_alert_round(db_session) == 0                    # not again today
-    n = (await db_session.execute(select(Notification).where(Notification.title == "Server problem"))).scalars().all()
-    assert n and "92.5% full" in n[0].message
-    row = await db_session.get(ServerHealth, "latest")
-    row.data = _row().data
-    await db_session.commit()
-    assert await health_alert_round(db_session) == 0
-    assert not (await db_session.get(ServiceHeartbeat, MARK)).detail       # fixed: the next problem alerts at once
-
-
-async def test_only_administrators(app_client, admin_user, db_session):
-    from tests.integration.test_announcements import _staff
-    from tests.integration.test_attendance_and_grading import _login
-
-    await _login_admin(app_client)
-    user, pw = await _staff(app_client, db_session, "SHX", "TEACHER", "35202-5550001-1")
-    await app_client.post("/api/v1/auth/logout")
-    await _login(app_client, user, pw)
-    assert (await app_client.get("/api/v1/server-health")).status_code == 403
-
-
 def test_the_server_script(tmp_path):
     """health.py: every institute gets the shared server and only its own site; vertex gets all."""
     (tmp_path / "v" / "backups").mkdir(parents=True)

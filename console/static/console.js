@@ -326,15 +326,285 @@
       return "<li><b>" + esc(amt(p.amount)) + "</b> " + esc(p.institute) + " · " + esc(p.number) + "<small>" + esc(day(p.received_on)) + " · " + esc(p.method) + (p.reference ? " · " + esc(p.reference) : "") + "</small></li>";
     }).join("") || '<li class="muted">Nothing recorded yet.</li>';
     fill($("#co-form"), d.company);
+    $("#co-logo").hidden = !d.logo; if (d.logo) $("#co-logo").src = d.logo;
+    $("#co-logo-rm").hidden = !d.logo;
   }
   if (page === "billing") {
     drawOwes();
+    $("#co-logo-file").addEventListener("change", function (e) {
+      const f = e.target.files[0]; if (!f) return;
+      if (f.size > 300000) { toast("Use a picture under 300 KB."); e.target.value = ""; return; }
+      const rd = new FileReader();
+      rd.onload = async function () {
+        try { await api("PUT", "/api/billing/logo", { data_url: rd.result }); toast("Logo saved."); await drawOwes(); } catch (err) { toast(err.message); }
+        e.target.value = "";
+      };
+      rd.readAsDataURL(f);
+    });
+    $("#co-logo-rm").addEventListener("click", async function () {
+      if (!window.confirm("Remove the logo?")) return;
+      try { await api("PUT", "/api/billing/logo", { data_url: null }); toast("Logo removed."); await drawOwes(); } catch (err) { toast(err.message); }
+    });
     $("#bl-body").addEventListener("click", function (e) { const tr = e.target.closest("tr[data-href]"); if (tr) location.href = tr.getAttribute("data-href"); });
     $("#co-form").addEventListener("submit", async function (e) {
       e.preventDefault();
       const body = formData(e.target); Object.keys(body).forEach(function (k) { if (body[k] == null) body[k] = ""; });
       try { await api("PUT", "/api/billing/company", body); toast("Saved. New and open invoices show it."); await drawOwes(); } catch (err) { toast(err.message); }
     });
+  }
+
+  // ================================================================ control (one institute)
+  async function drawControl(id) {
+    try {
+      const a = await api("GET", "/api/institutes/" + id + "/admins");
+      $("#pw-user").innerHTML = a.admins.map(function (u) {
+        return '<option value="' + esc(u.username) + '">' + esc(u.username) + (u.active ? "" : " (switched off)") + (u.two_step ? " · code app on" : "") +
+          (u.last_login_at ? " · last in " + esc(ago(u.last_login_at)) : " · never signed in") + "</option>";
+      }).join("");
+    } catch (e) { $("#pw-user").innerHTML = '<option value="">' + esc(e.message) + "</option>"; }
+    drawMessages(id); drawPackage(id);
+  }
+  async function drawMessages(id) {
+    try {
+      const m = await api("GET", "/api/institutes/" + id + "/messages");
+      $("#msg-list").innerHTML = m.messages.map(function (x) {
+        return "<li>" + (x.showing ? '<span class="pill ok">Showing</span> ' : '<span class="pill none">Ended</span> ') + esc(x.message) +
+          "<small>" + (x.audience === "EVERYONE" ? "everyone" : "administrators") + " · until " + esc(day(x.ends_at)) +
+          (x.showing ? ' · <a href="#" data-unmsg="' + esc(x.id) + '">take it down</a>' : "") + "</small></li>";
+      }).join("") || '<li class="muted">No messages sent yet.</li>';
+    } catch (e) { $("#msg-list").innerHTML = '<li class="muted">' + esc(e.message) + "</li>"; }
+  }
+  let pkPoll = null;
+  async function drawPackage(id) {
+    const r = await api("GET", "/api/institutes/" + id + "/package");
+    const p = r.package, st = $("#pk-state");
+    $("#pk-get").hidden = $("#pk-code").hidden = !(p && p.ready);
+    if (!p) { st.textContent = "No package prepared yet."; return; }
+    if (p.ready) st.innerHTML = '<span class="pill ok">Ready</span> ' + esc(p.file_name) + " · " + esc(bytes(p.file_bytes)) + " · until " + esc(new Date(p.expires_at).toLocaleTimeString()) + (p.downloaded_at ? " · downloaded" : "");
+    else if (p.status === "PENDING" || p.status === "RUNNING") st.innerHTML = '<span class="pill warn">' + (p.status === "PENDING" ? "Waiting for the server" : "Being made") + "</span> asked " + esc(ago(p.created_at));
+    else if (p.status === "FAILED") st.innerHTML = '<span class="pill bad">Failed</span> ' + esc(p.detail || "");
+    else st.innerHTML = '<span class="pill none">Expired</span> prepare a new one';
+    clearTimeout(pkPoll);
+    if (p.status === "PENDING" || p.status === "RUNNING") pkPoll = setTimeout(function () { drawPackage(id); }, 15000);
+  }
+  function drawActivity(a) {
+    const c = a.counts;
+    $("#ac-box").innerHTML =
+      '<p><b>' + c.signed_in_24h + "</b> signed in today · <b>" + c.signed_in_7d + "</b> this week · " + c.active_users + " active accounts · " +
+      '<b class="' + (c.failed_24h > 20 ? "bad-t" : "") + '">' + c.failed_24h + "</b> failed sign-ins today (" + c.failed_7d + " this week)</p>" +
+      (a.failed_by_username_24h.length ? "<p>Most failed today: " + a.failed_by_username_24h.map(function (f) { return esc(f.username) + " (" + f.count + ")"; }).join(", ") + "</p>" : "") +
+      '<details open><summary>Latest sign-ins</summary><table class="grid mini-table"><tbody>' + a.sign_ins.slice(0, 20).map(function (x) {
+        return "<tr><td>" + esc(ago(x.at)) + "</td><td>" + esc(x.username) + "</td><td>" + (x.ok ? '<span class="pill ok">OK</span>' : '<span class="pill bad">Wrong</span>') + "</td><td>" + esc(x.ip || "") + "</td></tr>";
+      }).join("") + "</tbody></table></details>" +
+      '<details><summary>Latest activity</summary><table class="grid mini-table"><tbody>' + a.activity.map(function (x) {
+        return "<tr><td>" + esc(ago(x.at)) + "</td><td>" + esc(x.who) + "</td><td>" + esc(x.action) + "</td></tr>";
+      }).join("") + "</tbody></table></details>";
+  }
+  if (page === "institute") {
+    const id = document.body.getAttribute("data-id");
+    drawControl(id);
+    $("#pw-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#pw-err").hidden = true;
+      const b = formData(e.target);
+      try { const r = await api("PUT", "/api/institutes/" + id + "/admin-password", b); e.target.reset(); toast("New password set for " + r.username + "."); drawControl(id); }
+      catch (err) { $("#pw-err").textContent = err.message; $("#pw-err").hidden = false; }
+    });
+    $("#msg-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#msg-err").hidden = true;
+      const b = formData(e.target); b.days = Number(b.days);
+      try { const r = await api("POST", "/api/institutes/" + id + "/messages", b); e.target.reset(); toast("Sent." + (r.told ? " " + r.told + " administrator(s) notified." : "")); drawMessages(id); }
+      catch (err) { $("#msg-err").textContent = err.message; $("#msg-err").hidden = false; }
+    });
+    $("#msg-list").addEventListener("click", async function (e) {
+      const a = e.target.closest("[data-unmsg]"); if (!a) return; e.preventDefault();
+      try { await api("DELETE", "/api/institutes/" + id + "/messages/" + a.getAttribute("data-unmsg")); toast("Taken down."); drawMessages(id); } catch (err) { toast(err.message); }
+    });
+    $("#ac-load").addEventListener("click", async function () {
+      $("#ac-box").textContent = "Loading…";
+      try { drawActivity(await api("GET", "/api/institutes/" + id + "/activity")); } catch (err) { $("#ac-box").textContent = err.message; }
+    });
+    $("#pk-ask").addEventListener("click", async function () {
+      $("#pk-err").hidden = true;
+      try { const r = await api("POST", "/api/institutes/" + id + "/package"); toast(r.already ? "Already being prepared." : "Asked. The server starts within a minute."); drawPackage(id); }
+      catch (err) { $("#pk-err").textContent = err.message; $("#pk-err").hidden = false; }
+    });
+    $("#pk-get").addEventListener("click", async function () {
+      $("#pk-err").hidden = true;
+      try { const r = await api("POST", "/api/institutes/" + id + "/package/unlock", { code: $("#pk-code").value }); $("#pk-code").value = ""; location.href = r.url; setTimeout(function () { drawPackage(id); }, 4000); }
+      catch (err) { $("#pk-err").textContent = err.message; $("#pk-err").hidden = false; }
+    });
+    $$("[data-sa]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        const act = b.getAttribute("data-sa"), slug = inst ? inst.slug : "";
+        const body = { action: act };
+        if (act === "off" || act === "restart") {
+          const t = window.prompt((act === "off" ? "Switch " + slug + " OFF? Nobody can use it until you switch it on (data kept)." : "Restart " + slug + "? It is unavailable for a few seconds.") + " Type " + slug + " to confirm.");
+          if (!t) return; body.confirm = t.trim();
+        }
+        try { const r = await api("POST", "/api/institutes/" + id + "/server-action", body); toast(r.note); if (act === "logs") setTimeout(loadLogs, 65000); } catch (err) { toast(err.message); }
+      });
+    });
+    async function loadLogs() {
+      const l = await api("GET", "/api/institutes/" + id + "/logs");
+      $("#lg-meta").textContent = l.taken ? "(" + l.lines + " line(s), taken " + ago(new Date(l.at * 1000).toISOString()) + ")" : "(none taken yet: press Get recent errors)";
+      $("#lg-text").textContent = l.text || "Nothing yet.";
+    }
+    loadLogs();
+  }
+
+  // ================================================================ the server
+  if (page === "server") {
+    const pct = function (v) { return v == null ? "—" : Math.round(v) + "%"; };
+    async function drawServer() {
+      const d = await api("GET", "/api/server");
+      $("#sv-none").hidden = d.ready;
+      if (!d.ready) return;
+      const sv = d.server || {}, m = sv.memory || {};
+      const memPct = m.total ? (m.total - (m.available || 0)) / m.total * 100 : null;
+      $("#sv-sub").textContent = "As reported " + ago(d.taken_at) + " (through " + d.from + ").";
+      $("#sv-tiles").innerHTML =
+        '<div class="tile ' + ((sv.disk_used_pct || 0) > 85 ? "bad" : "") + '"><b>' + pct(sv.disk_used_pct) + "</b><span>disk used · " + esc(bytes(sv.disk_free)) + " free</span></div>" +
+        '<div class="tile ' + ((memPct || 0) > 90 ? "bad" : "") + '"><b>' + pct(memPct) + "</b><span>memory used · " + esc(bytes(m.available)) + " free</span></div>" +
+        '<div class="tile"><b>' + esc((sv.load || []).join(" / ") || "—") + "</b><span>load (1 / 5 / 15 min) · " + esc(sv.cpus || "?") + " CPU</span></div>" +
+        '<div class="tile"><b>' + esc(sv.uptime_s ? Math.floor(sv.uptime_s / 86400) + " d" : "—") + "</b><span>running since the last restart</span></div>";
+      $("#sv-problems").innerHTML = (d.problems || []).length ? '<p class="alert bad">' + d.problems.map(function (x) { return esc(x.message || x); }).join("<br>") + "</p>" : "";
+      $("#sv-sites").innerHTML = (d.sites || []).map(function (x) {
+        return "<tr><td><b>" + esc(x.name) + "</b><small>" + esc(x.domain || "") + "</small></td>" +
+          "<td>" + (x.enabled === false ? '<span class="pill none">Switched off</span>' : x.up ? '<span class="pill ok">Up</span>' : '<span class="pill bad">Down</span>') + "</td>" +
+          "<td>" + esc(x.version || "—") + "</td><td>" + (x.response_ms != null ? esc(x.response_ms) + " ms" : "—") + "</td>" +
+          "<td>" + esc(bytes(x.storage_bytes)) + "</td><td>" + esc(day(x.cert_expires)) + "</td><td>" + (x.backup_ok_at ? esc(ago(x.backup_ok_at)) : "—") + "</td></tr>";
+      }).join("") || '<tr><td colspan="7" class="muted">No portals reported.</td></tr>';
+    }
+    drawServer();
+    $("#sv-reload").addEventListener("click", drawServer);
+    setInterval(drawServer, 60000);
+  }
+
+  // ================================================================ documents
+  if (page === "documents") {
+    const DST = { UNPAID: ["warn", "Unpaid"], PART_PAID: ["warn", "Part paid"], PAID: ["ok", "Paid"], OVERDUE: ["bad", "Overdue"], CANCELLED: ["none", "Cancelled"],
+      OPEN: ["warn", "Open"], EXPIRED: ["none", "Expired"], ACCEPTED: ["ok", "Accepted"], RECEIVED: ["ok", "Received"] };
+    let kindF = "", list = null, editing = null, editKind = "INVOICE", custs = [], payDoc = null;
+    const num = function (v) { const n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) ? n : 0; };
+    const m2 = function (v) { return cur + " " + Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 }); };
+    async function drawDocs() {
+      list = await api("GET", "/api/documents?kind=" + encodeURIComponent(kindF) + "&q=" + encodeURIComponent($("#dc-q").value || ""));
+      cur = list.currency || "Rs";
+      $("#dc-nologo").hidden = list.has_logo;
+      $("#ed-method").innerHTML = $("#dp-method").innerHTML = list.methods.map(function (m) { return '<option value="' + esc(m.key) + '">' + esc(m.label) + "</option>"; }).join("");
+      $("#dc-body").innerHTML = list.items.map(function (d) {
+        const x = DST[d.state] || ["none", d.state], acts = ['<a class="ghost btn small" href="/documents/' + d.id + '/print" target="_blank" rel="noopener">Open</a>'];
+        const live = d.status !== "CANCELLED" && d.status !== "ACCEPTED";
+        if (live) acts.push('<button type="button" class="ghost small" data-a="edit" data-id="' + d.id + '">Edit</button>');
+        if (d.kind === "INVOICE" && live && num(d.totals.due) > 0) acts.push('<button type="button" class="primary small" data-a="pay" data-id="' + d.id + '">Paid…</button>');
+        if (d.kind === "QUOTATION" && live) acts.push('<button type="button" class="primary small" data-a="invoice" data-id="' + d.id + '">Make invoice</button>');
+        acts.push('<button type="button" class="ghost small" data-a="copy" data-id="' + d.id + '">Copy</button>');
+        if (live) acts.push('<button type="button" class="ghost danger small" data-a="cancel" data-id="' + d.id + '">Cancel</button>');
+        return "<tr><td><b>" + esc(d.number) + "</b><small>" + esc(d.kind_text) + "</small></td><td>" + esc(d.customer.name) + "<small>" + esc(d.customer.phone || d.customer.email || "") + "</small></td>" +
+          "<td>" + esc(day(d.issued_on)) + (d.until_on ? "<small>" + (d.kind === "QUOTATION" ? "valid until " : "due ") + esc(day(d.until_on)) + "</small>" : "") + "</td>" +
+          '<td class="num">' + esc(m2(d.totals.total)) + (d.kind === "INVOICE" && num(d.totals.paid) > 0 && num(d.totals.due) > 0 ? "<small>" + esc(m2(d.totals.due)) + " due</small>" : "") + "</td>" +
+          '<td><span class="pill ' + x[0] + '">' + esc(x[1]) + "</span></td>" + '<td><div class="row-btns">' + acts.join("") + "</div></td></tr>";
+      }).join("") || '<tr><td colspan="6" class="muted">Nothing yet: make your first one with the buttons above.</td></tr>';
+    }
+    function lineRow(l) {
+      return '<tr><td><input data-l="description" maxlength="300" value="' + esc(l.description || "") + '" /></td>' +
+        '<td class="num"><input data-l="qty" inputmode="decimal" value="' + esc(l.qty == null ? "1" : l.qty) + '" class="short" /></td>' +
+        '<td class="num"><input data-l="unit_price" inputmode="decimal" value="' + esc(l.unit_price || "") + '" /></td><td class="num" data-amt></td>' +
+        '<td><button type="button" class="ghost small" data-rm>✕</button></td></tr>';
+    }
+    function calc() {
+      const f = $("#ed-form");
+      let sub = 0;
+      $$("#ed-lines tr").forEach(function (tr) {
+        const a = num($('[data-l="qty"]', tr).value) * num($('[data-l="unit_price"]', tr).value);
+        sub += a; $("[data-amt]", tr).textContent = a ? m2(a) : "";
+      });
+      const dt = f.discount_type.value, dv = num(f.discount_value.value);
+      let disc = dt === "PERCENT" ? sub * dv / 100 : dt === "AMOUNT" ? dv : 0; disc = Math.min(Math.max(disc, 0), sub);
+      const tax = (sub - disc) * num(f.tax_percent.value) / 100, total = sub - disc + tax, paid = editKind === "INVOICE" ? num(f.paid.value) : total;
+      let h = "<dt>Subtotal</dt><dd>" + m2(sub) + "</dd>";
+      if (disc) h += "<dt>Discount</dt><dd>- " + m2(disc) + "</dd>";
+      if (tax) h += "<dt>" + esc(f.tax_label.value || "Tax") + " (" + num(f.tax_percent.value) + "%)</dt><dd>" + m2(tax) + "</dd>";
+      h += '<dt class="big">' + (editKind === "RECEIPT" ? "Amount received" : "Total") + '</dt><dd class="big">' + m2(total) + "</dd>";
+      if (editKind === "INVOICE" && paid) h += "<dt>Balance due</dt><dd>" + m2(Math.max(total - paid, 0)) + "</dd>";
+      $("#ed-totals").innerHTML = h;
+    }
+    function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+    async function openEditor(kind, d) {
+      editing = d || null; editKind = kind;
+      const f = $("#ed-form"); f.reset(); $("#ed-err").hidden = true;
+      $("#ed-title").textContent = (d ? "Edit " + d.number : "New " + kind.toLowerCase());
+      $("#ed-until-l").hidden = kind === "RECEIPT"; $("#ed-until-t").textContent = kind === "QUOTATION" ? "Valid until" : "Due on";
+      $("#ed-method-l").hidden = kind !== "RECEIPT"; $("#ed-paid-l").hidden = kind !== "INVOICE";
+      try { custs = (await api("GET", "/api/customers")).items; } catch (e) { custs = []; }
+      $("#ed-customers").innerHTML = custs.map(function (c) { return '<option value="' + esc(c.name) + '">' + esc(c.phone || c.email || "") + "</option>"; }).join("");
+      const today = new Date(), later = new Date(Date.now() + 15 * 864e5);
+      f.issued_on.value = d ? d.issued_on : iso(today);
+      f.until_on.value = d ? (d.until_on || "") : (kind === "RECEIPT" ? "" : iso(later));
+      if (d) {
+        ["name", "contact_person", "phone", "email", "address"].forEach(function (k) { f["c_" + k].value = d.customer[k] || ""; });
+        f.discount_type.value = d.discount_type; f.discount_value.value = d.discount_value; f.tax_label.value = d.tax_label || ""; f.tax_percent.value = d.tax_percent;
+        f.paid.value = d.paid; f.notes.value = d.notes || ""; f.reference.value = d.reference || ""; if (d.method) f.method.value = d.method;
+      }
+      $("#ed-lines").innerHTML = (d ? d.lines : [{}]).map(lineRow).join("");
+      calc(); $("#ed-dlg").showModal();
+    }
+    $("#ed-form").addEventListener("input", function (e) {
+      if (e.target.name === "c_name") {
+        const c = custs.find(function (x) { return x.name === e.target.value; });
+        if (c) { const f = $("#ed-form"); ["contact_person", "phone", "email", "address"].forEach(function (k) { if (!f["c_" + k].value) f["c_" + k].value = c[k] || ""; }); f.dataset.cid = c.id; }
+        else delete $("#ed-form").dataset.cid;
+      }
+      calc();
+    });
+    $("#ed-form").addEventListener("change", calc);
+    $("#ed-add").addEventListener("click", function () { $("#ed-lines").insertAdjacentHTML("beforeend", lineRow({})); });
+    $("#ed-lines").addEventListener("click", function (e) { if (e.target.matches("[data-rm]") && $$("#ed-lines tr").length > 1) { e.target.closest("tr").remove(); calc(); } });
+    $("#ed-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#ed-err").hidden = true;
+      const f = e.target, body = {
+        kind: editKind, save_customer: f.save_customer.checked, customer_id: f.dataset.cid ? Number(f.dataset.cid) : null,
+        customer: { name: f.c_name.value, contact_person: f.c_contact_person.value || null, phone: f.c_phone.value || null, email: f.c_email.value || null, address: f.c_address.value || null },
+        issued_on: f.issued_on.value, until_on: editKind === "RECEIPT" ? null : (f.until_on.value || null),
+        lines: $$("#ed-lines tr").map(function (tr) { return { description: $('[data-l="description"]', tr).value.trim(), qty: $('[data-l="qty"]', tr).value.trim() || "1", unit_price: $('[data-l="unit_price"]', tr).value.trim() || "0" }; }),
+        discount_type: f.discount_type.value, discount_value: f.discount_value.value || "0", tax_label: f.tax_label.value || null, tax_percent: f.tax_percent.value || "0",
+        paid: editKind === "INVOICE" ? (f.paid.value || "0") : "0", method: editKind === "RECEIPT" ? f.method.value : null, reference: f.reference.value || null, notes: f.notes.value || null };
+      try {
+        const d = editing ? await api("PUT", "/api/documents/" + editing.id, body) : await api("POST", "/api/documents", body);
+        $("#ed-dlg").close(); toast(d.number + " saved."); window.open("/documents/" + d.id + "/print", "_blank", "noopener"); drawDocs();
+      } catch (err) { $("#ed-err").textContent = err.message; $("#ed-err").hidden = false; }
+    });
+    $$("[data-new]").forEach(function (b) { b.addEventListener("click", function () { openEditor(b.getAttribute("data-new")); }); });
+    $("#dc-tabs").addEventListener("click", function (e) {
+      const b = e.target.closest("[data-k]"); if (!b) return;
+      $$("#dc-tabs button").forEach(function (x) { x.classList.toggle("on", x === b); }); kindF = b.getAttribute("data-k"); drawDocs();
+    });
+    let qT = null; $("#dc-q").addEventListener("input", function () { clearTimeout(qT); qT = setTimeout(drawDocs, 300); });
+    $("#dc-body").addEventListener("click", async function (e) {
+      const b = e.target.closest("[data-a]"); if (!b) return;
+      const id = b.getAttribute("data-id"), a = b.getAttribute("data-a"), d = list.items.find(function (x) { return String(x.id) === id; });
+      try {
+        if (a === "edit") return openEditor(d.kind, d);
+        if (a === "pay") {
+          payDoc = d; const f = $("#dp-form"); f.reset(); $("#dp-err").hidden = true; $("#dp-for").textContent = d.number;
+          f.amount.value = d.totals.due; f.received_on.value = iso(new Date()); $("#dp-dlg").showModal(); return;
+        }
+        if (a === "invoice") { const inv = await api("POST", "/api/documents/" + id + "/invoice"); toast(inv.number + " made from " + d.number + "."); window.open("/documents/" + inv.id + "/print", "_blank", "noopener"); }
+        if (a === "copy") { const c = await api("POST", "/api/documents/" + id + "/duplicate"); toast("Copied as " + c.number + "."); openEditor(c.kind, c); }
+        if (a === "cancel") { const why = window.prompt("Why is " + d.number + " cancelled? (it stays in the list, marked Cancelled)"); if (!why) return; await api("POST", "/api/documents/" + id + "/cancel", { reason: why }); toast("Cancelled."); }
+        drawDocs();
+      } catch (err) { toast(err.message); }
+    });
+    $("#dp-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#dp-err").hidden = true;
+      try {
+        const r = await api("POST", "/api/documents/" + payDoc.id + "/payment", formData(e.target));
+        $("#dp-dlg").close(); toast("Recorded." + (r.receipt ? " Receipt " + r.receipt.number + " made." : ""));
+        if (r.receipt) window.open("/documents/" + r.receipt.id + "/print", "_blank", "noopener");
+        drawDocs();
+      } catch (err) { $("#dp-err").textContent = err.message; $("#dp-err").hidden = false; }
+    });
+    drawDocs();
   }
 
   // ================================================================ updates

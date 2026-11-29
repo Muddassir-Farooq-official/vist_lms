@@ -112,3 +112,23 @@ dialog.dlg::backdrop { background: rgba(15,23,42,.45); }
 
 .notes { margin: 0; padding-left: 18px; } .notes li { margin: 4px 0; }
 .note-ver { margin-top: 10px; } .note-ver b { font-size: .95rem; }
+
+pre.log { max-height: 420px; overflow: auto; background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; font-size: .78rem; white-space: pre-wrap; word-break: break-all; }
+.code-in { width: 120px; }
+#control h3 { margin-top: 18px; }
+.mini-table td, .mini-table th { padding: 4px 6px; font-size: .82rem; }
+.bad-t { color: #b42318; }
+
+dialog.dlg.wide { width: min(980px, 96vw); }
+table.lines input { width: 100%; }
+table.lines td.num input { text-align: right; }
+.tabs { display: flex; gap: 4px; } .tabs button { border: 1px solid var(--line, #e4e7ec); background: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.tabs button.on { background: #1d2433; color: #fff; }
+.totals { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 2px 18px; margin: 0; }
+.totals dt { color: #5b6475; text-align: right; } .totals dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.totals dd.big, .totals dt.big { font-weight: 700; font-size: 1.05rem; color: #1d2433; }
+input.short { width: 90px; }
+.logo-row { display: flex; gap: 14px; align-items: center; } .logo-row img { max-height: 60px; max-width: 200px; border: 1px solid #e4e7ec; border-radius: 6px; padding: 4px; background: #fff; }
+
+[hidden] { display: none !important; }
+table.lines td[data-amt] { min-width: 120px; white-space: nowrap; }

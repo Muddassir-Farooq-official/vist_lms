@@ -53,7 +53,7 @@ record() {   # record() ok|failed "detail" -> service_heartbeats, shown on the a
   printf "INSERT INTO service_heartbeats (name, last_seen_at, detail) VALUES ('%s', now(), '%s') ON CONFLICT (name) DO UPDATE SET last_seen_at = now(), detail = EXCLUDED.detail;\n" \
     "$name" "${detail:0:480}" | psql_run >/dev/null 2>&1 || say "(could not record the result on the dashboard)"
 }
-# run_row ok|failed "detail" [db-file]: one row in backup_runs for the admin panel's Backups page (what ran, sizes, what is
+# run_row ok|failed "detail" [db-file]: one row in backup_runs for the owner console (what ran, sizes, what is
 # kept on the backup account). Best effort: never fails the script; skipped on a database without that table yet.
 KIND="${BACKUP_KIND:-NIGHTLY}"; STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 run_row() {
@@ -64,7 +64,7 @@ run_row() {
   # Linux lets one environment variable be ("Argument list too long"), which used to drop the row without a word.
   listing="$(mktemp)"
   [ "$ok" = true ] && { rclone lsjson -R --files-only "$REMOTE" > "$listing" 2>/dev/null || : > "$listing"; }
-  OK="$ok" DETAIL="$detail" DBB="$dbb" FB="$fb" LISTING_FILE="$listing" python3 - <<'PY' | psql_run >/dev/null 2>&1 || say "(could not record this run on the Backups page)"
+  OK="$ok" DETAIL="$detail" DBB="$dbb" FB="$fb" LISTING_FILE="$listing" python3 - <<'PY' | psql_run >/dev/null 2>&1 || say "(could not record this run for the owner console)"
 import json, os
 def q(v):            # dollar-quoted literal; the text never contains the tag
     return "NULL" if v in (None, "") else "$v$" + str(v).replace("$v$", "") + "$v$"
