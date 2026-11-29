@@ -14,7 +14,7 @@ from app.accounts.models import PaymentMethod
 from app.accounts.schemas import ReasonIn
 from app.auth.permissions import Permissions
 from app.core.database import get_db
-from app.core.dependencies import CurrentUser, get_current_user, require_permission
+from app.core.dependencies import CurrentUser, get_current_user, require_any_role, require_permission
 from app.core.exceptions import ResourceNotFoundError
 from app.payroll.models import AdvanceStatus, PayItemCalc, PayItemKind
 from app.payroll.payslip_pdf import render_payslip_pdf
@@ -351,3 +351,44 @@ async def withholdings(year: int | None = None, current_user: CurrentUser = Depe
     from app.core.clock import institute_today
 
     return await PayrollService(db).withholdings(year or institute_today().year)
+
+
+# ---------------------------------------------------------------------- pay clearance (app/payroll/clearance.py)
+class ExcuseIn(BaseModel):
+    employee_id: uuid.UUID
+    month: date
+    reason: str = Field(min_length=5, max_length=300)
+
+
+@router.get("/clearance/me", summary="Am I clear to be paid? What is still open this month, and any salary held until I finish")
+async def my_clearance(current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    from app.payroll.clearance import ClearanceService
+
+    return await ClearanceService(db).mine(current_user.id) or {"on": False, "show": False, "current": None, "held": []}
+
+
+@router.get("/clearance", summary="Pay clearance for a month: who is clear to be paid, who is not (and why), who was excused")
+async def clearance_report(month: date | None = None, current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> dict:
+    from app.core.clock import institute_today
+    from app.payroll.clearance import ClearanceService, ExcuseService
+
+    out = await ClearanceService(db).report(month or institute_today())
+    out["excuses"] = await ExcuseService(db).history(out["month"])
+    out["can_excuse"] = "ADMIN" in current_user.roles
+    return out
+
+
+@router.post("/clearance/excuses", summary="Excuse a person from pay clearance for a month (administrators only, with a reason)", status_code=201)
+async def excuse(payload: ExcuseIn, current_user: CurrentUser = Depends(require_any_role("ADMIN")), db=Depends(get_db)) -> dict:
+    from app.payroll.clearance import ExcuseService
+
+    ex = await ExcuseService(db).excuse(employee_id=payload.employee_id, month=payload.month, reason=payload.reason, admin_id=current_user.id)
+    return {"id": ex.id, "month": ex.month}
+
+
+@router.post("/clearance/excuses/{excuse_id}/withdraw", summary="Withdraw an excuse (administrators only)")
+async def withdraw_excuse(excuse_id: uuid.UUID, current_user: CurrentUser = Depends(require_any_role("ADMIN")), db=Depends(get_db)) -> dict:
+    from app.payroll.clearance import ExcuseService
+
+    await ExcuseService(db).withdraw(excuse_id, admin_id=current_user.id)
+    return {"withdrawn": True}

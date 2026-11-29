@@ -329,6 +329,15 @@ class Settings(BaseSettings):
     payroll_advance_max_salary_multiple: float = 1.0   # an employee may owe at most this many months' basic salary in advances
     payroll_notice_days: int = 30                   # a resignation needs this many days' notice, or the last month's worked days are not paid
     payroll_security_percent: float = 0.0           # % of basic held back each month as a security deposit, until it equals one basic salary
+    # Pay clearance (app/payroll/clearance.py): hold the salary of anyone whose duties for the month are not done. Off by default.
+    pay_clearance_on: int = 0
+    pay_clearance_warn_from_day: int = 20           # from this day of the month, staff see a "your salary can be held" dialog once a day
+    pay_clearance_tasks: int = 1                    # tasks due in or before the month still open
+    pay_clearance_class_attendance: int = 1         # teachers: classes of the month with no attendance (and no correction request)
+    pay_clearance_lesson_topics: int = 1            # teachers: classes held in the month with no topic
+    pay_clearance_results: int = 1                 # teachers: marks not submitted for a course whose term has ended (after the grace days)
+    pay_clearance_results_grace_days: int = 7
+    pay_clearance_results_lookback_days: int = 120  # only terms that ended within this many days count (older ones are history)
     graduation_min_cgpa: float = 2.0                # degree audit: the lowest CGPA that can graduate
     teacher_load_min_credit_hours: int = 12         # a teacher below this (credit hours a week) shows as under-loaded
     teacher_load_max_credit_hours: int = 18         # assigning a section that takes a teacher above this is refused (override with a reason)

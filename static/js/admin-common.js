@@ -1587,6 +1587,7 @@ window.VistAdmin = (function () {
     hideWhatTheyCannotDo(me);
     addPortalSwitcher(me);
     addDecisionsChip(me);
+    payClearanceDialog(me);
     document.dispatchEvent(new CustomEvent("vistadmin:ready", { detail: { me: me } }));
     // Tours, "what to do now" and the administrator's setup checklist on every page (static/js/guide.js)
     if (document.querySelector(".content-main") && !document.getElementById("vist-guide-js")) {
@@ -1597,6 +1598,52 @@ window.VistAdmin = (function () {
       document.head.appendChild(g);
     }
     return me;
+  }
+
+  // Pay clearance (Settings -> Pay clearance): once a day after signing in, someone with duties still open is told their salary
+  // can be held until they finish them -- or that a past month's salary is held. Nothing is shown while the feature is off.
+  async function payClearanceDialog(me) {
+    if (!me || me.viewing_as_by) return;
+    const roles = me.roles || [];
+    if (!roles.length || roles.every(function (r) { return r === "STUDENT" || r === "PARENT" || r === "ALUMNI"; })) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const key = "vist.payclear:" + me.id + ":" + day;
+    try { if (localStorage.getItem(key)) return; } catch (e) { /* ignore */ }
+    const r = await fetchJson("/api/v1/payroll/clearance/me", { quiet: true });
+    if (!r.ok || !r.body || !r.body.on || !r.body.show) return;
+    const portal = (location.pathname.split("/")[2] || "admin");
+    const LINKS = { TASKS: "/dashboard/" + portal + "/tasks", ATTENDANCE: "/dashboard/faculty/attendance",
+                    TOPICS: "/dashboard/faculty/courses", RESULTS: "/dashboard/faculty/grading" };
+    function list(items) {
+      return '<ul class="payclear-list">' + items.map(function (i) {
+        const more = (i.list || []).slice(0, 4).map(function (x) { return "<li>" + escapeHtml(x) + "</li>"; }).join("") +
+          ((i.list || []).length > 4 ? "<li>\u2026 and " + ((i.list || []).length - 4) + " more</li>" : "");
+        return '<li><strong>' + escapeHtml(i.label) + '</strong> <a class="link-btn" href="' + LINKS[i.key] + '">Open</a>' +
+          (more ? '<ul class="payclear-sub">' + more + "</ul>" : "") + "</li>";
+      }).join("") + "</ul>";
+    }
+    let html = "";
+    (r.body.held || []).forEach(function (h) {
+      html += h.now_clear
+        ? '<p class="payclear-ok">Your salary for <strong>' + escapeHtml(h.month_label) + "</strong> was held. You have now finished everything for that month, so the accounts office can pay it.</p>"
+        : '<p class="payclear-held">Your salary for <strong>' + escapeHtml(h.month_label) + "</strong> is <strong>held</strong> until you complete:</p>" + list(h.items || []);
+    });
+    const cur = r.body.current;
+    if (cur && cur.items && cur.items.length && !cur.excused) {
+      html += "<p>Your salary for <strong>" + escapeHtml(cur.month_label) + "</strong> can be held until you complete:</p>" + list(cur.items);
+    }
+    if (!html) return;
+    // wait for any other dialog (a tour, what's new) to close first
+    for (let i = 0; i < 40 && document.querySelector("dialog[open]"); i++) await new Promise(function (ok) { setTimeout(ok, 750); });
+    const held = (r.body.held || []).some(function (h) { return !h.now_clear; });
+    const d = appDialog(held ? "Your salary is held" : "Before your salary is paid", html +
+      '<p class="list-sub">Only the administration can excuse something, for a good reason. Talk to them if a task or class here is not yours.</p>',
+      [{ label: "I understand", run: function (_b, dlg) { dlg.close(); dlg.remove(); } }]);
+    d.classList.add("payclear-dialog");
+    // counted as seen for the day only once they close it (not if the page changes under it)
+    const seen = function () { try { localStorage.setItem(key, "1"); } catch (e) { /* ignore */ } };
+    d.addEventListener("close", seen);
+    d.querySelectorAll("a").forEach(function (a) { a.addEventListener("click", seen); });
   }
 
   function loadingRowHtml(colspan, label) {
