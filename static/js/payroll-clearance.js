@@ -34,7 +34,9 @@
       if (data.can_excuse && p.status === "NOT_CLEAR") act = '<button type="button" class="role-btn small-btn secondary-btn pc-excuse" data-id="' + esc(p.employee_id) + '" data-name="' + esc(p.name) + '">Excuse…</button>';
       if (p.status === "EXCUSED") act = '<small class="list-sub">' + esc(p.excused.reason) + "</small>";
       return "<tr><td><strong>" + esc(p.name) + '</strong><small class="list-sub">' + esc(p.employee_code) + " · " + esc(p.job_title || "") + (p.teacher ? " · teacher" : "") +
-        '</small></td><td><span class="pc-chip ' + p.status + '">' + LABEL[p.status] + "</span></td><td>" + items + "</td><td>" + act + "</td></tr>";
+        '</small></td><td><span class="pc-chip ' + p.status + '">' + LABEL[p.status] + "</span>" +
+        (p.left_on ? '<small class="list-sub">Left on ' + esc(new Date(p.left_on + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })) +
+          ": counted up to that day</small>" : "") + "</td><td>" + items + "</td><td>" + act + "</td></tr>";
     }).join("");
     $("pc-ex-body").innerHTML = (data.excuses || []).map(function (x) {
       const live = !x.withdrawn_at;
