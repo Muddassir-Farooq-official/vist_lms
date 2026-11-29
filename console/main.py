@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
 from app.licence.catalog import ALL
-from console import alerts, auth, service
+from console import alerts, auth, billing, service
 from console.config import ConsoleSettings
 from console.db import DB, now
 
@@ -55,6 +55,52 @@ class LicenceIn(BaseModel):
 
 class JobIn(BaseModel):
     kind: str = Field(pattern="^(BACKUP_NOW|VERIFY)$")
+
+class CompanyIn(BaseModel):
+    name: str = Field(default="", max_length=160)
+    address: str = Field(default="", max_length=500)
+    phone: str = Field(default="", max_length=60)
+    email: str = Field(default="", max_length=160)
+    bank_details: str = Field(default="", max_length=1000)
+    footer: str = Field(default="", max_length=500)
+    currency: str = Field(default="Rs", max_length=8)
+    prefix: str = Field(default="INV", max_length=8)
+
+class ProfileIn(BaseModel):
+    amount: str = Field(max_length=20)
+    cycle_months: int = 1
+    next_period_start: date | None = None
+    invoice_days_before: int = Field(default=15, ge=0, le=60)
+    auto_invoice: bool = True
+    description: str | None = Field(default=None, max_length=200)
+    contact_name: str | None = Field(default=None, max_length=120)
+    contact_email: str | None = Field(default=None, max_length=160)
+    contact_phone: str | None = Field(default=None, max_length=40)
+    remind_email: bool = True
+    remind_whatsapp: bool = True
+    note: str | None = Field(default=None, max_length=500)
+
+class LineIn(BaseModel):
+    description: str = Field(default="", max_length=200)
+    amount: str = Field(default="0", max_length=20)
+
+class InvoiceIn(BaseModel):
+    lines: list[LineIn] = Field(min_length=1, max_length=20)
+    issued_on: date | None = None
+    due_on: date
+    period_start: date | None = None
+    period_end: date | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+class PaymentIn(BaseModel):
+    received_on: date
+    amount: str = Field(max_length=20)
+    method: str
+    reference: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=300)
+
+class CancelIn(BaseModel):
+    reason: str = Field(max_length=300)
 
 class PlanIn(BaseModel):
     code: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,29}$")
@@ -103,8 +149,9 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Cache-Control"] = "no-store"
-        resp.headers["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
-                                                   "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        resp.headers.setdefault("Content-Security-Policy",
+                                "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         return resp
 
     @app.get("/favicon.ico", include_in_schema=False)
@@ -167,6 +214,23 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
     @app.get("/plans", response_class=HTMLResponse)
     async def plans_page(request: Request):
         return page("plans.html", request)
+
+    @app.get("/billing", response_class=HTMLResponse)
+    async def billing_page(request: Request):
+        return page("billing.html", request)
+
+    @app.get("/invoices/{inv_id}", response_class=HTMLResponse)
+    async def invoice_page(inv_id: int):
+        from app.licence.invoice import INVOICE_CSP, render
+
+        inv = billing.invoice(db, inv_id)
+        if inv is None:
+            raise HTTPException(404)
+        inst = inst_or_404(inv["institute_id"])
+        body = billing.body_for_institute(db, inst)
+        inv["payments"] = [{"received_on": p["received_on"], "amount": p["amount"], "method": p["method_text"], "reference": p.get("reference")}
+                           for p in inv["payments"]]
+        return HTMLResponse(render(inv, body["company"], body["customer"]), headers={"Content-Security-Policy": INVOICE_CSP})
 
     @app.get("/alerts", response_class=HTMLResponse)
     async def alerts_page(request: Request):
@@ -245,6 +309,8 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         inst = inst_or_404(inst_id)
         if body.confirm != inst["slug"]:
             raise HTTPException(422, f"Type {inst['slug']} to remove it from the console.")
+        if db.one("SELECT id FROM invoices WHERE institute_id = ? LIMIT 1", inst_id):
+            raise HTTPException(422, "It has invoices in Billing, which would be lost with it. It stays in the console.")
         db.run("DELETE FROM institutes WHERE id = ?", inst_id)
         db.run("DELETE FROM issues WHERE institute_id = ?", inst_id)
         db.log("institute.removed", f"{inst['name']} ({inst['slug']}) removed from the console; the institute itself was not touched")
@@ -293,6 +359,96 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         db.log("server.asked", f"{body.kind}{' (already waiting)' if out.get('already') else ''}", inst_id)
         await service.refresh(db, inst)                          # so the request shows on the page at once
         return out
+
+    # ------------------------------------------------------------------ API: billing
+    def bad(e: Exception):
+        return HTTPException(422, str(e))
+
+    async def after_change(inst_id: int) -> dict:
+        """Reminders for anything new (the invoice email/WhatsApp, the portal's notification), and the institute updated."""
+        return await alerts.billing_round(db, cfg.public_url, only=inst_id)
+
+    @app.get("/api/billing")
+    async def billing_overview() -> dict:
+        return {**billing.owes(db), "company": billing.company(db), "methods": [{"key": k, "label": billing.METHOD_TEXT[k]} for k in billing.METHODS],
+                "cycles": [{"months": k, "label": v} for k, v in billing.CYCLES.items()]}
+
+    @app.put("/api/billing/company")
+    async def save_company(body: CompanyIn) -> dict:
+        c = billing.save_company(db, body.model_dump())
+        db.log("billing.company", "your details on invoices changed")
+        for inst in db.all("SELECT * FROM institutes"):
+            await service.push_billing(db, inst)
+        return {"company": c}
+
+    @app.get("/api/institutes/{inst_id}/billing")
+    async def institute_billing(inst_id: int) -> dict:
+        inst_or_404(inst_id)
+        return {"profile": billing.profile(db, inst_id), "invoices": billing.invoices_for(db, inst_id), "company": billing.company(db),
+                "methods": [{"key": k, "label": billing.METHOD_TEXT[k]} for k in billing.METHODS],
+                "cycles": [{"months": k, "label": v} for k, v in billing.CYCLES.items()]}
+
+    @app.put("/api/institutes/{inst_id}/billing")
+    async def save_billing(inst_id: int, body: ProfileIn) -> dict:
+        inst_or_404(inst_id)
+        try:
+            p = billing.save_profile(db, inst_id, body.model_dump())
+        except billing.BillingError as e:
+            raise bad(e) from e
+        out = await after_change(inst_id)
+        return {"profile": billing.profile(db, inst_id), "round": out, "made": p}
+
+    @app.post("/api/institutes/{inst_id}/invoices", status_code=201)
+    async def make_invoice(inst_id: int, body: InvoiceIn) -> dict:
+        inst = inst_or_404(inst_id)
+        try:
+            inv_id = billing.create_invoice(db, inst, lines=[l.model_dump() for l in body.lines], due_on=body.due_on, issued_on=body.issued_on,
+                                            period_start=body.period_start, period_end_=body.period_end, note=body.note)
+        except billing.BillingError as e:
+            raise bad(e) from e
+        await after_change(inst_id)
+        return billing.invoice(db, inv_id)
+
+    @app.post("/api/invoices/{inv_id}/payments")
+    async def pay(inv_id: int, body: PaymentIn) -> dict:
+        try:
+            inv = billing.record_payment(db, inv_id, received_on=body.received_on, amount=body.amount, method=body.method,
+                                         reference=body.reference, note=body.note)
+        except billing.BillingError as e:
+            raise bad(e) from e
+        inst = inst_or_404(inv["institute_id"])
+        extended = None
+        if inv["status"] == "PAID":
+            new_end = billing.extension_for(db, inst, inv)
+            inst = billing.apply_extension(db, inst, inv)
+            extended = {"expires_on": inst.get("expires_on"), "moved": new_end is not None, "sent": False}
+            if new_end is not None:
+                try:
+                    await service.push_licence(db, inst)
+                    db.put(f"licence_pending:{inst['id']}", False)
+                    extended["sent"] = True
+                except service.InstituteError as e:
+                    extended["error"] = f"{e} It will be sent again every few minutes until it arrives."
+        await service.push_billing(db, inst, force=True)
+        return {"invoice": billing.invoice(db, inv_id), "licence": extended}
+
+    @app.post("/api/payments/{payment_id}/undo")
+    async def undo(payment_id: int) -> dict:
+        try:
+            inv = billing.undo_payment(db, payment_id)
+        except billing.BillingError as e:
+            raise bad(e) from e
+        await service.push_billing(db, inst_or_404(inv["institute_id"]), force=True)
+        return {"invoice": inv}
+
+    @app.post("/api/invoices/{inv_id}/cancel")
+    async def cancel(inv_id: int, body: CancelIn) -> dict:
+        try:
+            inv = billing.cancel_invoice(db, inv_id, body.reason)
+        except billing.BillingError as e:
+            raise bad(e) from e
+        await service.push_billing(db, inst_or_404(inv["institute_id"]), force=True)
+        return {"invoice": inv}
 
     # ------------------------------------------------------------------ API: plans
     @app.get("/api/plans")

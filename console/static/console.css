@@ -104,3 +104,8 @@ dialog.dlg::backdrop { background: rgba(15,23,42,.45); }
 .login-card .brand { font-weight: 700; margin: 0 0 14px; }
 .login-card form > * + * { margin-top: 12px; }
 .login-card button { width: 100%; padding: 11px; }
+
+.grid td .row-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.grid td button.small, .grid td .btn.small { padding: 4px 9px; font-size: .8rem; }
+.inv-line { display: grid; grid-template-columns: 1fr 160px auto; gap: 8px; align-items: end; }
+#billing .head { margin-bottom: 8px; }

@@ -7,6 +7,8 @@ One private website for **you only**, to see and run every institute on the serv
 - **Licence:** the plan, extra modules, end date, warning and grace days, read-only, and who to contact, applied at
   the institute at once.
 - **Server:** "Back up now" and "Test-restore the newest backup" for any institute.
+- **Billing:** what each institute pays you, invoices made by themselves, payments you record, and "Who owes me". A paid
+  invoice moves the licence end date by itself.
 - **Alerts:** to your email and/or WhatsApp when an institute is down, a backup failed or is missing, a restore test
   failed, the disk is filling up, a certificate is running out, or a licence is ending.
 
@@ -121,11 +123,49 @@ Every 5 minutes every institute is checked:
 - **Resolved:** a short "resolved" follows when one clears.
 - **Down:** an institute that stops answering is reported only after the second check, so a restart doesn't wake you.
 
+## Step 7: billing
+
+**Billing → Your details on invoices** (once): your company name, phone, email, address, and **How to pay** (bank account
+and IBAN, JazzCash / Easypaisa number). These appear on every invoice. Invoice numbers look like `INV-2026-0001`; you can
+change the `INV` part.
+
+Then on each institute's page, under **Billing**:
+
+- **Agreed amount per period** and **How often** (monthly, every 3 or 6 months, yearly): the price you agreed with them.
+- **Next period starts on:** the first day of the next period they pay for, e.g. the day after their licence ends now.
+- **Make each period's invoice by itself:** the invoice is made **15 days** (you can change it) before the period starts and
+  is due on the day it starts (at least 7 days after the invoice).
+- **Billing contact:** email and/or WhatsApp number for invoices and reminders. Email and WhatsApp go out through the
+  channels you set up under **Alerts**, so set those up first.
+
+What happens to an invoice:
+
+| When | What happens |
+|---|---|
+| It is made | The billing contact gets it by email/WhatsApp. The institute's administrators get a notification and a bar at the top of the portal with **View invoice** (to print or save as PDF). |
+| 3 days before it is due | A reminder to the billing contact. |
+| The day after it is due | It shows as **overdue** (red bar for their administrators). A reminder to the contact, and an alert to you. |
+| Every 7 days after that | Another reminder, at most 4 in all. |
+| You record it paid in full | The licence end date moves to the end of the period it paid for and is applied at the institute at once (if the institute can't be reached, it is sent again every 5 minutes). The bar disappears. |
+
+- **Recording a payment:** click **Paid…** on the invoice, enter the amount, the day, how (bank, JazzCash, Easypaisa, cash,
+  cheque) and the transaction ID. Part payments are fine. A payment cannot be more than what is still to pay.
+- **Make an invoice** by hand for anything else (setup, training, data import). Give it a period only if it pays for a
+  subscription period.
+- **A mistake:** *undo* a payment (the licence end date is **not** moved back; change it under Licence if needed), or
+  cancel an invoice that has no payments, with a reason.
+- **Billing → Who owes me:** every institute, what is still to pay, what is overdue and for how many days, and what came in
+  this month.
+
+The licence rules don't change: an unpaid institute is warned, has its grace days, then goes read-only by itself. Nothing is
+ever deleted. An institute with invoices can't be removed from the console, so its billing history is kept.
+
 ---
 
 ## Everyday
 
-- **Renewing:** open the institute, change *Licence ends on*, then **Save and apply**.
+- **Renewing:** record the payment on its invoice (Billing): the licence moves by itself. Or open the institute, change
+  *Licence ends on*, then **Save and apply**.
 - **Not paid after the grace days:** it goes read-only by itself. You don't need to do anything, and nothing is lost.
 - **Selling a module:** tick it under extra modules, or move them to a bigger plan.
 - **Before a risky change:** click **Back up now**. The server starts within a minute.

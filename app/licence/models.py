@@ -25,3 +25,13 @@ class InstituteLicence(Base):
     read_only_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
     contact: Mapped[str | None] = mapped_column(String(200), nullable=True)        # who to call to renew, shown on the banners
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ConsoleBilling(Base):
+    """The owner's invoices to this institute, as last sent by the owner console (one row, id = 1). Shown to administrators
+    only: the open ones in a bar at the top of the portal, each one as a page to print or save as PDF."""
+    __tablename__ = "console_billing"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)                      # always 1
+    data: Mapped[dict] = mapped_column(JSON, nullable=False)                        # {company, customer, contact, invoices: [...]}
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

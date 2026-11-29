@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.77.0",
+    "date": "2026-11-29",
+    "title": "Invoices from your portal provider",
+    "summary": "Administrators see the provider's open invoices for the portal subscription at the top of the page, can open each one to print or save as PDF, and are notified when one is ready or overdue.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "A bar shows each unpaid invoice for the portal subscription with its amount and due date (red once overdue), and a link to open it, print it or save it as a PDF, with how to pay."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "A notification when a new invoice is ready, and reminders before and after it is due."
+      }
+    ]
+  },
+  {
     "version": "1.76.0",
     "date": "2026-11-29",
     "title": "Owner console, plans and licences",

@@ -33,6 +33,25 @@ CREATE TABLE IF NOT EXISTS history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, institute_id INTEGER, action TEXT NOT NULL, detail TEXT
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS billing_profiles (
+  institute_id INTEGER PRIMARY KEY REFERENCES institutes(id) ON DELETE CASCADE,
+  amount TEXT NOT NULL DEFAULT '0', cycle_months INTEGER NOT NULL DEFAULT 1, next_period_start TEXT,
+  invoice_days_before INTEGER NOT NULL DEFAULT 15, auto_invoice INTEGER NOT NULL DEFAULT 1, description TEXT,
+  contact_name TEXT, contact_email TEXT, contact_phone TEXT, remind_email INTEGER NOT NULL DEFAULT 1,
+  remind_whatsapp INTEGER NOT NULL DEFAULT 1, note TEXT, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invoices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, institute_id INTEGER NOT NULL REFERENCES institutes(id) ON DELETE CASCADE,
+  number TEXT NOT NULL UNIQUE, issued_on TEXT NOT NULL, due_on TEXT NOT NULL, period_start TEXT, period_end TEXT,
+  lines TEXT NOT NULL, total TEXT NOT NULL, paid TEXT NOT NULL DEFAULT '0', status TEXT NOT NULL DEFAULT 'ISSUED',
+  note TEXT, auto INTEGER NOT NULL DEFAULT 0, extended INTEGER NOT NULL DEFAULT 0, reminders TEXT NOT NULL DEFAULT '[]',
+  cancelled_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+  institute_id INTEGER NOT NULL, received_on TEXT NOT NULL, amount TEXT NOT NULL, method TEXT NOT NULL, reference TEXT,
+  note TEXT, created_at TEXT NOT NULL
+);
 """
 
 DEFAULT_PLANS = [
