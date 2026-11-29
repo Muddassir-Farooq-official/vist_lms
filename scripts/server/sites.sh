@@ -809,6 +809,22 @@ jobs_all() {
     jobs_one "$(site_dir "$name")" "$(printf '%s\n' "$health" | awk -F '\t' -v n="$name" '$1 == n { print $2; exit }')"
   done
   rollout_requests
+  console_if_stale
+}
+# The owner console runs the image "vist-lms:latest". A deploy builds a new one, but the deploy may not run as root and
+# then cannot restart the console: this every-minute job (root) does it, once the console's image is not the newest, or
+# when the console is not running at all. At most one try every 10 minutes, so a broken console is not restarted in a loop.
+console_if_stale() {
+  [ -f "$CONSOLE_DIR/console.env" ] || return 0
+  local want have cid stamp="/tmp/lms-console-restart.stamp"
+  want="$(docker image inspect -f '{{.Id}}' vist-lms:latest 2>/dev/null)" || return 0
+  cid="$($(console_compose) ps -q console 2>/dev/null | head -1)"
+  [ -n "$cid" ] && have="$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)" || have=""
+  [ -n "$want" ] && [ "$want" != "$have" ] || return 0
+  [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -c %Y "$stamp") )) -lt 600 ] && return 0
+  touch "$stamp"
+  if console_restart; then echo "$(date '+%F %T')  owner console restarted with the newest version"
+  else echo "$(date '+%F %T')  owner console did not come back after a restart: $(console_compose) logs" >&2; fi
 }
 # Safe updates: the owner console's requests (approve, roll back, hold) are carried out in the background, so a
 # long rollout never holds up the Backups-page requests above (scripts/server/rollout.sh has its own lock).
