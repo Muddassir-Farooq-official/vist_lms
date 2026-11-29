@@ -2,19 +2,20 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import json
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
 from app.licence.catalog import ALL
-from console import alerts, auth, billing, service, updates
+from console import alerts, auth, billing, control, documents, service, updates
 from console.config import ConsoleSettings
 from console.db import DB, now
 
@@ -101,6 +102,67 @@ class PaymentIn(BaseModel):
 
 class CancelIn(BaseModel):
     reason: str = Field(max_length=300)
+
+class AdminPasswordIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=10, max_length=256)
+    password2: str = Field(min_length=10, max_length=256)
+    end_sessions: bool = True
+    reset_two_step: bool = False
+    code: str = Field(max_length=12)
+
+class MessageIn(BaseModel):
+    message: str = Field(min_length=3, max_length=300)
+    audience: str = Field(pattern="^(ADMINS|EVERYONE)$")
+    days: int = Field(default=3, ge=1, le=60)
+    tone: str = Field(default="orange", pattern="^(blue|green|orange|red|purple|teal|ink|yellow)$")
+    notify_admins: bool = True
+
+class CodeIn(BaseModel):
+    code: str = Field(max_length=12)
+
+class ServerActionIn(BaseModel):
+    action: str = Field(pattern="^(restart|off|on|logs)$")
+    confirm: str | None = Field(default=None, max_length=40)
+
+class CustomerIn(BaseModel):
+    name: str = Field(default="", max_length=200)
+    contact_person: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=60)
+    email: str | None = Field(default=None, max_length=200)
+    address: str | None = Field(default=None, max_length=300)
+
+class DocLineIn(BaseModel):
+    description: str = Field(default="", max_length=300)
+    qty: str = Field(default="1", max_length=20)
+    unit_price: str = Field(default="0", max_length=20)
+
+class DocumentIn(BaseModel):
+    kind: str = Field(pattern="^(INVOICE|QUOTATION|RECEIPT)$")
+    customer: CustomerIn
+    customer_id: int | None = None
+    save_customer: bool = True
+    issued_on: date | None = None
+    until_on: date | None = None
+    lines: list[DocLineIn] = Field(min_length=1, max_length=60)
+    discount_type: str = Field(default="NONE", pattern="^(NONE|AMOUNT|PERCENT)$")
+    discount_value: str = Field(default="0", max_length=20)
+    tax_label: str | None = Field(default=None, max_length=30)
+    tax_percent: str = Field(default="0", max_length=10)
+    paid: str = Field(default="0", max_length=20)
+    method: str | None = Field(default=None, max_length=20)
+    reference: str | None = Field(default=None, max_length=120)
+    notes: str | None = Field(default=None, max_length=1000)
+
+class DocPaymentIn(BaseModel):
+    amount: str = Field(max_length=20)
+    received_on: date
+    method: str = Field(max_length=20)
+    reference: str | None = Field(default=None, max_length=120)
+    make_receipt: bool = True
+
+class LogoIn(BaseModel):
+    data_url: str | None = Field(default=None, max_length=450_000)
 
 class ApproveIn(BaseModel):
     image: str = Field(max_length=100)
@@ -239,6 +301,48 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         inv["payments"] = [{"received_on": p["received_on"], "amount": p["amount"], "method": p["method_text"], "reference": p.get("reference")}
                            for p in inv["payments"]]
         return HTMLResponse(render(inv, body["company"], body["customer"]), headers={"Content-Security-Policy": INVOICE_CSP})
+
+    @app.get("/documents", response_class=HTMLResponse)
+    async def documents_page(request: Request):
+        return page("documents.html", request)
+
+    @app.get("/documents/{doc_id}/print", response_class=HTMLResponse)
+    async def document_print(doc_id: int):
+        from app.licence.invoice import INVOICE_CSP
+
+        d = documents.get(db, doc_id)
+        if d is None:
+            raise HTTPException(404)
+        return HTMLResponse(documents.render(d, documents.company_with_logo(db)), headers={"Content-Security-Policy": INVOICE_CSP})
+
+    @app.get("/server", response_class=HTMLResponse)
+    async def server_page(request: Request):
+        return page("server.html", request)
+
+    @app.get("/downloads/{ticket}")
+    async def download(ticket: str):
+        t = control.use_ticket(ticket)
+        if t is None:
+            raise HTTPException(404, "This download link has expired. Ask for it again (each link works once, for 5 minutes).")
+        inst = inst_or_404(t["inst"])
+        try:
+            client, r = await control.open_download(inst, t["job"])
+        except control.ControlError as e:
+            raise HTTPException(404, str(e)) from e
+        db.log("package.downloaded", f"complete package {t['job']} ({r.headers.get('content-length', '?')} bytes)", inst["id"])
+
+        async def body():
+            try:
+                async for chunk in r.aiter_bytes(1 << 20):
+                    yield chunk
+            finally:
+                await r.aclose()
+                await client.aclose()
+        cd = r.headers.get("content-disposition") or f'attachment; filename="{inst["slug"]}-complete.zip"'
+        headers = {"Content-Disposition": cd, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+        if r.headers.get("content-length"):
+            headers["Content-Length"] = r.headers["content-length"]
+        return StreamingResponse(body(), media_type="application/zip", headers=headers)
 
     @app.get("/updates", response_class=HTMLResponse)
     async def updates_page(request: Request):
@@ -382,7 +486,7 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
 
     @app.get("/api/billing")
     async def billing_overview() -> dict:
-        return {**billing.owes(db), "company": billing.company(db), "methods": [{"key": k, "label": billing.METHOD_TEXT[k]} for k in billing.METHODS],
+        return {**billing.owes(db), "company": billing.company(db), "logo": db.get("company_logo") or None, "methods": [{"key": k, "label": billing.METHOD_TEXT[k]} for k in billing.METHODS],
                 "cycles": [{"months": k, "label": v} for k, v in billing.CYCLES.items()]}
 
     @app.put("/api/billing/company")
@@ -491,6 +595,155 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         if action == "hold" and len((body.reason or "").strip()) < 3:
             raise HTTPException(422, "Say why it is on hold (e.g. exams until 15 December).")
         return asked(action, name=name, image=body.image if action == "update" else None, reason=body.reason)
+
+    # ------------------------------------------------------------------ API: control of one institute
+    async def via(fn, *a, **kw):
+        try:
+            return await fn(*a, **kw)
+        except service.InstituteError as e:
+            raise HTTPException(502, f"The institute did not answer: {e}") from e
+        except control.ControlError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.get("/api/institutes/{inst_id}/admins")
+    async def inst_admins(inst_id: int) -> dict:
+        return await via(control.admins, inst_or_404(inst_id))
+
+    @app.put("/api/institutes/{inst_id}/admin-password")
+    async def inst_admin_password(inst_id: int, body: AdminPasswordIn) -> dict:
+        inst = inst_or_404(inst_id)
+        if body.password != body.password2:
+            raise HTTPException(422, "The two passwords are not the same.")
+        try:
+            control.check_code(db, cfg.totp_secret, body.code)
+        except control.ControlError as e:
+            raise HTTPException(422, str(e)) from e
+        return await via(control.set_admin_password, db, inst, username=body.username, password=body.password,
+                         end_sessions=body.end_sessions, reset_two_step=body.reset_two_step)
+
+    @app.get("/api/institutes/{inst_id}/activity")
+    async def inst_activity(inst_id: int) -> dict:
+        return await via(control.activity, inst_or_404(inst_id))
+
+    @app.get("/api/institutes/{inst_id}/messages")
+    async def inst_messages(inst_id: int) -> dict:
+        return await via(control.messages, inst_or_404(inst_id))
+
+    @app.post("/api/institutes/{inst_id}/messages", status_code=201)
+    async def inst_send_message(inst_id: int, body: MessageIn) -> dict:
+        return await via(control.send_message, db, inst_or_404(inst_id), body.model_dump())
+
+    @app.delete("/api/institutes/{inst_id}/messages/{message_id}")
+    async def inst_remove_message(inst_id: int, message_id: str) -> dict:
+        if not re.fullmatch(r"[0-9a-fA-F-]{36}", message_id):
+            raise HTTPException(404)
+        return await via(control.remove_message, db, inst_or_404(inst_id), message_id)
+
+    @app.get("/api/institutes/{inst_id}/package")
+    async def inst_package(inst_id: int) -> dict:
+        return {"package": await control.package(db, inst_or_404(inst_id))}
+
+    @app.post("/api/institutes/{inst_id}/package")
+    async def inst_ask_package(inst_id: int) -> dict:
+        return await via(control.ask_package, db, inst_or_404(inst_id))
+
+    @app.post("/api/institutes/{inst_id}/package/unlock")
+    async def inst_unlock_package(inst_id: int, body: CodeIn) -> dict:
+        inst = inst_or_404(inst_id)
+        p = await control.package(db, inst)
+        if not p or not p.get("ready"):
+            raise HTTPException(422, "The package is not ready (or has expired). Prepare it again.")
+        try:
+            control.check_code(db, cfg.totp_secret, body.code)
+        except control.ControlError as e:
+            raise HTTPException(422, str(e)) from e
+        return {"url": f"/downloads/{control.new_ticket(inst['id'], str(p['id']))}"}
+
+    @app.post("/api/institutes/{inst_id}/server-action")
+    async def inst_server_action(inst_id: int, body: ServerActionIn) -> dict:
+        inst = inst_or_404(inst_id)
+        if body.action in ("off", "restart") and body.confirm != inst["slug"]:
+            raise HTTPException(422, f"Type {inst['slug']} to confirm.")
+        try:
+            rid = control.server_action(db, inst, body.action)
+        except control.ControlError as e:
+            raise HTTPException(422, str(e)) from e
+        return {"id": rid, "note": "Asked. The server does it within a minute."}
+
+    @app.get("/api/institutes/{inst_id}/logs")
+    async def inst_logs(inst_id: int) -> dict:
+        return control.logs(inst_or_404(inst_id))
+
+    @app.get("/api/server")
+    async def server_state() -> dict:
+        return {**control.server(db), "requests": updates.requests_list()[:10] if updates.folder().is_dir() else []}
+
+    # ------------------------------------------------------------------ API: documents (invoices, quotations, receipts)
+    def doc_or(fn, *a, **kw):
+        try:
+            return fn(*a, **kw)
+        except billing.BillingError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.get("/api/documents")
+    async def doc_list(kind: str | None = None, q: str | None = None) -> dict:
+        items = documents.listing(db, kind, q)
+        return {"items": items, "currency": billing.company(db)["currency"], "kinds": documents.KINDS,
+                "methods": [{"key": k, "label": v} for k, v in documents.METHODS.items()], "has_logo": bool(db.get("company_logo"))}
+
+    @app.get("/api/documents/{doc_id}")
+    async def doc_get(doc_id: int) -> dict:
+        d = documents.get(db, doc_id)
+        if d is None:
+            raise HTTPException(404)
+        return d
+
+    @app.post("/api/documents", status_code=201)
+    async def doc_create(body: DocumentIn) -> dict:
+        b = body.model_dump(mode="json")
+        return doc_or(documents.create, db, b, save_cust=body.save_customer)
+
+    @app.put("/api/documents/{doc_id}")
+    async def doc_update(doc_id: int, body: DocumentIn) -> dict:
+        return doc_or(documents.update, db, doc_id, body.model_dump(mode="json"), save_cust=body.save_customer)
+
+    @app.post("/api/documents/{doc_id}/cancel")
+    async def doc_cancel(doc_id: int, body: CancelIn) -> dict:
+        return doc_or(documents.cancel, db, doc_id, body.reason)
+
+    @app.post("/api/documents/{doc_id}/duplicate", status_code=201)
+    async def doc_duplicate(doc_id: int) -> dict:
+        return doc_or(documents.duplicate, db, doc_id)
+
+    @app.post("/api/documents/{doc_id}/invoice", status_code=201)
+    async def doc_to_invoice(doc_id: int) -> dict:
+        return doc_or(documents.to_invoice, db, doc_id)
+
+    @app.post("/api/documents/{doc_id}/payment")
+    async def doc_payment(doc_id: int, body: DocPaymentIn) -> dict:
+        return doc_or(documents.record_payment, db, doc_id, amount=body.amount, received_on=body.received_on, method=body.method,
+                      reference=body.reference, make_receipt=body.make_receipt)
+
+    @app.get("/api/customers")
+    async def cust_list(q: str | None = None) -> dict:
+        return {"items": documents.customers(db, q)}
+
+    @app.put("/api/customers/{cid}")
+    async def cust_save(cid: int, body: CustomerIn) -> dict:
+        return {"id": doc_or(documents.save_customer, db, body.model_dump(), cid)}
+
+    @app.delete("/api/customers/{cid}")
+    async def cust_delete(cid: int) -> dict:
+        documents.delete_customer(db, cid)
+        return {"ok": True}
+
+    @app.put("/api/billing/logo")
+    async def logo(body: LogoIn) -> dict:
+        doc_or(documents.set_logo, db, body.data_url)
+        db.log("billing.logo", "logo changed" if body.data_url else "logo removed")
+        for inst in db.all("SELECT * FROM institutes"):
+            await service.push_billing(db, inst)
+        return {"has_logo": bool(body.data_url)}
 
     # ------------------------------------------------------------------ API: plans
     @app.get("/api/plans")

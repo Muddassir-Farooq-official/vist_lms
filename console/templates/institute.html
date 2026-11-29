@@ -44,6 +44,64 @@
   </section>
 </div>
 
+<section class="card" id="control">
+  <div class="head"><div><h2>Control</h2><p class="muted small">Changes here happen in the institute's portal and are kept in its activity log as "owner console".</p></div></div>
+  <div class="two">
+    <div class="stack">
+      <h3>Administrator password</h3>
+      <form id="pw-form" class="stack">
+        <label>Administrator<select name="username" id="pw-user" required></select></label>
+        <div class="cols">
+          <label>New password<input name="password" type="password" minlength="10" autocomplete="new-password" required /></label>
+          <label>Again<input name="password2" type="password" minlength="10" autocomplete="new-password" required /></label>
+        </div>
+        <label class="check"><input type="checkbox" name="end_sessions" checked /> Sign them out everywhere</label>
+        <label class="check"><input type="checkbox" name="reset_two_step" /> Also switch off their sign-in code app (they set it up again)</label>
+        <label>Your 6-digit code (a new one)<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required /></label>
+        <p class="muted small">Nobody can see an existing password: you set a new one and give it to them yourself.</p>
+        <p class="alert bad" id="pw-err" hidden></p>
+        <div class="row-end"><button type="submit" class="primary">Set the password</button></div>
+      </form>
+
+      <h3>Complete backup package</h3>
+      <p class="muted small">One ZIP with a fresh copy of the database, every uploaded file and a restore guide. The server makes it within a few minutes; it is kept for 1 hour. It holds everyone's data: keep it on an encrypted drive.</p>
+      <div id="pk-state" class="muted small"></div>
+      <div class="row-end"><button type="button" class="ghost" id="pk-ask">Prepare it</button>
+        <input id="pk-code" inputmode="numeric" maxlength="6" placeholder="6-digit code" class="code-in" hidden />
+        <button type="button" class="primary" id="pk-get" hidden>Download</button></div>
+      <p class="alert bad" id="pk-err" hidden></p>
+
+      <h3>The portal</h3>
+      <div class="row-btns">
+        <button type="button" class="ghost" data-sa="restart">Restart</button>
+        <button type="button" class="ghost danger" data-sa="off" id="sa-off">Switch off</button>
+        <button type="button" class="ghost" data-sa="on" id="sa-on">Switch on</button>
+        <button type="button" class="ghost" data-sa="logs">Get recent errors</button>
+      </div>
+      <p class="muted small">The server does it within a minute (see Updates → Your requests). Switching off keeps every record, file and backup; updates skip it until it is on again.</p>
+      <details id="lg-box"><summary>Recent warnings and errors <span class="muted small" id="lg-meta"></span></summary><pre class="log" id="lg-text"></pre></details>
+    </div>
+    <div class="stack">
+      <h3>Message to the institute</h3>
+      <form id="msg-form" class="stack">
+        <label>Message<textarea name="message" rows="2" maxlength="300" required placeholder="Maintenance tonight 11 PM - 11:30 PM. The portal may be slow."></textarea></label>
+        <div class="cols">
+          <label>Who sees it<select name="audience"><option value="ADMINS">Administrators</option><option value="EVERYONE">Everyone (staff, students, parents)</option></select></label>
+          <label>For<select name="days"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">1 week</option><option value="30">30 days</option></select></label>
+          <label>Colour<select name="tone"><option value="orange">Orange</option><option value="blue">Blue</option><option value="red">Red</option><option value="green">Green</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" name="notify_admins" checked /> Also send it to the administrators as a notification</label>
+        <p class="alert bad" id="msg-err" hidden></p>
+        <div class="row-end"><button type="submit" class="primary">Send</button></div>
+      </form>
+      <ul class="list" id="msg-list"></ul>
+
+      <h3>Sign-ins &amp; activity <button type="button" class="ghost small" id="ac-load">Load</button></h3>
+      <div id="ac-box" class="muted small">Press Load to see who signed in, failed sign-ins and the latest activity.</div>
+    </div>
+  </div>
+</section>
+
 <section class="card" id="billing">
   <div class="head"><div><h2>Billing</h2><p class="muted small" id="bi-sum"></p></div>
     <div class="actions"><button type="button" class="primary" id="bi-new">Make an invoice</button></div></div>

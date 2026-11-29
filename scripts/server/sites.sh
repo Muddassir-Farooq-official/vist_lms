@@ -21,7 +21,7 @@
 #   bash /opt/vist-lms/scripts/server/sites.sh backup <name|vertex>       back one institute up now;  verify <name|vertex>  test-restore it
 #   bash /opt/vist-lms/scripts/server/sites.sh backup-all                 every institute, one after another (the nightly job)
 #   bash /opt/vist-lms/scripts/server/sites.sh verify-all                 test-restore every institute's newest backup (monthly job)
-#   bash /opt/vist-lms/scripts/server/sites.sh jobs                       requests from the admin panel's Backups page (every minute)
+#   bash /opt/vist-lms/scripts/server/sites.sh jobs                       the owner console's requests to an institute (every minute)
 #   bash /opt/vist-lms/scripts/server/sites.sh schedule                   install / refresh those scheduled jobs (every deploy does it)
 #   bash /opt/vist-lms/scripts/server/sites.sh console-setup <domain>     the owner console (docs/owner-console.md): owner sign-in with a
 #                                                                         code from an authenticator app, nginx + HTTPS, nightly copy
@@ -647,10 +647,11 @@ backup_all() {
 }
 
 # ------------------------------------------------------------------ requests from the admin panel (every minute)
-# The Backups page (app/backups) puts requests in each institute's server_jobs table: BACKUP_NOW, EXPORT_DB (a complete
-# database copy to download), EXPORT_FILES (a ZIP of the uploaded files). The web app cannot do these itself, on
+# The owner console (app/licence/console_ops.py) puts requests in each institute's server_jobs table: BACKUP_NOW, VERIFY,
+# EXPORT_FULL (one ZIP: database + uploaded files + restore guide). EXPORT_DB / EXPORT_FILES are the older separate
+# downloads. The web app cannot do these itself, on
 # purpose. "jobs" picks them up, writes the file into the institute's own storage (exports/, which only that
-# institute's app can serve, to the admin who asked, for one hour), and tidies expired files.
+# institute's app can serve, to the owner console, for one hour), and tidies expired files.
 site_psql() {   # SQL on stdin against one institute's database ($1 = folder with .env); prints rows (tab-separated)
   local url; url="$(envget DATABASE_URL_SYNC "$1/.env" | sed 's#^postgresql+psycopg://#postgresql://#')"
   [ -n "$url" ] || return 1
@@ -664,8 +665,7 @@ job_done() {    # job_done DIR ID STATUS DETAIL [FILE BYTES]
 jobs_one() {
   local dir="$1" health="${2:-}" exports="$1/var/storage/exports" row id kind name url need free
   # one database call a minute when there is nothing to do (each call is a short-lived container): tidy up, say
-  # "the helper is alive" for the Backups page, count waiting requests, and leave the server's health for the
-  # Server health page (never fails the call: before that table exists it is skipped). Fails quietly before the
+  # "the helper is alive" for the owner console, count waiting requests, and leave the server's health for it (never fails the call: before that table exists it is skipped). Fails quietly before the
   # Backups migration.
   local tidy pending sql
   sql="$(cat <<'SQL'
@@ -732,10 +732,57 @@ os.rename(out + ".part", out)
 PY
         then chown 1000:1000 "$exports/$name"; chmod 640 "$exports/$name"; job_done "$dir" "$id" DONE "Ready." "$name" "$(stat -c %s "$exports/$name")"
         else rm -f "$exports/$name" "$exports/$name.part"; job_done "$dir" "$id" FAILED "The ZIP could not be made."; fi ;;
+      EXPORT_FULL)                                                  # the owner console's complete package
+        local inst stamp tmpdb
+        inst="$(basename "$dir")"; [ "$dir" = "$CODE_DIR" ] && inst=vertex
+        stamp="$(date +%Y%m%d-%H%M)"; name="$inst-complete-$stamp-${id:0:8}.zip"; tmpdb="db-$stamp-${id:0:8}.dump"
+        need="$(du -sb --exclude=exports "$dir/var/storage" | cut -f1)"; free="$(df -B1 --output=avail "$exports" | tail -1)"
+        if [ "$free" -lt $((need * 2 + 1073741824)) ]; then job_done "$dir" "$id" FAILED "Not enough free disk space on the server for the package."; continue; fi
+        url="$(envget DATABASE_URL_SYNC "$dir/.env" | sed 's#^postgresql+psycopg://#postgresql://#')"
+        if docker run --rm -e PGURL="$url" -v "$exports:/out" "$PG_IMAGE" sh -c 'pg_dump --format=custom --no-owner "$PGURL" -f /out/'"$tmpdb" \
+           && docker run --rm -v "$exports:/out" "$PG_IMAGE" sh -c 'pg_restore --list /out/'"$tmpdb"' >/dev/null' \
+           && SRC="$dir/var/storage" DB="$exports/$tmpdb" OUT="$exports/$name" INST="$inst" VERSION="$(envget LMS_IMAGE "$(site_pin_file "$inst")")" python3 - <<'PY'
+import os, zipfile
+from datetime import datetime, timezone
+src, dbf, out, inst = os.environ["SRC"], os.environ["DB"], os.environ["OUT"], os.environ["INST"]
+packed = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf", ".zip", ".gz", ".mp4", ".docx", ".xlsx", ".pptx", ".dump"}
+guide = f"""COMPLETE COPY OF '{inst}'  -  made {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC  -  version {os.environ.get('VERSION') or 'latest'}
+
+database/{inst}.dump   the whole database (PostgreSQL custom format, made with pg_dump)
+files/                 every uploaded file (photos, documents, receipts), as the portal keeps them
+
+THIS FILE HOLDS EVERYONE'S DATA (names, CNICs, phone numbers, fees, results). Keep it on an encrypted drive
+(BitLocker) and never send it by WhatsApp, e-mail or a shared drive.
+
+TO RESTORE (on a server with the portal installed, see docs/multi-institute.md):
+  1. Make an empty database and user for the institute (sites.sh add does this for a new institute).
+  2. pg_restore --no-owner --clean --if-exists -d "postgresql://USER:PASSWORD@HOST/DB" database/{inst}.dump
+  3. Copy everything in files/ into the institute's var/storage/ folder (owned by uid 1000).
+  4. Start the institute and run the migrations (scripts/deploy.sh --site <name>): a newer version updates the
+     database by itself.
+Or just look inside: pgAdmin -> Restore (into a new, empty database) opens the .dump.
+"""
+with zipfile.ZipFile(out + ".part", "w", allowZip64=True) as z:
+    z.writestr("RESTORE.txt", guide)
+    z.write(dbf, f"database/{inst}.dump", compress_type=zipfile.ZIP_DEFLATED)
+    for root, dirs, files in os.walk(src):
+        rel = os.path.relpath(root, src)
+        if rel == "exports" or rel.startswith("exports" + os.sep):
+            continue
+        for f in files:
+            p = os.path.join(root, f)
+            z.write(p, os.path.join("files", os.path.relpath(p, src)),
+                    compress_type=zipfile.ZIP_STORED if os.path.splitext(f)[1].lower() in packed else zipfile.ZIP_DEFLATED)
+os.rename(out + ".part", out)
+PY
+        then rm -f "$exports/$tmpdb"; chown 1000:1000 "$exports/$name"; chmod 640 "$exports/$name"
+          job_done "$dir" "$id" DONE "Ready." "$name" "$(stat -c %s "$exports/$name")"
+        else rm -f "$exports/$tmpdb" "$exports/$name" "$exports/$name.part"; job_done "$dir" "$id" FAILED "The package could not be made."; fi ;;
       *) job_done "$dir" "$id" FAILED "Unknown request." ;;
     esac
   done
 }
+site_pin_file() { if [ "$1" = vertex ]; then echo "$CODE_DIR/.env"; else echo "$SITES_DIR/$1/compose.env"; fi; }
 # The server's health for every institute (scripts/server/health.py): each gets the shared server and its own site;
 # vertex (the owner) gets every institute. Printed as "<name><TAB><json>" lines.
 health_all() {

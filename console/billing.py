@@ -132,8 +132,10 @@ def save_profile(db: DB, inst_id: int, body: dict, today: date | None = None) ->
 def _next_number(db: DB, issued: date) -> str:
     c = company(db)
     head = f"{c['prefix']}-{issued.year}-"
-    last = db.one("SELECT number FROM invoices WHERE number LIKE ? ORDER BY number DESC LIMIT 1", head + "%")
-    n = int(last["number"].rsplit("-", 1)[1]) + 1 if last else 1
+    # one sequence with the invoices made under Documents (console/documents.py), so the two never clash
+    nums = [r["number"] for r in db.all("SELECT number FROM invoices WHERE number LIKE ?", head + "%")]
+    nums += [r["number"] for r in db.all("SELECT number FROM documents WHERE kind = 'INVOICE' AND number LIKE ?", head + "%")]
+    n = max((int(x.rsplit("-", 1)[1]) for x in nums if x.rsplit("-", 1)[1].isdigit()), default=0) + 1
     return f"{head}{n:04d}"
 
 
@@ -289,7 +291,8 @@ def body_for_institute(db: DB, inst: dict, today: date | None = None) -> dict:
         d["payments"] = [{"received_on": x["received_on"], "amount": x["amount"], "method": x["method_text"], "reference": x.get("reference")}
                          for x in i["payments"]]
         out.append(d)
-    return {"company": {k: c[k] for k in ("name", "address", "phone", "email", "bank_details", "footer", "currency")},
+    return {"company": {**{k: c[k] for k in ("name", "address", "phone", "email", "bank_details", "footer", "currency")},
+                        "logo": db.get("company_logo") or None},
             "customer": {"name": inst["name"], "contact_person": p.get("contact_name") or inst.get("contact_person"),
                          "phone": p.get("contact_phone") or inst.get("contact_phone"), "email": p.get("contact_email") or inst.get("contact_email")},
             "contact": inst.get("licence_contact") or c.get("phone") or None,

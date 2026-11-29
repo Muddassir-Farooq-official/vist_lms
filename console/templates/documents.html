@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Documents</h1><p class="muted">Invoices, quotations and receipts for anyone, with your logo and company details (Billing → Your details). Each opens as a page to print or save as PDF.</p></div>
+  <div class="actions">
+    <button type="button" class="primary" data-new="INVOICE">New invoice</button>
+    <button type="button" class="ghost" data-new="QUOTATION">New quotation</button>
+    <button type="button" class="ghost" data-new="RECEIPT">New receipt</button>
+  </div>
+</section>
+<p class="alert warn" id="dc-nologo" hidden>Tip: add your logo and bank details under Billing → Your details on invoices.</p>
+<section class="card">
+  <div class="head">
+    <div class="tabs" id="dc-tabs"><button type="button" class="on" data-k="">All</button><button type="button" data-k="INVOICE">Invoices</button><button type="button" data-k="QUOTATION">Quotations</button><button type="button" data-k="RECEIPT">Receipts</button></div>
+    <input type="search" id="dc-q" placeholder="Search number, customer, item…" />
+  </div>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Number</th><th>Customer</th><th>Date</th><th class="num">Total</th><th>Status</th><th></th></tr></thead>
+    <tbody id="dc-body"></tbody></table></div>
+</section>
+
+<dialog class="dlg wide" id="ed-dlg">
+  <form id="ed-form" class="stack">
+    <h2 id="ed-title">New invoice</h2>
+    <fieldset><legend>Customer</legend>
+      <div class="cols">
+        <label>Name<input name="c_name" list="ed-customers" maxlength="200" required autocomplete="off" /></label>
+        <label>Contact person<input name="c_contact_person" maxlength="200" /></label>
+        <label>Phone<input name="c_phone" maxlength="60" /></label>
+        <label>Email<input name="c_email" type="email" maxlength="200" /></label>
+      </div>
+      <label>Address<input name="c_address" maxlength="300" /></label>
+      <datalist id="ed-customers"></datalist>
+      <label class="check"><input type="checkbox" name="save_customer" checked /> Remember this customer</label>
+    </fieldset>
+    <div class="cols">
+      <label>Date<input type="date" name="issued_on" required /></label>
+      <label id="ed-until-l"><span id="ed-until-t">Due on</span><input type="date" name="until_on" /></label>
+      <label id="ed-method-l" hidden>How it was paid<select name="method" id="ed-method"></select></label>
+      <label id="ed-ref-l">Reference<input name="reference" maxlength="120" placeholder="PO / transaction ID" /></label>
+    </div>
+    <table class="grid lines"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th><th></th></tr></thead>
+      <tbody id="ed-lines"></tbody></table>
+    <button type="button" class="ghost small" id="ed-add">Add a line</button>
+    <div class="cols">
+      <label>Discount<span class="suffix"><select name="discount_type"><option value="NONE">None</option><option value="AMOUNT">Amount</option><option value="PERCENT">%</option></select><input name="discount_value" inputmode="decimal" value="0" /></span></label>
+      <label>Tax<span class="suffix"><input name="tax_label" maxlength="30" placeholder="GST" class="short" /><input name="tax_percent" inputmode="decimal" value="0" class="short" /> %</span></label>
+      <label id="ed-paid-l">Already paid<input name="paid" inputmode="decimal" value="0" /></label>
+    </div>
+    <dl class="totals" id="ed-totals"></dl>
+    <label>Notes / terms<textarea name="notes" rows="2" maxlength="1000" placeholder="Payment within 15 days. Thank you for your business."></textarea></label>
+    <p class="alert bad" id="ed-err" hidden></p>
+    <div class="row-end"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Save and open</button></div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="dp-dlg">
+  <form id="dp-form" class="stack">
+    <h2>Payment received <span class="muted" id="dp-for"></span></h2>
+    <div class="cols">
+      <label>Amount<input name="amount" inputmode="decimal" required /></label>
+      <label>Received on<input type="date" name="received_on" required /></label>
+      <label>How<select name="method" id="dp-method"></select></label>
+      <label>Reference<input name="reference" maxlength="120" /></label>
+    </div>
+    <label class="check"><input type="checkbox" name="make_receipt" checked /> Make a receipt for it</label>
+    <p class="alert bad" id="dp-err" hidden></p>
+    <div class="row-end"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Record it</button></div>
+  </form>
+</dialog>
+{% endblock %}

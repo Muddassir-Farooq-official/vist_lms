@@ -1,6 +1,7 @@
 """Reading the server's health (app/serverhealth/models.py) and deciding what is wrong.
 
-Problems (each one alerts every administrator once a day while it lasts, and again straight away when it changes):
+Problems (shown to the portal provider in the owner console, which alerts the owner; institutes' administrators are
+not told any more - the server is the provider's):
   * disk more than 85% full;
   * an institute's HTTPS certificate expires within 14 days (or cannot be read);
   * an institute's site or its database does not answer (as checked by the server each minute);
@@ -9,7 +10,6 @@ Problems (each one alerts every administrator once a day while it lasts, and aga
 """
 from __future__ import annotations
 
-import hashlib
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,8 +21,6 @@ DISK_PCT = 85.0
 CERT_DAYS = 14
 LASTS = timedelta(minutes=10)
 STALE = timedelta(minutes=10)
-REPEAT = timedelta(hours=24)
-MARK = "health-alerted"
 
 
 def _dt(v):
@@ -72,43 +70,3 @@ async def latest(session: AsyncSession):
     from app.serverhealth.models import ServerHealth
 
     return await session.get(ServerHealth, "latest")
-
-
-async def _key(found: list[str]) -> str:
-    return hashlib.sha256("|".join(sorted("".join(c for c in p if not c.isdigit()) for p in found)).encode()).hexdigest()[:16]
-
-
-async def health_alert_round(session: AsyncSession) -> int:
-    """Run by the sender every 30 seconds. Never raises."""
-    try:
-        async with session.begin_nested():
-            return await _round(session)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("health_alert_failed", error=str(exc)[:300])
-        return 0
-
-
-async def _round(session: AsyncSession) -> int:
-    from app.backups.router import _admins
-    from app.core.background import beat
-    from app.notifications.email_models import ServiceHeartbeat
-    from app.notifications.models import NotificationCategory
-    from app.notifications.service import create_notification
-
-    found = problems(await latest(session))
-    mark = await session.get(ServiceHeartbeat, MARK)
-    if not found:
-        if mark is not None and mark.detail:
-            await beat(session, MARK, "")
-        return 0
-    key = await _key(found)
-    now = datetime.now(timezone.utc)
-    if mark is not None and mark.detail == key and now - mark.last_seen_at < REPEAT:
-        return 0
-    admins = await _admins(session)
-    text = " ".join(found[:6]) + (f" (+{len(found) - 6} more)" if len(found) > 6 else "")
-    for a in admins:
-        await create_notification(session, user_id=a.id, category=NotificationCategory.GENERAL, title="Server problem",
-                                  message=text + " Open Server health for details.", link="/dashboard/admin/server-health")
-    await beat(session, MARK, key)
-    return len(admins)

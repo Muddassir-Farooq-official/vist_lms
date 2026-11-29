@@ -52,6 +52,18 @@ CREATE TABLE IF NOT EXISTS payments (
   institute_id INTEGER NOT NULL, received_on TEXT NOT NULL, amount TEXT NOT NULL, method TEXT NOT NULL, reference TEXT,
   note TEXT, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS customers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, contact_person TEXT, phone TEXT, email TEXT, address TEXT,
+  notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, number TEXT NOT NULL UNIQUE,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL, customer TEXT NOT NULL, issued_on TEXT NOT NULL, until_on TEXT,
+  lines TEXT NOT NULL, discount_type TEXT NOT NULL DEFAULT 'NONE', discount_value TEXT NOT NULL DEFAULT '0', tax_label TEXT,
+  tax_percent TEXT NOT NULL DEFAULT '0', paid TEXT NOT NULL DEFAULT '0', method TEXT, reference TEXT, notes TEXT,
+  status TEXT NOT NULL DEFAULT 'ISSUED', cancelled_reason TEXT, from_id INTEGER, to_id INTEGER, payments TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
 """
 
 DEFAULT_PLANS = [

@@ -227,11 +227,8 @@ async def status(session: AsyncSession) -> dict:
         problems.append(f"{stuck} CSV upload(s) never started (upload the same file again to retry).")
     if cfg.enabled and not cfg.ready:
         problems.append("Email is turned on but the mail server or From address is missing (Settings → Email).")
-    backup = await backup_status(session)
-    if backup["problem"]:
-        problems.append(backup["problem"])
+    # Backups are the portal provider's (owner console): not shown or counted here.
     return {
-        "backup": backup,
         "ok": not problems,
         "problems": problems,
         "import_worker": {"running": workers > 0, "workers": workers},

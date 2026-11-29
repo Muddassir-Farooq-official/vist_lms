@@ -70,9 +70,9 @@ MODULES: list[dict] = [
     {"key": "reports", "label": "Reports & oversight", "about": "Reports, the institute overview, the activity log.",
      "view": [P.REPORTS_VIEW, P.INSTITUTE_OVERVIEW, P.AUDIT_VIEW], "edit": [P.AUDIT_EXPORT], "approve": [],
      "pages": ["overview", "reports", "monthly", "activity"]},
-    {"key": "system", "label": "System & settings", "about": "Institute details, rules, backups, server health.",
+    {"key": "system", "label": "System & settings", "about": "Institute details and rules.",
      "view": [], "edit": [P.INSTITUTE_PROFILE_MANAGE, P.POLICY_MANAGE, P.BACKUP_MANAGE, P.SYSTEM_HEALTH], "approve": [],
-     "pages": ["settings", "backups", "server-health", "data-check", "morning-summary", "rollover"]},
+     "pages": ["settings", "data-check", "morning-summary", "rollover"]},
 ]
 
 # Never handed out: only the Administrator role holds them.

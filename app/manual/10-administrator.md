@@ -196,7 +196,7 @@ Teachers book make-up classes (for a missed class) and extra classes (for a cour
 - **Reports**: fees, accounts, payroll, academics, staff and store reports. Choose a report, set the filters, then print it or download it as a spreadsheet.
   - **Regulator returns**: three summaries for the Nursing Council, HEC and similar returns. **Enrolment summary**: current students by program, semester and gender, with the year's added, graduated and dropped. **Teaching staff summary**: each teacher's designation, gender, employment type, joining date, years of service, and a term's courses and credit hours. **Results summary**: for a term, per program and semester, the students with results, those who passed every course, those who failed any, pass % and average GPA. They are generic: download them (CSV) and check the columns against the regulator's own form. Qualifications are not kept here.
 - **Monthly report**: one month at a glance, also sent to you on the 1st of every month.
-- **Morning summary**: at 8 AM, Monday to Saturday, every administrator gets a short notice (also by email when email notices are on): money received the day before and what is overdue, class and staff attendance, work waiting for you, and problems (server, backups, SMS that failed, Reg No deadlines). Monday's covers Saturday and Sunday. The page shows the same figures any time, with links. Switch it off in **Settings → Rules → Reports**.
+- **Morning summary**: at 8 AM, Monday to Saturday, every administrator gets a short notice (also by email when email notices are on): money received the day before and what is overdue, class and staff attendance, work waiting for you, and problems (SMS that failed, Reg No deadlines). Monday's covers Saturday and Sunday. The page shows the same figures any time, with links. Switch it off in **Settings → Rules → Reports**.
 
 ## Library
 
@@ -222,8 +222,6 @@ These are under **Settings → More tools** (and the menu's search), not in the 
 - **SMS & WhatsApp**: messages to students and guardians. Turn each kind on or off in Settings → SMS messages.
 - **Top bars**: a notice across the top of every page for the people you choose.
 - **Activity log**: everything done in the system: who, what, when and from where.
-- **Backups**: see the backups and download a complete copy. See *Backups* below.
-- **Server health**: the server's disk, memory and load, and whether the site, its database, its HTTPS certificate and its backups are fine. See *Server health* below.
 - **Settings** (in the menu): institute details, look, rules and your own account, and the **More tools** above.
 - **Data checker** (in the menu): finds gaps and mistakes in the records, each with **Fix…** to open the right page: students without a CNIC, mobile or parent's mobile, numbers that are not mobile numbers, students without a program or semester, the same name and date of birth on two students; staff without a CNIC, mobile, salary or login, and teachers with no subject; subjects without a teacher, students enrolled in nothing, open terms without dates, affiliated students without a Reg No; active students with no fee, and payments larger than the charges. It only reads; nothing is changed.
 
@@ -235,7 +233,7 @@ These are under **Settings → More tools** (and the menu's search), not in the 
 - **New role**: make your own, e.g. *Exam cell assistant* with Timetable and Exams. Start it from nothing or copy an existing role. **People with this role** (under the role's name) lists who has it; **Give it to people...** gives it to several at once, and **Take away** removes it. You can also give it on the **People** tab or on Employees → Extra access.
 - **People**: one staff member's extra roles, and single rights **given** or **taken away**, with an end date if you like (it stops by itself the day after). A right taken away wins over every role. **Everything they can do now** lists each right and where it comes from. **See the system as them** opens their screens read-only.
 - Someone given rights from the administration's pages sees **Administration (given to you)** in their portal switcher, with only those pages in its menu.
-- **Safety**: the Administrator role always has everything and cannot be changed, and the last administrator can never lose it. Access control and View as stay with administrators. Nobody changes their own access. Students', parents' and alumni's roles keep their own portal. Giving money or control rights (refunds, reversing payments, payroll, scholarships, rules, backups...) or the Administrator role waits on **To confirm** for another administrator; with only one administrator it goes ahead and is logged.
+- **Safety**: the Administrator role always has everything and cannot be changed, and the last administrator can never lose it. Access control and View as stay with administrators. Nobody changes their own access. Students', parents' and alumni's roles keep their own portal. Giving money or control rights (refunds, reversing payments, payroll, scholarships, rules...) or the Administrator role waits on **To confirm** for another administrator; with only one administrator it goes ahead and is logged.
 - **Limit to** (People tab): limit a staff member to some **programs** and/or **departments**. With programs ticked they only see and work on those programs' batch terms (timetable), classes (attendance, results), students (directory, records, result cards) and requests. With departments ticked they only see classes taught by those departments' teachers, and those staff's requests (e.g. leave). Example: HOD Nursing decides only Nursing attendance; an exam assistant edits only the BSN timetable. Nothing ticked = no limits. A Head of Department without limits keeps their own department, as before. Administrators are never limited.
 - **Approvals**: who approves each kind of request: attendance changed after the marking window, staff leave, course results, publishing a timetable, refunds, fines asked for by staff, fee waivers and cancellations, scholarships, writing off previous dues, moving payments, reopening closed books, and make-up classes. Without rules everything works as before. **Add a rule** to say *No approval needed* or who approves: anyone with a role (e.g. Principal), one person, *the head of the department concerned*, or *the course's own teacher* (for attendance changed by the office). A rule can be only for people with one role (e.g. Accounts Officer) and, for money, from an amount (e.g. Rs. 5,000 and above); the most specific rule wins. Example: Accounts Officer, any amount: no approval needed; Accounts Officer, from Rs. 5,000: approved by the Principal. **Try it** shows who would decide a request. Nobody approves their own request; an Administrator can always decide, so nothing gets stuck; if a rule names nobody (e.g. no head for that department) it works as before. Rules about money wait for a second administrator.
 - **My decisions**: whoever a rule names sees **My decisions (N)** at the top of their portal, with Approve and Reject for each request (rejecting asks why; the person who asked is told).
@@ -244,35 +242,15 @@ These are under **Settings → More tools** (and the menu's search), not in the 
 - **Sign-in codes**: anyone given money or control rights here (not only administrators) must use two-step sign-in, while Settings → Sign-in security has it switched on. They are signed out when given such a right, and their next sign-in asks them to set it up.
 - **History**: every change with who and when; **Undo** puts it back.
 
-### Backups
+### Backups and the server
 
-Every night at 2:30 AM the server copies the database and all uploaded files, encrypted, to the backup account (off this server). On the 1st of each month it also restores the newest copy into a scratch database to prove the backup can really be opened. **Backups** shows:
-
-- **Last backup**, how much is **stored on the backup account**, the size of the database and of the uploaded files, the **restore test** result and how many backups worked in the last 30 days.
-- The **database copies kept**: one from each of the last 14 nights and one from each of the last 8 weeks. The uploaded files are kept as one up-to-date copy plus whatever was changed or deleted in the last 31 days.
-- The **history** of every backup and restore test, with the reason when one failed.
-
-If a backup fails, or none has finished for 26 hours, or the restore test fails, every administrator gets a notification (repeated once a day until it is fixed).
-
-The buttons ask the server to do something; it starts within a minute:
-
-- **Back up now**: the same backup as the nightly one, for example before a big change.
-- **Download the whole database (.dump)**: one file with everything in the database. Open it in pgAdmin with *Restore* (into a new, empty database) or with `pg_restore`.
-- **Download all uploaded files (ZIP)**: every photo, document and receipt. It can be large.
-
-A download needs your password again (and the 6-digit code if two-step sign-in is on). When it is ready a **Download** button appears; only you can use it, and the file is deleted from the server after **1 hour**. The other administrators are told when a download is asked for and when it is downloaded, and both are in the activity log. A downloaded copy holds everyone's data: keep it somewhere safe and delete it when you no longer need it.
-
-### Server health
-
-**Server health** shows what the server reported in the last minute: how full its **disk** is, its **memory** and **load**, how long it has been running, and for the institute its site (up, database, how fast it answers), the **version** running and when it was deployed, when its **HTTPS certificate** expires, the size of its uploaded files and its **last backup**. Several institutes can share one server: each institute's administrators see the shared server and their own institute; the server's owner sees every institute.
-
-Every administrator gets a **Server problem** notification (once a day while it lasts, and straight away when it changes) when: the disk is more than 85% full; a certificate expires within 14 days; a site or its database does not answer; memory is above 90% or the server is overloaded for 10 minutes or more; or the server stops reporting for 10 minutes. Certificates renew by themselves; a warning means the renewal is not working and whoever looks after the server should check it.
+Your portal provider looks after the server for you: the nightly backups (encrypted, off the server, with a restore test every month), the server's disk, memory and HTTPS certificate, and updates. They are told straight away if anything goes wrong. To get a complete copy of your data, ask your provider: they can prepare one for you at any time.
 
 ### Subscription and invoices
 
 The portal is provided under a subscription. Only administrators see these bars at the top of every page:
 
-- **The subscription ends on …**: shown from a few days before the end date, with who to contact to renew. After the end date there are some grace days; the bar says the date the portal becomes **read-only**. Read-only means everyone can still see, print and download everything (including the full data export on the Backups page), but nothing can be changed until it is renewed. Nothing is ever deleted.
+- **The subscription ends on …**: shown from a few days before the end date, with who to contact to renew. After the end date there are some grace days; the bar says the date the portal becomes **read-only**. Read-only means everyone can still see, print and download everything, but nothing can be changed until it is renewed. Nothing is ever deleted.
 - **Invoice … for Rs … is due on …**: each unpaid invoice from your portal provider, with **View invoice**. The invoice opens in a new tab: it shows what it is for, what is already paid and **how to pay**. To print it or save it as a PDF, press Ctrl+P (⌘P on a Mac). The bar turns red once an invoice is overdue, and you get a notification when a new invoice is ready and when one is overdue.
 
 When your provider records the payment, the bar disappears and the subscription end date moves forward by itself.

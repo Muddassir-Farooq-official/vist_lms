@@ -35,11 +35,11 @@ async def test_every_admin_page_is_still_reachable_and_setup_pages_are_under_set
     for item in ADMIN_NAV_ITEMS:                                    # nothing dropped from the menu (setup pages: hidden, for the search)
         assert f'data-nav="{item["slug"]}"' in html, item["slug"]
     hub = [i for i in ADMIN_NAV_ITEMS if i["hub"]]
-    assert {i["slug"] for i in hub} >= {"backups", "server-health", "imports", "activity"}
+    assert {i["slug"] for i in hub} >= {"imports", "activity"} and not {"backups", "server-health"} & {i["slug"] for i in ADMIN_NAV_ITEMS}
     page = (await app_client.get("/dashboard/admin/settings")).text
     assert "More tools" in page and all(f'href="{i["href"]}"' in page for i in hub)
-    on_it = (await app_client.get("/dashboard/admin/backups")).text           # the open setup page shows in the menu
-    tag = re.search(r'<a [^>]*data-nav="backups"[^>]*>', on_it).group(0)
+    on_it = (await app_client.get("/dashboard/admin/imports")).text           # the open setup page shows in the menu
+    tag = re.search(r'<a [^>]*data-nav="imports"[^>]*>', on_it).group(0)
     assert "hidden" not in tag and 'aria-current="page"' in tag
 
 

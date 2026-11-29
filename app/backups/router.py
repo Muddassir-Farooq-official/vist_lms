@@ -1,4 +1,5 @@
-"""The admin panel's Backups page: what was backed up and when, how much is kept on the backup account, the monthly
+"""NOT MOUNTED any more: institutes' panels no longer have Backups (the owner console does it, app/licence/console_ops.py).
+Kept for exports_dir() and _admins(), which other modules use. Was: the admin panel's Backups page: what was backed up and when, how much is kept on the backup account, the monthly
 restore test, and three requests the server carries out (scripts/server/sites.sh jobs, within a minute):
 
   * Back up now                    -> the same backup as the nightly one

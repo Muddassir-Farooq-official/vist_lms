@@ -221,16 +221,16 @@ bash /opt/vist-lms/scripts/server/sites.sh disable abc      # stop it (data, fil
 bash /opt/vist-lms/scripts/server/sites.sh enable abc       # start it again with the current version
 ```
 
-Each institute's administrators see all of this in the admin panel, **System → Backups**: last backup, space used on the
-backup account, the copies kept, the monthly restore test, a **Back up now** button and complete downloads (database
-`.dump`, uploaded files ZIP). The web app never touches the backup account: it leaves requests in its own database and
-the server carries them out.
+You see all of this in the owner console (docs/owner-console.md): each institute's last backup, its restore test,
+**Back up now**, **Test-restore**, and the **Complete backup package** (one ZIP: database, uploaded files and a restore
+guide). Institutes' own panels no longer show backups or the server. The web app never touches the backup account: it
+leaves requests in its own database and the server carries them out.
 
 Scheduled jobs (`crontab -l`; installed and refreshed by every deploy, or by `sites.sh schedule`):
 
 | When | Command | What |
 |---|---|---|
-| every minute | `sites.sh jobs` | requests from the Backups page (log: `/var/log/lms-jobs.log`); a download is written to `<institute>/var/storage/exports/` and deleted after 1 hour |
+| every minute | `sites.sh jobs` | requests from the owner console: backups, restore tests, complete packages (log: `/var/log/lms-jobs.log`); a download is written to `<institute>/var/storage/exports/` and deleted after 1 hour |
 | 2:30 AM PKT | `sites.sh backup-all` | nightly backup of every institute |
 | 1st of the month, 3:15 AM PKT | `sites.sh verify-all` | restore test of every institute's newest backup |
 

@@ -40,12 +40,8 @@ async def one_pass(with_reminders: bool) -> dict:
         from app.core.background import missed_class_round
 
         await missed_class_round(session)            # a teacher on campus who did not take a class -> the administration (once per class)
-        from app.backups.alerts import backup_alert_round
-
-        await backup_alert_round(session)            # backup failed / none for 26 hours / restore test failed -> administrators (once a day)
-        from app.serverhealth.service import health_alert_round
-
-        await health_alert_round(session)            # disk / certificate / site down / memory or load -> administrators (once a day)
+        # Backups and the server's health are watched by the portal provider's owner console (alerts to the owner), not
+        # announced to the institute's administrators.
         from app.students.regdeadline import regno_reminder_round
 
         await regno_reminder_round(session)          # university Reg Nos missing before / after a batch's deadline (once a day from 10:00)

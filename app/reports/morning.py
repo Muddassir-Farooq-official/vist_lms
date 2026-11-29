@@ -132,15 +132,10 @@ async def _waiting_part(session, last) -> dict:
 
 
 async def _problems_part(session, first, last, today) -> list[str]:
-    from app.core.background import backup_status
-    from app.serverhealth.service import latest, problems
     from app.sms.models import SmsMessage, SmsStatus
     from app.students.regdeadline import overview
 
-    found = list(problems(await latest(session)))
-    b = (await backup_status(session)).get("problem")
-    if b:
-        found.append(str(b))
+    found: list[str] = []                    # the server and backups are the portal provider's (owner console), not here
     start, end = await _utc_bounds(first, last)
     failed = int((await session.execute(select(func.count()).select_from(SmsMessage).where(
         SmsMessage.status == SmsStatus.FAILED, SmsMessage.created_at >= start, SmsMessage.created_at < end))).scalar_one())
