@@ -74,6 +74,10 @@ def _ok(r, what: str) -> bool:
     return False
 
 
+# https: a real site has COOKIE_SECURE=true, and a secure sign-in cookie is never sent back over plain http, so every demo
+# on a server stopped right after signing in ("Not authenticated"). Nothing leaves this process either way (ASGITransport).
+DEMO_URL = "https://demo"
+
 async def _bot_account() -> str:
     """A temporary administrator for this script only, so the real administrator's password is never touched."""
     pw = secrets.token_urlsafe(18) + "Aa1!"
@@ -124,7 +128,7 @@ async def main() -> None:
     label, start, end = _term(today)
     logins: list[tuple[str, str]] = []
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://demo") as c:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=DEMO_URL) as c:
             r = await c.post("/api/v1/auth/login", json={"username": BOT, "password": bot_pw})
             assert r.status_code == 200 and (await c.get("/api/v1/auth/me")).status_code == 200, r.text
             async with AsyncSessionLocal() as s:
@@ -223,7 +227,7 @@ async def main() -> None:
 
         print("Enrolling the students in their courses")
         offerings = []
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://demo") as c:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=DEMO_URL) as c:
             await c.post("/api/v1/auth/login", json={"username": BOT, "password": bot_pw})
             r = await c.get(f"{A}/offerings", params={"term_label": label, "page_size": 100})
             if r.status_code == 200:
@@ -231,7 +235,7 @@ async def main() -> None:
                 offerings = body["items"] if isinstance(body, dict) else body
         by_course = {o.get("course_code") or (o.get("course") or {}).get("code"): o["id"] for o in offerings}
         for username, prog in students:
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://demo") as c:
+            async with AsyncClient(transport=ASGITransport(app=app), base_url=DEMO_URL) as c:
                 if (await c.post("/api/v1/auth/login", json={"username": username, "password": PW})).status_code != 200:
                     print("  !! could not sign in as", username)
                     continue
