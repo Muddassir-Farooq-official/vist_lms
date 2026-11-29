@@ -127,7 +127,7 @@
   <p id="add-slot-success" class="dash-alert" hidden></p>
 
   <h4 style="margin-top:20px">Or: Auto-Assign</h4>
-  <p class="panel-hint">Tell it how many sessions/week this course needs and a room — it finds a non-conflicting period, spread across the week, and creates all the slots at once. A simple assigner, not a full optimizer: it tries one period at a time and stops at the first one with enough free weekdays.</p>
+  <p class="panel-hint">Tell it how many sessions/week this course needs and a room — it finds a non-conflicting period, spread across the week, and creates all the slots at once. A simple assigner, not a full optimizer: it tries one period at a time and stops at the first one with enough free weekdays. It places single periods only: for a course with a lab (e.g. 3+1) use <a href="/dashboard/admin/timetable">Timetable → Smart timetable</a> or <em>Auto-schedule the whole term</em> on Courses, or add the lab's two periods by hand above.</p>
   <form id="auto-assign-form" class="form-grid two-col">
     <div class="form-field"><label for="aa-sessions-per-week">Sessions per Week</label><input type="number" id="aa-sessions-per-week" class="text-input" min="1" max="5" required /></div>
     <div class="form-field"><label for="aa-room">Room</label><input type="text" id="aa-room" list="room-options" class="text-input" maxlength="50" required placeholder="e.g. Room 204" /></div>

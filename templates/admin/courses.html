@@ -303,11 +303,12 @@
 <dialog id="auto-schedule-modal" class="modal">
   <div class="modal-body">
     <h2>Auto-schedule the whole term</h2>
-    <p class="panel-hint">Gives a weekly timetable to <strong>every course of the selected term that does not have one yet</strong>. Each course is placed at a time when its teacher, its students and a room are all free. Courses that already have a timetable are left alone, so it is safe to run again.</p>
+    <p class="panel-hint">Gives a weekly timetable to <strong>every course of the selected term that does not have one yet</strong>. Each course is placed at a time when its teacher, its students and a room are all free. Courses that already have a timetable are left alone, so it is safe to run again. For a better week with all courses planned together (teachers' free times, limits, home rooms), use <a href="/dashboard/admin/timetable">Timetable → Smart timetable</a>.</p>
     <div class="form-grid">
       <div class="form-field"><label for="as-term">Term</label><input type="text" id="as-term" class="text-input" readonly /></div>
       <div class="form-field"><label for="as-rooms">Rooms to use (separate with commas)</label><input type="text" id="as-rooms" class="text-input" placeholder="R-101, R-102, LAB-1" maxlength="400" /></div>
-      <div class="form-field"><label for="as-per-week">Classes per week (optional)</label><input type="number" id="as-per-week" class="text-input" min="1" max="5" placeholder="Default: the course credit hours" /></div>
+      <div class="form-field"><label for="as-per-week">Theory classes a week (optional)</label><input type="number" id="as-per-week" class="text-input" min="1" max="5" placeholder="Default: as the course catalog" />
+        <small class="list-sub">Empty: as the catalog says, e.g. a 3+1 course gets 3 theory classes and 1 lab. Labs (two back-to-back periods) go in the rooms listed as labs under Timetable → Rooms.</small></div>
       <div class="form-actions"><button type="button" class="role-btn" id="as-run">Create the timetable</button></div>
     </div>
     <p id="as-error" class="dash-alert error" hidden></p>

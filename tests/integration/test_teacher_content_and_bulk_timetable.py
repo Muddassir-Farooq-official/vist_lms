@@ -183,6 +183,43 @@ async def test_auto_schedule_defaults_to_credit_hours_and_reports_what_cannot_fi
     assert len(r2["scheduled"]) + len(r2["failed"]) == 6
 
 
+async def test_auto_schedule_gives_a_three_plus_one_course_three_theory_classes_and_a_lab_in_the_lab(app_client, admin_user, db_session):
+    """1.74.0: the term tool follows the catalog split: 3 single theory periods in a classroom and one lab of two
+    back-to-back periods in a room listed as a lab, on a day without its theory class; all or nothing."""
+    await _admin(app_client)
+    p1 = await _period(app_client, "09:00:00", "09:50:00")
+    p2 = await _period(app_client, "09:50:00", "10:40:00")
+    for name, kind in (("R-1", "CLASS"), ("R-2", "CLASS"), ("Bio Lab", "LAB")):
+        assert (await app_client.post("/api/v1/academics/rooms", json={"name": name, "kind": kind, "seats": 40})).status_code in (200, 201)
+    r = await app_client.post("/api/v1/academics/courses", json={"code": "PHS-101", "title": "Physiology", "credit_hours": 4, "lab_credit_hours": 1})
+    oid = await _offering(app_client, r.json()["id"])
+    out = (await app_client.post("/api/v1/academics/timetable/auto-schedule-term",
+                                 json={"term_label": "Fall 2026", "rooms": ["R-1", "Bio Lab"]})).json()
+    assert out["failed"] == [], out
+    row = out["scheduled"][0]
+    assert (row["theory"], row["labs"], row["classes_per_week"]) == (3, 1, 4)
+    slots = (await app_client.get(f"/api/v1/academics/offerings/{oid}/timetable-slots")).json()
+    theory = [s for s in slots if s["room"] == "R-1"]
+    lab = [s for s in slots if s["room"] == "Bio Lab"]
+    assert len(theory) == 3 and len(lab) == 2
+    assert len({s["day_of_week"] for s in lab}) == 1 and {s["period_id"] for s in lab} == {p1, p2}
+    assert lab[0]["day_of_week"] not in {s["day_of_week"] for s in theory}
+    week = (await app_client.get("/api/v1/academics/timetable/weekly", params={"term_label": "Fall 2026"})).json()
+    assert sum(e["is_lab"] for c in week["cells"] for e in c["entries"]) == 2
+
+    # the lab is busy in the first period every day, so no lab can have two periods in a row there: nothing at all
+    # is placed for that course (its theory classes are not left behind on their own)
+    filler = await _offering(app_client, await _course(app_client, "FIL-100", credit=1), section="F")
+    for day in ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"):
+        await app_client.post(f"/api/v1/academics/offerings/{filler}/timetable-slots", json={"day_of_week": day, "period_id": p1, "room": "Bio Lab"})
+    r2 = await app_client.post("/api/v1/academics/courses", json={"code": "PHS-102", "title": "Anatomy", "credit_hours": 5, "lab_credit_hours": 1})
+    oid2 = await _offering(app_client, r2.json()["id"], section="B")
+    out2 = (await app_client.post("/api/v1/academics/timetable/auto-schedule-term",
+                                  json={"term_label": "Fall 2026", "rooms": ["R-2", "Bio Lab"]})).json()
+    assert [f["course_code"] for f in out2["failed"]] == ["PHS-102"] and "lab" in out2["failed"][0]["reason"]
+    assert (await app_client.get(f"/api/v1/academics/offerings/{oid2}/timetable-slots")).json() == []
+
+
 async def test_copy_timetable_from_previous_term(app_client, admin_user, db_session):
     await _admin(app_client)
     period = await _period(app_client, "09:00:00", "10:00:00")

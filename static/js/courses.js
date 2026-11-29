@@ -912,6 +912,8 @@
   // ---- Whole-term timetable tools ---------------------------------------------
   function renderBulk(box, r, verb) {
     let html = "<strong>" + verb + " " + r.scheduled.length + " course(s)</strong>";
+    const withLabs = r.scheduled.filter(function (s) { return s.labs; }).length;
+    if (withLabs) html += " (" + withLabs + " with labs)";
     if (r.skipped.length) html += "; " + r.skipped.length + " already had a timetable";
     html += r.failed.length ? "; <strong>" + r.failed.length + " need attention:</strong>" : ".";
     if (r.failed.length) {
