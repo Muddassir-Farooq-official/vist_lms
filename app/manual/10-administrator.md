@@ -267,3 +267,12 @@ A download needs your password again (and the 6-digit code if two-step sign-in i
 **Server health** shows what the server reported in the last minute: how full its **disk** is, its **memory** and **load**, how long it has been running, and for the institute its site (up, database, how fast it answers), the **version** running and when it was deployed, when its **HTTPS certificate** expires, the size of its uploaded files and its **last backup**. Several institutes can share one server: each institute's administrators see the shared server and their own institute; the server's owner sees every institute.
 
 Every administrator gets a **Server problem** notification (once a day while it lasts, and straight away when it changes) when: the disk is more than 85% full; a certificate expires within 14 days; a site or its database does not answer; memory is above 90% or the server is overloaded for 10 minutes or more; or the server stops reporting for 10 minutes. Certificates renew by themselves; a warning means the renewal is not working and whoever looks after the server should check it.
+
+### Subscription and invoices
+
+The portal is provided under a subscription. Only administrators see these bars at the top of every page:
+
+- **The subscription ends on …**: shown from a few days before the end date, with who to contact to renew. After the end date there are some grace days; the bar says the date the portal becomes **read-only**. Read-only means everyone can still see, print and download everything (including the full data export on the Backups page), but nothing can be changed until it is renewed. Nothing is ever deleted.
+- **Invoice … for Rs … is due on …**: each unpaid invoice from your portal provider, with **View invoice**. The invoice opens in a new tab: it shows what it is for, what is already paid and **how to pay**. To print it or save it as a PDF, press Ctrl+P (⌘P on a Mac). The bar turns red once an invoice is overdue, and you get a notification when a new invoice is ready and when one is overdue.
+
+When your provider records the payment, the bar disappears and the subscription end date moves forward by itself.

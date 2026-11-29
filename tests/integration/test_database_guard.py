@@ -126,3 +126,20 @@ async def test_a_page_that_hits_a_missing_table_gets_the_same_plain_instruction_
         assert resp.status_code == 503 and body["code"] == "DATABASE_OUT_OF_DATE" and what in body["message"] and "alembic upgrade head" in body["message"] and "migrations/versions" in body["message"]
     other = await unhandled_exception_handler(req, RuntimeError("something else entirely"))                                       # anything else stays the generic message
     assert other.status_code == 500 and json.loads(other.body)["error"]["message"] == "An unexpected error occurred."
+
+def test_a_database_migrated_by_a_newer_version_is_not_behind():
+    """After a rollback the database is at a revision this (older) code has never heard of: that is fine, not 'behind'."""
+    known = {"a1", "b2", "c3"}
+    assert guard.compare({"c3"}, {"c3"}, known) == ("current", [])
+    assert guard.compare({"c3"}, {"b2"}, known) == ("behind", ["c3"])                 # really behind
+    assert guard.compare({"c3"}, {"z9"}, known) == ("ahead", [])                      # migrated by a newer version
+    assert guard.compare({"c3"}, set(), known) == ("behind", ["c3"])                  # empty database
+    assert guard.code_heads() <= guard.known_revisions()
+
+
+async def test_after_a_rollback_the_app_answers_normally(app_client, guard_on, monkeypatch):
+    async def newer():
+        return {"zz_newer_revision"}
+    monkeypatch.setattr(guard, "database_revisions", newer)
+    assert (await guard.migration_state())["state"] in ("current", "incomplete")
+    assert (await app_client.get("/health/ready")).status_code == 200

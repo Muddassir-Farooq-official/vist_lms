@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Billing</h1><p class="muted">Who owes you, what came in, and your details on every invoice. Set each institute's amount and billing contact on its own page (Billing).</p></div>
+</section>
+<section class="tiles" id="bl-tiles"></section>
+<section class="card">
+  <h2>Who owes me</h2>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Pays</th><th>Open invoices</th><th class="num">Still to pay</th><th>Overdue</th><th>Licence ends</th></tr></thead>
+    <tbody id="bl-body"></tbody></table></div>
+  <p class="empty" id="bl-empty" hidden>No institutes yet.</p>
+</section>
+<div class="two">
+  <section class="card">
+    <h2>Your details on invoices</h2>
+    <form id="co-form" class="stack">
+      <div class="cols">
+        <label>Company name<input name="name" maxlength="160" required /></label>
+        <label>Phone<input name="phone" maxlength="60" /></label>
+        <label>Email<input name="email" maxlength="160" /></label>
+        <label>Currency<input name="currency" maxlength="8" /></label>
+        <label>Invoice numbers start with<input name="prefix" maxlength="8" /></label>
+      </div>
+      <label>Address<textarea name="address" rows="2" maxlength="500"></textarea></label>
+      <label>How to pay (bank account, JazzCash / Easypaisa number)<textarea name="bank_details" rows="4" maxlength="1000" placeholder="Meezan Bank, Account title: …, IBAN: PK…&#10;JazzCash: 0300-…"></textarea></label>
+      <label>Footer<input name="footer" maxlength="500" placeholder="Thank you for choosing us." /></label>
+      <div class="row-end"><button type="submit" class="primary">Save</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Payments received</h2>
+    <ul class="list" id="bl-pays"></ul>
+  </section>
+</div>
+{% endblock %}

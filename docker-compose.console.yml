@@ -13,9 +13,13 @@ services:
     env_file: ${CONSOLE_DIR:-/opt/lms-console}/console.env
     environment:
       CONSOLE_DB: /data/console.db
+      CONSOLE_ROLLOUT_DIR: /rollout
       CONSOLE_PORT: "${CONSOLE_PORT:-8090}"
     volumes:
       - ${CONSOLE_DIR:-/opt/lms-console}/data:/data
+      # Safe updates (scripts/server/rollout.sh): versions and the waiting update are read here; the console writes
+      # only its requests (rollout/requests), which the server checks again and carries out as root.
+      - ${LMS_ROLLOUT_DIR:-/opt/lms-rollout}:/rollout
     healthcheck:
       test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('CONSOLE_PORT', '8090') + '/health', timeout=5)"]
       interval: 60s

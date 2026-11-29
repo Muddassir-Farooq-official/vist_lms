@@ -5,6 +5,8 @@
 /internal/console/licence  PUT  (owner console only) set the licence
 /internal/console/jobs     POST (owner console only) ask the server for a backup now / a restore test
 /internal/console/catalog       (owner console only) the module catalog
+/internal/console/billing  PUT  (owner console only) the owner's invoices to this institute (console/billing.py)
+/api/v1/licence/invoices/{id}   (administrators) one of those invoices, as a page to print or save as PDF
 
 The /internal/console/* routes need the institute's own secret in the X-Console-Token header (settings.console_token, set
 by sites.sh console-link) and answer 404 to anything else, as if they did not exist. nginx also refuses /internal/ from
@@ -16,6 +18,7 @@ import hmac
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 
@@ -30,8 +33,30 @@ internal = APIRouter(prefix="/internal/console", tags=["owner console"], include
 
 
 # ---------------------------------------------------------------------- for everyone signed in
+async def _billing(db) -> dict | None:
+    from app.licence.models import ConsoleBilling
+
+    row = await db.get(ConsoleBilling, 1)
+    return dict(row.data) if row is not None and row.data else None
+
+
+def _open_invoices(data: dict | None) -> list[dict]:
+    from app.core.clock import institute_today
+    from app.licence.invoice import status_of
+
+    today = institute_today()
+    out = []
+    for inv in (data or {}).get("invoices") or []:
+        if inv.get("status") not in ("ISSUED", "PART_PAID"):
+            continue
+        left = float(inv.get("total") or 0) - float(inv.get("paid") or 0)
+        out.append({"id": inv.get("id"), "number": inv.get("number"), "due_on": inv.get("due_on"), "left": round(max(left, 0), 2),
+                    "overdue": status_of(inv, today) == "OVERDUE"})
+    return out
+
+
 @router.get("/me", summary="The licence banner (if any) and the pages switched off by the plan")
-async def my_licence(current_user: CurrentUser = Depends(get_current_user)) -> dict:
+async def my_licence(current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> dict:
     lic = await state.current()
     st = lic.state()
     admin = "ADMIN" in current_user.roles
@@ -42,7 +67,25 @@ async def my_licence(current_user: CurrentUser = Depends(get_current_user)) -> d
     if admin:
         out.update(expires_on=lic.expires_on, plan_name=lic.plan_name,
                    modules=[{"key": k, "label": m["label"], "on": lic.modules is None or k in lic.modules} for k, m in MODULES.items()])
+        data = await _billing(db)
+        inv = _open_invoices(data)
+        if inv:
+            out["billing"] = {"invoices": inv, "currency": ((data or {}).get("company") or {}).get("currency") or "Rs",
+                              "contact": (data or {}).get("contact")}
     return out
+
+
+@router.get("/invoices/{invoice_id}", response_class=HTMLResponse, summary="One of the owner's invoices, to print or save as PDF (administrators)")
+async def invoice_page(invoice_id: int, current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> HTMLResponse:
+    from app.licence.invoice import INVOICE_CSP, render
+
+    if "ADMIN" not in current_user.roles:
+        raise HTTPException(status_code=403, detail="Only administrators can see the institute's invoices.")
+    data = await _billing(db) or {}
+    inv = next((i for i in data.get("invoices") or [] if i.get("id") == invoice_id), None)
+    if inv is None:
+        raise HTTPException(status_code=404, detail="No such invoice.")
+    return HTMLResponse(render(inv, data.get("company") or {}, data.get("customer") or {}), headers={"Content-Security-Policy": INVOICE_CSP})
 
 
 # ---------------------------------------------------------------------- the owner console's private API
@@ -108,6 +151,49 @@ async def set_licence(payload: LicenceIn, db=Depends(get_db)) -> dict:
                                before=before and {k: str(v) for k, v in before.items()},
                                after={k: str(v) for k, v in _licence_out(lic).items()})
     return _licence_out(lic)
+
+
+class BillingIn(BaseModel):
+    company: dict = {}
+    customer: dict = {}
+    contact: str | None = Field(default=None, max_length=200)
+    invoices: list[dict] = Field(default=[], max_length=200)
+    notify: dict | None = None                            # {kind, number, title}: tell the administrators
+
+
+@internal.put("/billing", dependencies=[Depends(console_only)])
+async def set_billing(payload: BillingIn, db=Depends(get_db)) -> dict:
+    from app.licence.models import ConsoleBilling
+
+    data = payload.model_dump(exclude={"notify"})
+    row = await db.get(ConsoleBilling, 1)
+    if row is None:
+        row = ConsoleBilling(id=1, data=data, updated_at=datetime.now(timezone.utc))
+        db.add(row)
+    else:
+        row.data, row.updated_at = data, datetime.now(timezone.utc)
+    told = 0
+    n = payload.notify or {}
+    inv = next((i for i in payload.invoices if i.get("number") == n.get("number")), None)
+    if n.get("title") and inv is not None:
+        told = await _tell_admins(db, str(n["title"])[:200], inv)
+    await db.flush()
+    return {"ok": True, "invoices": len(payload.invoices), "told": told}
+
+
+async def _tell_admins(db, title: str, inv: dict) -> int:
+    from app.auth.models import Role, User, UserRole
+    from app.auth.permissions import Roles
+    from app.notifications.models import NotificationCategory
+    from app.notifications.service import create_notification
+
+    ids = set((await db.execute(select(User.id).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
+                                .where(Role.code == Roles.ADMIN, User.is_active.is_(True)))).scalars())
+    for uid in ids:
+        await create_notification(db, user_id=uid, category=NotificationCategory.FINANCE, title=title,
+                                  message="Open the invoice to see how to pay, or to print it or save it as a PDF.",
+                                  link=f"/api/v1/licence/invoices/{int(inv['id'])}")
+    return len(ids)
 
 
 class JobIn(BaseModel):

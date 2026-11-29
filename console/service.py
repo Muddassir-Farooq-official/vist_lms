@@ -76,6 +76,27 @@ async def push_licence(db: DB, inst: dict) -> dict:
     return out
 
 
+async def push_billing(db: DB, inst: dict, *, notify: dict | None = None, force: bool = False, today=None) -> bool:
+    """Send the institute its invoices when they changed (or with something to tell its administrators). False if not sent."""
+    from console import billing
+
+    body = billing.body_for_institute(db, inst, today)
+    h = billing.body_hash(body)
+    key = f"billing_hash:{inst['id']}"
+    if not force and not notify and db.get(key) == h:
+        return False
+    if not body["invoices"] and db.get(key) is None and not force:
+        return False                                       # nothing has ever been billed: nothing to send
+    body["notify"] = notify
+    try:
+        await call(inst, "PUT", "/internal/console/billing", body)
+    except InstituteError:
+        db.put(key, None if db.get(key) is None else "resend")
+        return False
+    db.put(key, h)
+    return True
+
+
 def import_licence(db: DB, inst_id: int, lic: dict) -> None:
     """An institute that already has a licence (e.g. the console's file was lost and it was added again): take it over."""
     if not lic or not lic.get("set"):

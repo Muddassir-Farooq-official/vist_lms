@@ -42,6 +42,10 @@ COPY console ./console
 
 RUN mkdir -p /app/var/storage && chown -R appuser:appuser /app
 
+# Read by scripts/deploy.sh when it rolls an institute back to this image: this version works on a database that a newer
+# version has already migrated (app/core/migration_guard.py "ahead"), so the database is left as it is.
+LABEL lms.ahead_ok="1"
+
 USER appuser
 
 EXPOSE 8000

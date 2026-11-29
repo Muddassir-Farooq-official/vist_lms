@@ -6,6 +6,10 @@
 # --env-file /opt/lms-sites/<name>/compose.env, which sets the LMS_* values below: its own .env (own database, own
 # secrets), its own uploaded files, its own port, and its own Redis (one per project). Without those values every
 # default below is exactly the Vertex set-up.
+#
+# LMS_IMAGE is the version an institute runs (vist-lms:v1.78.0-abc1234, set by scripts/deploy.sh in its compose.env, and
+# for Vertex in /opt/vist-lms/.env), so institutes can run different versions while an update waits for approval
+# (scripts/server/rollout.sh). Without it: vist-lms:latest, as before.
 name: vist-lms
 
 # Each container keeps at most 3 x 10 MB of logs (Docker's default keeps them forever).
@@ -34,7 +38,7 @@ services:
   # scripts/deploy.sh runs it explicitly before restarting the app.
   migrate:
     <<: *logging
-    image: vist-lms:latest
+    image: ${LMS_IMAGE:-vist-lms:latest}
     command: ["alembic", "upgrade", "head"]
     env_file: ${LMS_ENV_FILE:-.env}
     restart: "no"
@@ -42,7 +46,7 @@ services:
 
   app:
     <<: *logging
-    image: vist-lms:latest
+    image: ${LMS_IMAGE:-vist-lms:latest}
     build: .
     restart: unless-stopped
     # Same as the image's own command; the number of web workers can be lowered per institute to save memory.
@@ -67,7 +71,7 @@ services:
   # Background worker for CSV imports (jobs queue in Redis).
   worker:
     <<: *logging
-    image: vist-lms:latest
+    image: ${LMS_IMAGE:-vist-lms:latest}
     restart: unless-stopped
     command: ["rq", "worker", "--url", "redis://redis:6379/0", "imports"]
     # The image's own health check asks the web app on port 8000, which this container does not run, so Docker
@@ -90,7 +94,7 @@ services:
   # queues the daily overdue-fee reminders. Without SMS_PROVIDER_URL in .env messages are only logged, never sent.
   sms:
     <<: *logging
-    image: vist-lms:latest
+    image: ${LMS_IMAGE:-vist-lms:latest}
     restart: unless-stopped
     command: ["python", "scripts/sms_sender.py"]
     # The image's own health check asks the web app on port 8000, which this container does not run, so Docker

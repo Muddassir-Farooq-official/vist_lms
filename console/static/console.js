@@ -211,6 +211,194 @@
     });
   }
 
+  // ================================================================ billing (one institute, and Who owes me)
+  const STATE = { ISSUED: ["warn", "Unpaid"], PART_PAID: ["warn", "Part paid"], OVERDUE: ["bad", "Overdue"], PAID: ["ok", "Paid"], CANCELLED: ["none", "Cancelled"] };
+  let cur = "Rs";
+  function amt(v) { return cur + " " + Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 }); }
+  function stPill(s) { const x = STATE[s] || ["none", s]; return '<span class="pill ' + x[0] + '">' + esc(x[1]) + "</span>"; }
+  function today() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  let bill = null, payInv = null;
+  async function drawBilling(id) {
+    bill = await api("GET", "/api/institutes/" + id + "/billing");
+    cur = bill.company.currency || "Rs";
+    const p = bill.profile;
+    $("#bi-cycle").innerHTML = bill.cycles.map(function (c) { return '<option value="' + c.months + '">' + esc(c.label) + "</option>"; }).join("");
+    $("#pay-method").innerHTML = bill.methods.map(function (m) { return '<option value="' + esc(m.key) + '">' + esc(m.label) + "</option>"; }).join("");
+    fill($("#bi-form"), p);
+    const open = bill.invoices.filter(function (i) { return i.status === "ISSUED" || i.status === "PART_PAID"; });
+    const left = open.reduce(function (s, i) { return s + Number(i.left); }, 0);
+    $("#bi-sum").textContent = (p.set ? amt(p.amount) + " " + p.cycle_text.toLowerCase() + (p.auto_invoice && p.next_period_start ? " · next invoice for the period from " + day(p.next_period_start) : " · invoices by hand") : "Not set up yet: enter what they pay.") +
+      (open.length ? " · " + amt(left) + " still to pay" : "");
+    $("#bi-invoices").innerHTML = bill.invoices.map(function (i) {
+      const canPay = i.status === "ISSUED" || i.status === "PART_PAID";
+      return "<tr><td><b>" + esc(i.number) + "</b><small>" + esc(day(i.issued_on)) + " · due " + esc(day(i.due_on)) + "</small></td>" +
+        "<td>" + (i.period_start ? esc(day(i.period_start)) + " – " + esc(day(i.period_end)) : '<span class="muted">—</span>') + "</td>" +
+        '<td class="num">' + esc(amt(i.total)) + (Number(i.paid) > 0 && i.status !== "PAID" ? "<small>" + esc(amt(i.left)) + " left</small>" : "") + "</td>" +
+        "<td>" + stPill(i.state) + (i.cancelled_reason ? "<small>" + esc(i.cancelled_reason) + "</small>" : "") +
+        i.payments.map(function (x) { return "<small>" + esc(day(x.received_on)) + " · " + esc(amt(x.amount)) + " · " + esc(x.method_text) + ' <a href="#" data-undo="' + x.id + '">undo</a></small>'; }).join("") + "</td>" +
+        '<td><div class="row-btns"><a class="ghost btn small" href="/invoices/' + i.id + '" target="_blank" rel="noopener">View</a>' +
+        (canPay ? '<button type="button" class="primary small" data-pay="' + i.id + '">Paid…</button>' : "") +
+        (canPay && Number(i.paid) === 0 ? '<button type="button" class="ghost danger small" data-cancel="' + i.id + '">Cancel</button>' : "") + "</div></td></tr>";
+    }).join("") || '<tr><td colspan="5" class="muted">No invoices yet.</td></tr>';
+  }
+  function lineRow(d) {
+    return '<div class="inv-line"><label>Description<input data-l="description" maxlength="200" value="' + esc(d.description || "") + '" /></label>' +
+      '<label>Amount<input data-l="amount" inputmode="decimal" value="' + esc(d.amount || "") + '" /></label><button type="button" class="ghost" data-rm-line>✕</button></div>';
+  }
+  if (page === "institute") {
+    const id = document.body.getAttribute("data-id");
+    drawBilling(id);
+    $("#bi-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#bi-err").hidden = true;
+      const body = formData(e.target);
+      if (body.invoice_days_before == null) body.invoice_days_before = 15;
+      body.cycle_months = Number(body.cycle_months || 1); body.amount = body.amount || "0";
+      try { const r = await api("PUT", "/api/institutes/" + id + "/billing", body); toast("Saved." + (r.round && r.round.invoices_made ? " " + r.round.invoices_made + " invoice made and sent." : "")); await drawBilling(id); }
+      catch (err) { $("#bi-err").textContent = err.message; $("#bi-err").hidden = false; }
+    });
+    $("#bi-new").addEventListener("click", function () {
+      const p = bill ? bill.profile : {};
+      $("#inv-form").reset(); $("#inv-err").hidden = true;
+      $("#inv-lines").innerHTML = lineRow({ description: p.description || "", amount: Number(p.amount) > 0 ? p.amount : "" });
+      $("#inv-form").issued_on.value = today();
+      $("#inv-dlg").showModal();
+    });
+    $("#inv-add-line").addEventListener("click", function () { $("#inv-lines").insertAdjacentHTML("beforeend", lineRow({})); });
+    $("#inv-lines").addEventListener("click", function (e) { if (e.target.matches("[data-rm-line]") && $$(".inv-line").length > 1) e.target.closest(".inv-line").remove(); });
+    $("#inv-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#inv-err").hidden = true;
+      const f = e.target, body = formData(f);
+      body.lines = $$(".inv-line").map(function (r) { return { description: $('[data-l="description"]', r).value.trim(), amount: $('[data-l="amount"]', r).value.trim() || "0" }; });
+      try { const r = await api("POST", "/api/institutes/" + id + "/invoices", body); $("#inv-dlg").close(); toast(r.number + " made and sent."); await drawBilling(id); }
+      catch (err) { $("#inv-err").textContent = err.message; $("#inv-err").hidden = false; }
+    });
+    $("#bi-invoices").addEventListener("click", async function (e) {
+      const pay = e.target.closest("[data-pay]"), cancel = e.target.closest("[data-cancel]"), undo = e.target.closest("[data-undo]");
+      if (pay) {
+        payInv = bill.invoices.find(function (i) { return String(i.id) === pay.getAttribute("data-pay"); });
+        $("#pay-form").reset(); $("#pay-err").hidden = true;
+        $("#pay-for").textContent = payInv.number;
+        $("#pay-form").amount.value = payInv.left; $("#pay-form").received_on.value = today();
+        $("#pay-hint").textContent = payInv.period_end ? "Paid in full, the licence moves to end on " + day(payInv.period_end) + " (if that is later than now) and is applied at the institute." : "This invoice has no period: the licence does not move.";
+        $("#pay-dlg").showModal();
+      }
+      if (cancel) {
+        const why = window.prompt("Why is it cancelled? (kept in the history; the institute sees it as cancelled)");
+        if (!why) return;
+        try { await api("POST", "/api/invoices/" + cancel.getAttribute("data-cancel") + "/cancel", { reason: why }); toast("Cancelled."); await drawBilling(id); } catch (err) { toast(err.message); }
+      }
+      if (undo) {
+        e.preventDefault();
+        if (!window.confirm("Remove this payment? The licence end date is not moved back.")) return;
+        try { await api("POST", "/api/payments/" + undo.getAttribute("data-undo") + "/undo"); toast("Payment removed."); await drawBilling(id); } catch (err) { toast(err.message); }
+      }
+    });
+    $("#pay-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#pay-err").hidden = true;
+      try {
+        const r = await api("POST", "/api/invoices/" + payInv.id + "/payments", formData(e.target));
+        $("#pay-dlg").close();
+        const L = r.licence;
+        toast("Recorded." + (L && L.moved ? (L.sent ? " Licence now ends " + day(L.expires_on) + ", applied at the institute." : " Licence now ends " + day(L.expires_on) + ". " + (L.error || "")) : ""));
+        await drawBilling(id); await institute();
+      } catch (err) { $("#pay-err").textContent = err.message; $("#pay-err").hidden = false; }
+    });
+  }
+
+  async function drawOwes() {
+    const d = await api("GET", "/api/billing");
+    cur = d.currency || "Rs";
+    const t = d.totals;
+    $("#bl-tiles").innerHTML =
+      '<div class="tile ' + (Number(t.overdue) > 0 ? "bad" : "") + '"><b>' + esc(amt(t.overdue)) + "</b><span>overdue</span></div>" +
+      '<div class="tile"><b>' + esc(amt(t.left)) + "</b><span>still to be paid (" + t.owing + " institute" + (t.owing === 1 ? "" : "s") + ")</span></div>" +
+      '<div class="tile good"><b>' + esc(amt(t.received_this_month)) + "</b><span>received this month</span></div>";
+    $("#bl-empty").hidden = !!d.institutes.length;
+    $("#bl-body").innerHTML = d.institutes.map(function (r) {
+      return '<tr class="link" data-href="/institutes/' + r.id + '#billing"><td><b>' + esc(r.name) + "</b><small>" + esc(r.slug) + "</small></td>" +
+        "<td>" + (r.cycle ? esc(amt(r.amount)) + "<small>" + esc(r.cycle) + (r.next_period_start ? " · next from " + esc(day(r.next_period_start)) : "") + "</small>" : '<span class="pill none">Not set</span>') + "</td>" +
+        "<td>" + (r.invoices.map(function (i) { return esc(i.number) + " " + stPill(i.state); }).join("<br>") || '<span class="muted">—</span>') + "</td>" +
+        '<td class="num"><b>' + esc(amt(r.left)) + "</b></td>" +
+        "<td>" + (r.overdue ? '<span class="pill bad">' + esc(amt(r.overdue_left)) + "</span><small>" + r.days_overdue + " days</small>" : '<span class="pill ok">None</span>') + "</td>" +
+        "<td>" + (r.expires_on ? esc(day(r.expires_on)) : '<span class="muted">no end date</span>') + "</td></tr>";
+    }).join("");
+    $("#bl-pays").innerHTML = d.recent_payments.map(function (p) {
+      return "<li><b>" + esc(amt(p.amount)) + "</b> " + esc(p.institute) + " · " + esc(p.number) + "<small>" + esc(day(p.received_on)) + " · " + esc(p.method) + (p.reference ? " · " + esc(p.reference) : "") + "</small></li>";
+    }).join("") || '<li class="muted">Nothing recorded yet.</li>';
+    fill($("#co-form"), d.company);
+  }
+  if (page === "billing") {
+    drawOwes();
+    $("#bl-body").addEventListener("click", function (e) { const tr = e.target.closest("tr[data-href]"); if (tr) location.href = tr.getAttribute("data-href"); });
+    $("#co-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const body = formData(e.target); Object.keys(body).forEach(function (k) { if (body[k] == null) body[k] = ""; });
+      try { await api("PUT", "/api/billing/company", body); toast("Saved. New and open invoices show it."); await drawOwes(); } catch (err) { toast(err.message); }
+    });
+  }
+
+  // ================================================================ updates
+  const UST = { UPDATED: ["ok", "Updated"], UPDATING: ["warn", "Updating"], ROLLED_BACK: ["warn", "Put back"], FAILED: ["bad", "Failed"] };
+  function uPill(s) { const x = UST[s] || ["none", s || "—"]; return '<span class="pill ' + x[0] + '">' + esc(x[1]) + "</span>"; }
+  let upd = null;
+  async function drawUpdates() {
+    upd = await api("GET", "/api/updates");
+    $("#up-notready").hidden = upd.ready;
+    if (!upd.ready) { $("#up-notready").textContent = "Safe updates are not set up on this server yet. On the server run: sudo bash /opt/vist-lms/scripts/server/sites.sh console-restart"; return; }
+    const p = upd.pending;
+    $("#up-pending").hidden = !p;
+    if (p) {
+      $("#up-title").textContent = "Version " + (p.version || p.IMAGE) + " · " + p.stage_text;
+      $("#up-sub").textContent = (p.IMAGE || "") + (p.COMMIT ? " · commit " + p.COMMIT : "") + " · " + day(p.AT) + " (" + ago(p.AT) + ")" + (p.DETAIL ? " · " + p.DETAIL : "");
+      $("#up-approve").hidden = p.STAGE !== "WAITING";
+      $("#up-notes").innerHTML = upd.notes.length ? "<h3>What changes" + (upd.notes_from ? " since " + esc(upd.notes_from) : "") + "</h3>" + upd.notes.map(function (n) {
+        return '<div class="note-ver"><b>' + esc(n.version) + " · " + esc(n.title || "") + '</b><p class="muted small">' + esc(n.summary || "") + '</p><ul class="notes">' +
+          (n.changes || []).map(function (c) { return "<li>" + esc(c.for ? c.for + ": " : "") + esc(c.text) + "</li>"; }).join("") + "</ul></div>";
+      }).join("") : '<p class="muted small">Everyone already runs this version.</p>';
+    }
+    $("#up-body").innerHTML = upd.institutes.map(function (r) {
+      const acts = [];
+      if (r.prev_image) acts.push('<button type="button" class="ghost danger small" data-u="rollback" data-n="' + esc(r.name) + '">Back to ' + esc(r.prev_version || r.prev_image) + "</button>");
+      if (r.hold) acts.push('<button type="button" class="ghost small" data-u="release" data-n="' + esc(r.name) + '">Release</button>');
+      else acts.push('<button type="button" class="ghost small" data-u="hold" data-n="' + esc(r.name) + '">Hold</button>');
+      if (p && p.IMAGE && !r.on_pending && !r.hold && p.STAGE !== "ROLLING") acts.push('<button type="button" class="primary small" data-u="update" data-n="' + esc(r.name) + '">Update to ' + esc(p.version || "new") + "</button>");
+      return "<tr><td><b>" + (r.institute_id ? '<a href="/institutes/' + r.institute_id + '">' + esc(r.title) + "</a>" : esc(r.title)) + "</b><small>" + esc(r.name) + "</small></td>" +
+        "<td>" + esc(r.version || "—") + (r.on_pending ? ' <span class="pill ok">newest</span>' : "") + "<small>" + esc(r.image || "") + "</small></td>" +
+        "<td>" + uPill(r.status) + "<small>" + (r.at ? esc(ago(r.at)) : "") + (r.detail && r.status !== "UPDATED" ? " · " + esc(r.detail) : "") + "</small></td>" +
+        "<td>" + (r.hold ? '<span class="pill warn">On hold</span><small>' + esc(r.hold.reason || "") + "</small>" : '<span class="muted">—</span>') + "</td>" +
+        '<td><div class="row-btns">' + acts.join("") + "</div></td></tr>";
+    }).join("") || '<tr><td colspan="5" class="muted">Nothing deployed with safe updates yet: the next deploy fills this in.</td></tr>';
+    $("#up-reqs").innerHTML = upd.requests.map(function (q) {
+      const tone = q.result === "OK" ? "ok" : q.result === "FAILED" || q.result === "REFUSED" ? "bad" : "warn";
+      return "<li>" + esc(q.action) + (q.name ? " " + esc(q.name) : "") + ' <span class="pill ' + tone + '">' + esc(q.result) + "</span><small>" + (q.at ? esc(ago(q.at)) + " · " : "") + esc(q.detail || "") + "</small></li>";
+    }).join("") || '<li class="muted">None yet.</li>';
+    $("#up-log").innerHTML = upd.log.map(function (l) {
+      return "<li>" + esc(l.name === "-" ? "Update" : l.name) + " " + uPill(l.status) + (l.version ? " " + esc(l.version) : "") + "<small>" + esc(ago(l.at)) + (l.detail ? " · " + esc(l.detail) : "") + "</small></li>";
+    }).join("") || '<li class="muted">Nothing yet.</li>';
+  }
+  if (page === "updates") {
+    drawUpdates();
+    setInterval(drawUpdates, 20000);
+    $("#up-reload").addEventListener("click", drawUpdates);
+    $("#up-approve").addEventListener("click", async function (e) {
+      const p = upd.pending;
+      if (!window.confirm("Roll version " + (p.version || p.IMAGE) + " out to every institute (except those on hold)? Each is backed up first and put back by itself if it fails its checks.")) return;
+      e.target.disabled = true;
+      try { const r = await api("POST", "/api/updates/approve", { image: p.IMAGE }); toast(r.note); await drawUpdates(); } catch (err) { toast(err.message); }
+      e.target.disabled = false;
+    });
+    $("#up-body").addEventListener("click", async function (e) {
+      const b = e.target.closest("[data-u]"); if (!b) return;
+      const act = b.getAttribute("data-u"), n = b.getAttribute("data-n"), body = {};
+      if (act === "rollback") { const t = window.prompt("Put " + n + " back on its previous version? The database is kept. Type " + n + " to confirm."); if (!t) return; body.confirm = t.trim(); }
+      if (act === "hold") { const t = window.prompt("Keep " + n + " on its current version until you release it. Why? (e.g. exams until 15 December)"); if (!t) return; body.reason = t.trim(); }
+      if (act === "update") { if (!window.confirm("Update " + n + " to version " + (upd.pending.version || upd.pending.IMAGE) + " now?")) return; body.image = upd.pending.IMAGE; }
+      b.disabled = true;
+      try { const r = await api("POST", "/api/updates/" + encodeURIComponent(n) + "/" + act, body); toast(r.note); await drawUpdates(); } catch (err) { toast(err.message); }
+      b.disabled = false;
+    });
+  }
+
   // ================================================================ plans
   async function drawPlans() {
     const d = await api("GET", "/api/plans");

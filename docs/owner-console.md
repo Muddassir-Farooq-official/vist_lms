@@ -7,6 +7,10 @@ One private website for **you only**, to see and run every institute on the serv
 - **Licence:** the plan, extra modules, end date, warning and grace days, read-only, and who to contact, applied at
   the institute at once.
 - **Server:** "Back up now" and "Test-restore the newest backup" for any institute.
+- **Updates:** each new version goes to your demo institute first and waits for you; you roll it out to everyone,
+  put one institute back on its previous version, or hold one (e.g. during exams). A failing update is put back by itself.
+- **Billing:** what each institute pays you, invoices made by themselves, payments you record, and "Who owes me". A paid
+  invoice moves the licence end date by itself.
 - **Alerts:** to your email and/or WhatsApp when an institute is down, a backup failed or is missing, a restore test
   failed, the disk is filling up, a certificate is running out, or a licence is ending.
 
@@ -121,11 +125,95 @@ Every 5 minutes every institute is checked:
 - **Resolved:** a short "resolved" follows when one clears.
 - **Down:** an institute that stops answering is reported only after the second check, so a restart doesn't wake you.
 
+## Step 7: billing
+
+**Billing → Your details on invoices** (once): your company name, phone, email, address, and **How to pay** (bank account
+and IBAN, JazzCash / Easypaisa number). These appear on every invoice. Invoice numbers look like `INV-2026-0001`; you can
+change the `INV` part.
+
+Then on each institute's page, under **Billing**:
+
+- **Agreed amount per period** and **How often** (monthly, every 3 or 6 months, yearly): the price you agreed with them.
+- **Next period starts on:** the first day of the next period they pay for, e.g. the day after their licence ends now.
+- **Make each period's invoice by itself:** the invoice is made **15 days** (you can change it) before the period starts and
+  is due on the day it starts (at least 7 days after the invoice).
+- **Billing contact:** email and/or WhatsApp number for invoices and reminders. Email and WhatsApp go out through the
+  channels you set up under **Alerts**, so set those up first.
+
+What happens to an invoice:
+
+| When | What happens |
+|---|---|
+| It is made | The billing contact gets it by email/WhatsApp. The institute's administrators get a notification and a bar at the top of the portal with **View invoice** (to print or save as PDF). |
+| 3 days before it is due | A reminder to the billing contact. |
+| The day after it is due | It shows as **overdue** (red bar for their administrators). A reminder to the contact, and an alert to you. |
+| Every 7 days after that | Another reminder, at most 4 in all. |
+| You record it paid in full | The licence end date moves to the end of the period it paid for and is applied at the institute at once (if the institute can't be reached, it is sent again every 5 minutes). The bar disappears. |
+
+- **Recording a payment:** click **Paid…** on the invoice, enter the amount, the day, how (bank, JazzCash, Easypaisa, cash,
+  cheque) and the transaction ID. Part payments are fine. A payment cannot be more than what is still to pay.
+- **Make an invoice** by hand for anything else (setup, training, data import). Give it a period only if it pays for a
+  subscription period.
+- **A mistake:** *undo* a payment (the licence end date is **not** moved back; change it under Licence if needed), or
+  cancel an invoice that has no payments, with a reason.
+- **Billing → Who owes me:** every institute, what is still to pay, what is overdue and for how many days, and what came in
+  this month.
+
+The licence rules don't change: an unpaid institute is warned, has its grace days, then goes read-only by itself. Nothing is
+ever deleted. An institute with invoices can't be removed from the console, so its billing history is kept.
+
+## Step 8: safe updates
+
+**What happens when you merge a pull request** (and approve the deploy in GitHub, as before):
+
+1. The new version is built once and given a version name, e.g. `vist-lms:v1.78.0-9f3c2a1`.
+2. **Your demo institutes get it first**: every demo made with `sites.sh add-demo`. To make another institute get updates
+   early, run `sudo bash /opt/vist-lms/scripts/server/sites.sh early <name> on`; `off` turns it back.
+   - Each one is backed up, migrated and restarted.
+   - Then it is checked: the app is ready, the sign-in page opens, the API answers, the styles load.
+3. **Then it waits for you.** You get an alert ("Update 1.78.0 is waiting for your approval"). **Updates** shows what
+   changes since the version your institutes run. Open the demo, try it, then click **Roll out to everyone**.
+4. **Everyone else gets it:** Vertex first (if Vertex fails, nothing else is touched), then each other institute, one at
+   a time, each backed up first.
+
+**If an institute fails its checks after the update, it is put back on its previous version by itself**, within about a
+minute, and you get an alert.
+- The database is kept. Updates only ever add to the database, and versions from now on work on a database a newer
+  version has already updated.
+- Putting back a version from before this change first steps its database back. That only removes what the newer
+  version added.
+
+**On the Updates page, for each institute:**
+
+| Button | What it does |
+|---|---|
+| **Back to 1.77.0** | Puts it back on the version it ran before (type its short name to confirm). The database is kept. |
+| **Hold** | Keeps it on its current version, e.g. during exams; "Roll out to everyone" skips it. Say why. |
+| **Release** | Takes it off hold. |
+| **Update to 1.78.0** | Updates just this one now (e.g. after releasing it). |
+
+- **Timing:** each request is carried out by the server within a minute; **Your requests** shows the result, and
+  **What happened** shows every update, rollback and hold.
+- **Without the console:** the same from the server, as root.
+
+```bash
+bash /opt/vist-lms/scripts/server/sites.sh rollout status          # every institute's version
+bash /opt/vist-lms/scripts/server/sites.sh rollout approve         # roll the waiting update out to everyone
+bash /opt/vist-lms/scripts/server/sites.sh rollout rollback fims   # put one back
+bash /opt/vist-lms/scripts/server/sites.sh rollout hold fims "Exams until 15 Dec"
+bash /opt/vist-lms/scripts/server/sites.sh rollout release fims
+```
+
+- **No demo institute on the server:** every institute is updated straight away, as before, still with the automatic
+  rollback. To get the waiting step, make a demo: `sites.sh add-demo demo "Demo College"`.
+- **Old versions:** the server keeps the 3 newest versions, plus any version an institute runs or could go back to.
+
 ---
 
 ## Everyday
 
-- **Renewing:** open the institute, change *Licence ends on*, then **Save and apply**.
+- **Renewing:** record the payment on its invoice (Billing): the licence moves by itself. Or open the institute, change
+  *Licence ends on*, then **Save and apply**.
 - **Not paid after the grace days:** it goes read-only by itself. You don't need to do anything, and nothing is lost.
 - **Selling a module:** tick it under extra modules, or move them to a bigger plan.
 - **Before a risky change:** click **Back up now**. The server starts within a minute.
@@ -145,3 +233,5 @@ Every 5 minutes every institute is checked:
   console takes it over when the institute is added.
 - **"Remove from the console"** only removes it from your list. The institute keeps running with its current licence.
 - **Every deploy** restarts the console with the new code. The deploy summary shows `Owner console: OK`.
+- **An update is stuck at "Waiting":** nothing reaches the real institutes until you roll it out. Merging another pull
+  request replaces the waiting update with the newer one.

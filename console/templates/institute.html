@@ -44,6 +44,77 @@
   </section>
 </div>
 
+<section class="card" id="billing">
+  <div class="head"><div><h2>Billing</h2><p class="muted small" id="bi-sum"></p></div>
+    <div class="actions"><button type="button" class="primary" id="bi-new">Make an invoice</button></div></div>
+  <div class="two">
+    <form id="bi-form" class="stack">
+      <h3>What they pay</h3>
+      <div class="cols">
+        <label>Agreed amount per period<input name="amount" inputmode="decimal" required placeholder="25000" /></label>
+        <label>How often<select name="cycle_months" id="bi-cycle"></select></label>
+        <label>Next period starts on<input type="date" name="next_period_start" /></label>
+        <label>Make the invoice<span class="suffix"><input type="number" name="invoice_days_before" min="0" max="60" /> days before</span></label>
+      </div>
+      <label class="check"><input type="checkbox" name="auto_invoice" /> Make each period's invoice by itself (due when the period starts)</label>
+      <label>On the invoice<input name="description" maxlength="200" placeholder="Portal subscription (Standard plan)" /></label>
+      <h3>Billing contact (reminders)</h3>
+      <div class="cols">
+        <label>Name<input name="contact_name" maxlength="120" /></label>
+        <label>Email<input name="contact_email" type="email" maxlength="160" /></label>
+        <label>WhatsApp number<input name="contact_phone" maxlength="40" placeholder="923001234567" /></label>
+      </div>
+      <label class="check"><input type="checkbox" name="remind_email" /> Send invoices and reminders by email</label>
+      <label class="check"><input type="checkbox" name="remind_whatsapp" /> Send invoices and reminders on WhatsApp</label>
+      <label>Note on every invoice<input name="note" maxlength="500" placeholder="Thank you for your business." /></label>
+      <p class="muted small">Email and WhatsApp go out through the channels set up under Alerts. Empty contact fields use the customer's contact below.</p>
+      <p class="alert bad" id="bi-err" hidden></p>
+      <div class="row-end"><button type="submit" class="primary">Save</button></div>
+    </form>
+    <div>
+      <h3>Invoices</h3>
+      <div class="table-wrap"><table class="grid"><thead><tr><th>Invoice</th><th>For</th><th class="num">Total</th><th>Status</th><th></th></tr></thead>
+        <tbody id="bi-invoices"></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<dialog class="dlg" id="inv-dlg">
+  <form id="inv-form" class="stack">
+    <h2>Make an invoice</h2>
+    <div id="inv-lines" class="stack"></div>
+    <button type="button" class="ghost" id="inv-add-line">Add a line</button>
+    <div class="cols">
+      <label>Invoice date<input type="date" name="issued_on" /></label>
+      <label>Due on<input type="date" name="due_on" required /></label>
+    </div>
+    <fieldset><legend>Period it pays for (optional)</legend>
+      <p class="muted small">Give a period for a subscription: when it is paid in full, the licence moves to the end of it. Leave empty for a setup fee, training and so on.</p>
+      <div class="cols"><label>From<input type="date" name="period_start" /></label><label>To<input type="date" name="period_end" /></label></div>
+    </fieldset>
+    <label>Note<input name="note" maxlength="500" /></label>
+    <p class="muted small">The billing contact gets it by email/WhatsApp and the institute's administrators see it in the portal.</p>
+    <p class="alert bad" id="inv-err" hidden></p>
+    <div class="row-end"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Make it</button></div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="pay-dlg">
+  <form id="pay-form" class="stack">
+    <h2>Record a payment <span class="muted" id="pay-for"></span></h2>
+    <div class="cols">
+      <label>Amount received<input name="amount" inputmode="decimal" required /></label>
+      <label>Received on<input type="date" name="received_on" required /></label>
+      <label>How<select name="method" id="pay-method"></select></label>
+      <label>Reference<input name="reference" maxlength="120" placeholder="Bank / transaction ID" /></label>
+    </div>
+    <label>Note<input name="note" maxlength="300" /></label>
+    <p class="muted small" id="pay-hint"></p>
+    <p class="alert bad" id="pay-err" hidden></p>
+    <div class="row-end"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Record it</button></div>
+  </form>
+</dialog>
+
 <div class="two">
   <section class="card">
     <h2>Customer</h2>
