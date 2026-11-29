@@ -337,6 +337,68 @@
     });
   }
 
+  // ================================================================ updates
+  const UST = { UPDATED: ["ok", "Updated"], UPDATING: ["warn", "Updating"], ROLLED_BACK: ["warn", "Put back"], FAILED: ["bad", "Failed"] };
+  function uPill(s) { const x = UST[s] || ["none", s || "—"]; return '<span class="pill ' + x[0] + '">' + esc(x[1]) + "</span>"; }
+  let upd = null;
+  async function drawUpdates() {
+    upd = await api("GET", "/api/updates");
+    $("#up-notready").hidden = upd.ready;
+    if (!upd.ready) { $("#up-notready").textContent = "Safe updates are not set up on this server yet. On the server run: sudo bash /opt/vist-lms/scripts/server/sites.sh console-restart"; return; }
+    const p = upd.pending;
+    $("#up-pending").hidden = !p;
+    if (p) {
+      $("#up-title").textContent = "Version " + (p.version || p.IMAGE) + " · " + p.stage_text;
+      $("#up-sub").textContent = (p.IMAGE || "") + (p.COMMIT ? " · commit " + p.COMMIT : "") + " · " + day(p.AT) + " (" + ago(p.AT) + ")" + (p.DETAIL ? " · " + p.DETAIL : "");
+      $("#up-approve").hidden = p.STAGE !== "WAITING";
+      $("#up-notes").innerHTML = upd.notes.length ? "<h3>What changes" + (upd.notes_from ? " since " + esc(upd.notes_from) : "") + "</h3>" + upd.notes.map(function (n) {
+        return '<div class="note-ver"><b>' + esc(n.version) + " · " + esc(n.title || "") + '</b><p class="muted small">' + esc(n.summary || "") + '</p><ul class="notes">' +
+          (n.changes || []).map(function (c) { return "<li>" + esc(c.for ? c.for + ": " : "") + esc(c.text) + "</li>"; }).join("") + "</ul></div>";
+      }).join("") : '<p class="muted small">Everyone already runs this version.</p>';
+    }
+    $("#up-body").innerHTML = upd.institutes.map(function (r) {
+      const acts = [];
+      if (r.prev_image) acts.push('<button type="button" class="ghost danger small" data-u="rollback" data-n="' + esc(r.name) + '">Back to ' + esc(r.prev_version || r.prev_image) + "</button>");
+      if (r.hold) acts.push('<button type="button" class="ghost small" data-u="release" data-n="' + esc(r.name) + '">Release</button>');
+      else acts.push('<button type="button" class="ghost small" data-u="hold" data-n="' + esc(r.name) + '">Hold</button>');
+      if (p && p.IMAGE && !r.on_pending && !r.hold && p.STAGE !== "ROLLING") acts.push('<button type="button" class="primary small" data-u="update" data-n="' + esc(r.name) + '">Update to ' + esc(p.version || "new") + "</button>");
+      return "<tr><td><b>" + (r.institute_id ? '<a href="/institutes/' + r.institute_id + '">' + esc(r.title) + "</a>" : esc(r.title)) + "</b><small>" + esc(r.name) + "</small></td>" +
+        "<td>" + esc(r.version || "—") + (r.on_pending ? ' <span class="pill ok">newest</span>' : "") + "<small>" + esc(r.image || "") + "</small></td>" +
+        "<td>" + uPill(r.status) + "<small>" + (r.at ? esc(ago(r.at)) : "") + (r.detail && r.status !== "UPDATED" ? " · " + esc(r.detail) : "") + "</small></td>" +
+        "<td>" + (r.hold ? '<span class="pill warn">On hold</span><small>' + esc(r.hold.reason || "") + "</small>" : '<span class="muted">—</span>') + "</td>" +
+        '<td><div class="row-btns">' + acts.join("") + "</div></td></tr>";
+    }).join("") || '<tr><td colspan="5" class="muted">Nothing deployed with safe updates yet: the next deploy fills this in.</td></tr>';
+    $("#up-reqs").innerHTML = upd.requests.map(function (q) {
+      const tone = q.result === "OK" ? "ok" : q.result === "FAILED" || q.result === "REFUSED" ? "bad" : "warn";
+      return "<li>" + esc(q.action) + (q.name ? " " + esc(q.name) : "") + ' <span class="pill ' + tone + '">' + esc(q.result) + "</span><small>" + (q.at ? esc(ago(q.at)) + " · " : "") + esc(q.detail || "") + "</small></li>";
+    }).join("") || '<li class="muted">None yet.</li>';
+    $("#up-log").innerHTML = upd.log.map(function (l) {
+      return "<li>" + esc(l.name === "-" ? "Update" : l.name) + " " + uPill(l.status) + (l.version ? " " + esc(l.version) : "") + "<small>" + esc(ago(l.at)) + (l.detail ? " · " + esc(l.detail) : "") + "</small></li>";
+    }).join("") || '<li class="muted">Nothing yet.</li>';
+  }
+  if (page === "updates") {
+    drawUpdates();
+    setInterval(drawUpdates, 20000);
+    $("#up-reload").addEventListener("click", drawUpdates);
+    $("#up-approve").addEventListener("click", async function (e) {
+      const p = upd.pending;
+      if (!window.confirm("Roll version " + (p.version || p.IMAGE) + " out to every institute (except those on hold)? Each is backed up first and put back by itself if it fails its checks.")) return;
+      e.target.disabled = true;
+      try { const r = await api("POST", "/api/updates/approve", { image: p.IMAGE }); toast(r.note); await drawUpdates(); } catch (err) { toast(err.message); }
+      e.target.disabled = false;
+    });
+    $("#up-body").addEventListener("click", async function (e) {
+      const b = e.target.closest("[data-u]"); if (!b) return;
+      const act = b.getAttribute("data-u"), n = b.getAttribute("data-n"), body = {};
+      if (act === "rollback") { const t = window.prompt("Put " + n + " back on its previous version? The database is kept. Type " + n + " to confirm."); if (!t) return; body.confirm = t.trim(); }
+      if (act === "hold") { const t = window.prompt("Keep " + n + " on its current version until you release it. Why? (e.g. exams until 15 December)"); if (!t) return; body.reason = t.trim(); }
+      if (act === "update") { if (!window.confirm("Update " + n + " to version " + (upd.pending.version || upd.pending.IMAGE) + " now?")) return; body.image = upd.pending.IMAGE; }
+      b.disabled = true;
+      try { const r = await api("POST", "/api/updates/" + encodeURIComponent(n) + "/" + act, body); toast(r.note); await drawUpdates(); } catch (err) { toast(err.message); }
+      b.disabled = false;
+    });
+  }
+
   // ================================================================ plans
   async function drawPlans() {
     const d = await api("GET", "/api/plans");

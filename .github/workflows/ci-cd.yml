@@ -211,9 +211,11 @@ jobs:
             --exclude '__pycache__/' --exclude '/.env' --exclude '/var/' --exclude '/backups/' \
             ./ "$VPS_USER@$VPS_HOST:$APP_DIR/"
 
-      # Every institute on the server (docs/multi-institute.md): Vertex first - if it fails nothing else is touched -
-      # then each institute in /opt/lms-sites, one at a time, each with its own backup, migrations and health check.
-      - name: Deploy every institute on the VPS (Vertex first)
+      # Safe updates (docs/owner-console.md, Step 8): the new version is built once; the demo institutes get it first and
+      # are checked, then every other institute WAITS for the owner's approval in the owner console. With no demo on the
+      # server everyone is updated now: Vertex first (if it fails nothing else is touched), then each institute, one at a
+      # time, each with its own backup and checks; one that fails its checks is put back on its previous version by itself.
+      - name: Deploy (demo first, then everyone after approval)
         if: steps.newest.outputs.skip != 'true'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}

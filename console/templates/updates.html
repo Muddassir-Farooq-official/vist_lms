@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Updates</h1><p class="muted">Each new version goes to the demo institutes first. If they pass their checks, it waits here for you; real institutes get it only when you roll it out. An institute that fails its checks is put back on its previous version by itself.</p></div>
+  <div class="actions"><button type="button" class="ghost" id="up-reload">Reload</button></div>
+</section>
+<p class="alert warn" id="up-notready" hidden></p>
+<section class="card" id="up-pending" hidden>
+  <div class="head"><div><h2 id="up-title"></h2><p class="muted small" id="up-sub"></p></div>
+    <div class="actions"><button type="button" class="primary" id="up-approve" hidden>Roll out to everyone</button></div></div>
+  <div id="up-notes"></div>
+</section>
+<section class="card">
+  <h2>Institutes</h2>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Version</th><th>Last update</th><th>Hold</th><th></th></tr></thead>
+    <tbody id="up-body"></tbody></table></div>
+</section>
+<div class="two">
+  <section class="card"><h2>Your requests</h2><ul class="list" id="up-reqs"></ul></section>
+  <section class="card"><h2>What happened</h2><ul class="list" id="up-log"></ul></section>
+</div>
+{% endblock %}

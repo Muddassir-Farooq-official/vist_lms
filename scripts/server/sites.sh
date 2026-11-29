@@ -28,6 +28,10 @@
 #   bash /opt/vist-lms/scripts/server/sites.sh console-link <name|vertex> give one institute a key for the owner console (shown once)
 #   bash /opt/vist-lms/scripts/server/sites.sh console-password           change the owner's password (and, if you like, the code app)
 #   bash /opt/vist-lms/scripts/server/sites.sh console-restart            restart the console with the newest code (every deploy does it)
+#   bash /opt/vist-lms/scripts/server/sites.sh rollout [status|approve|update <name>|rollback <name>|hold <name> [reason]|release <name>]
+#                                                                         safe updates (scripts/server/rollout.sh): the demo first, the
+#                                                                         rest after your approval; roll back, hold an institute
+#   bash /opt/vist-lms/scripts/server/sites.sh early <name> on|off        get updates first, before approval (demo sites are on)
 #
 # Vertex is the institute in /opt/vist-lms (port 8000) and is never changed by "add". The others live in
 # /opt/lms-sites/<name>/: .env (secrets, mode 600), compose.env (port, files, workers), site.env (domain, name),
@@ -757,6 +761,21 @@ jobs_all() {
     [ "$name" != vertex ] && grep -qx 'ENABLED=0' "$SITES_DIR/$name/site.env" && continue
     jobs_one "$(site_dir "$name")" "$(printf '%s\n' "$health" | awk -F '\t' -v n="$name" '$1 == n { print $2; exit }')"
   done
+  rollout_requests
+}
+# Safe updates: the owner console's requests (approve, roll back, hold) are carried out in the background, so a
+# long rollout never holds up the Backups-page requests above (scripts/server/rollout.sh has its own lock).
+rollout_requests() {
+  local dir="${LMS_ROLLOUT_DIR:-/opt/lms-rollout}"
+  ls "$dir"/requests/*.req >/dev/null 2>&1 || return 0
+  setsid nohup bash "$CODE_DIR/scripts/server/rollout.sh" requests >/dev/null 2>&1 < /dev/null &
+}
+early() {
+  local name="$1" v
+  valid_name "$name" && [ -f "$SITES_DIR/$name/site.env" ] || die "Use: sites.sh early <name> on|off (not vertex)"
+  case "$2" in on) v=1 ;; off) v=0 ;; *) die "Use: sites.sh early <name> on|off" ;; esac
+  sed -i '/^EARLY=/d' "$SITES_DIR/$name/site.env" && printf 'EARLY=%s\n' "$v" >> "$SITES_DIR/$name/site.env"
+  ok "$name: $([ "$v" = 1 ] && echo "gets each update first, before your approval" || echo "gets updates with everyone else")"
 }
 verify_all() {
   local name
@@ -887,6 +906,7 @@ console_setup() {
   console_owner
   console_code_app
   mkdir -p "$CONSOLE_DIR/data" "$CONSOLE_DIR/backups"; chmod 700 "$CONSOLE_DIR"; chown 1000:1000 "$CONSOLE_DIR/data"; chmod 700 "$CONSOLE_DIR/data"
+  bash "$CODE_DIR/scripts/server/rollout.sh" prepare            # the Updates page reads it; requests/ is the console's to write
   local SESSION; SESSION="$(rnd 48)"
   umask 077
   cat > "$CONSOLE_DIR/console.env" <<ENV
@@ -935,6 +955,7 @@ console_password() {
 
 console_restart() {
   [ -f "$CONSOLE_DIR/console.env" ] || return 0
+  bash "$CODE_DIR/scripts/server/rollout.sh" prepare >/dev/null 2>&1 || true
   $(console_compose) up -d --force-recreate >/dev/null 2>&1 || return 1
   local i; for i in $(seq 1 20); do curl -fsS "http://127.0.0.1:$CONSOLE_PORT/health" >/dev/null 2>&1 && return 0; sleep 2; done
   return 1
@@ -970,5 +991,7 @@ case "${1:-}" in
   console-password) console_password ;;
   console-restart) need_root; console_restart && ok "console restarted" || die "the console did not come back: $(console_compose) logs" ;;
   console-backup) need_root; console_backup ;;
-  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  rollout) need_root; shift; bash "$CODE_DIR/scripts/server/rollout.sh" "$@" ;;
+  early) need_root; early "${2:-}" "${3:-}" ;;
+  *) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

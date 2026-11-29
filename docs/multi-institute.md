@@ -194,13 +194,22 @@ that had notifications on allow them again once. The old settings are kept in th
 
 Merge to `main` → the checks pass → you approve "production" in GitHub → `scripts/deploy_all.sh` runs on the VPS:
 
-1. **Vertex first**: backup, build, migrations, restart, health check. If Vertex fails, **no other institute is
-   touched**; they keep running the previous version.
-2. Then **each institute in turn**, using the image just built: its own backup (kept in
-   `/opt/lms-sites/<name>/backups`, last 10), its own migrations, restart, health check. If one fails it keeps its
-   previous version and the next one still deploys.
-3. The server's scheduled jobs are refreshed (`sites.sh schedule`, see below).
-4. A summary at the end of the GitHub log: `OK: abc kcon` / `FAILED: …`. Any failure makes the run red.
+1. The new version is **built once** and tagged with its version (`vist-lms:v1.78.0-<commit>`).
+2. **The demo institutes first** (`sites.sh add-demo`, or any you mark with `sites.sh early <name> on`): backup,
+   migrations, restart, then checks (ready, sign-in page, API, styles). One that fails is put back on its previous
+   version by itself.
+3. **Then it waits for your approval**: owner console → **Updates** → **Roll out to everyone**, or
+   `sites.sh rollout approve` on the server. No real institute is touched until then.
+4. **Everyone else**: Vertex first (if Vertex fails, no other institute is touched), then each institute in turn, each
+   with its own backup (kept in `/opt/lms-sites/<name>/backups`, last 10), migrations, restart and checks. One that fails
+   its checks goes back to its previous version by itself; the next one still updates. Institutes on hold
+   (`sites.sh rollout hold <name> "<why>"`) are skipped.
+5. The server's scheduled jobs are refreshed (`sites.sh schedule`, see below).
+6. A summary at the end of the log: `OK: …` / `ROLLED BACK: …` / `FAILED: …`. Any failure makes the run red.
+
+With **no demo institute** on the server, steps 2 and 3 are skipped: everyone is updated straight away (step 4).
+Every institute's version, rollbacks and holds: `sites.sh rollout status`, or the owner console (docs/owner-console.md,
+Step 8).
 
 ## Day to day
 
