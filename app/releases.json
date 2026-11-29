@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.75.0",
+    "date": "2026-11-29",
+    "title": "Pay clearance: duties done before salary",
+    "summary": "An administrator can hold the salary of anyone whose duties for the month are not done (tasks, and for teachers class attendance, lesson topics and results of ended terms). Everyone else is paid as usual, and staff are warned in good time.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Settings → Pay clearance: turn it on (off until you do), choose the checks (tasks; teachers' class attendance, lesson topics and results), the day staff start being warned (20th), the grace days to submit results after a term ends, and how far back results count."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts office",
+        "text": "Payroll → Pay clearance: for any month, who is clear to be paid, who is not and exactly why. When payroll is prepared, recalculated or sent for approval, anyone not clear has their payslip held with the reason; the hold comes off once they finish. A hold you put on yourself is never touched."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Only an administrator can excuse someone for a month, with a reason that stays in the history (and can withdraw it)."
+      },
+      {
+        "kind": "new",
+        "for": "Staff and teachers",
+        "text": "From the 20th, once a day after signing in: what is still open and that the month's salary can be held until it is done, with links straight to it. A held salary is explained the same way, and you get a notification when it happens."
+      }
+    ]
+  },
+  {
     "version": "1.74.0",
     "date": "2026-11-28",
     "title": "Theory and lab in one subject",

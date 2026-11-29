@@ -12,6 +12,7 @@
   <button class="portal-tab" data-tab="advances" role="tab" aria-selected="false"><span>Salary advances</span></button>
   <button class="portal-tab" data-tab="security" role="tab" aria-selected="false"><span>Security deposits</span></button>
   <button class="portal-tab" data-tab="visiting" role="tab" aria-selected="false"><span>Visiting faculty</span></button>
+  <button class="portal-tab" data-tab="clearance" role="tab" aria-selected="false"><span>Pay clearance</span></button>
 </div>
 
 <div class="portal-tab-panel" data-tab-panel="runs">
@@ -90,6 +91,22 @@
   </section>
 </div>
 
+<div class="portal-tab-panel" data-tab-panel="clearance" hidden>
+  <section class="sh-card">
+    <h2 class="panel-title">Pay clearance: who is clear to be paid</h2>
+    <p class="panel-hint">Anyone whose duties for the month are not done has their payslip held with the reason when payroll is prepared, recalculated or sent for approval; the rest are paid as usual. Tasks count for everyone; for teachers also class attendance, lesson topics, and results of terms that have ended. Once a person is clear the hold comes off (in a draft at the next recalculation; after payment, release the held payslip from the month). Only an administrator can excuse someone, with a reason. Turn it on and choose the checks in Settings → Pay clearance.</p>
+    <p class="dash-alert" id="pc-off" hidden>Pay clearance is <strong>off</strong>: nobody's salary is held. The list shows what <em>would</em> count if it were on.</p>
+    <div class="toolbar"><label for="pc-month">Month</label><input id="pc-month" class="text-input small-input" type="month" />
+      <select id="pc-filter" class="select-input" aria-label="Show"><option value="">Everyone</option><option value="NOT_CLEAR" selected>Not clear</option><option value="EXCUSED">Excused</option><option value="CLEAR">Clear</option></select>
+      <span class="cc-meta" id="pc-counts"></span></div>
+    <p id="pc-error" class="dash-alert error" hidden></p>
+    <div class="table-scroll"><table class="tk-table"><thead><tr><th>Person</th><th>Status</th><th>Still to do</th><th></th></tr></thead><tbody id="pc-body"></tbody></table></div>
+    <p class="cc-empty" id="pc-empty" hidden>Nobody in this list.</p>
+    <h3 class="panel-subtitle">Excused for this month</h3>
+    <div class="table-scroll"><table class="tk-table"><thead><tr><th>Person</th><th>Reason</th><th>By</th><th></th></tr></thead><tbody id="pc-ex-body"></tbody></table></div>
+  </section>
+</div>
+
 <dialog id="rd-modal" class="modal modal-wide" aria-labelledby="rd-title"><div class="modal-body">
   <div class="ann-detail-badges" id="rd-badges"></div><h2 id="rd-title"></h2><p class="cc-meta" id="rd-meta"></p>
   <div id="rd-tiles"></div><div id="rd-problems"></div>
@@ -138,4 +155,5 @@
 {% block extra_scripts %}
 <script src="/static/js/payroll.js"></script>
 <script src="/static/js/payroll-visiting.js"></script>
+<script src="/static/js/payroll-clearance.js"></script>
 {% endblock %}

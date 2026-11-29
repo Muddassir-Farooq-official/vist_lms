@@ -140,6 +140,9 @@ class Payslip(UUIDPKMixin, TimestampMixin, Base):
     adjustment_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
     held: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")             # left out of this payment
     held_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Held by pay clearance (app/payroll/clearance.py) because the person's duties for the month were not done -- as opposed to a
+    # hold the accounts office put on by hand, which pay clearance never touches. Comes off by itself once they are clear.
+    clearance_hold: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     released_on: Mapped[date | None] = mapped_column(Date, nullable=True)          # a held payslip paid on its own after the month was paid
     gross: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
     deductions: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
@@ -172,3 +175,18 @@ class EmployeePayrollSetting(TimestampMixin, Base):
     # Visiting faculty (employment type VISITING) with a rate are paid per lecture they take, not a monthly basic
     # (app/payroll/lectures.py). Empty = not paid per lecture.
     lecture_rate: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+
+
+class PayClearanceExcuse(UUIDPKMixin, TimestampMixin, Base):
+    """An administrator excused one person from pay clearance for one month (sick, a task that was unfair ...): their salary is
+    not held for that month whatever is still open. Withdrawn excuses stay as history."""
+
+    __tablename__ = "pay_clearance_excuses"
+    __table_args__ = (Index("ix_pay_clearance_excuses_month", "month", "employee_id"),)
+
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), nullable=False)
+    month: Mapped[date] = mapped_column(Date, nullable=False)                         # the first day of the month it covers
+    reason: Mapped[str] = mapped_column(String(300), nullable=False)
+    excused_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    withdrawn_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

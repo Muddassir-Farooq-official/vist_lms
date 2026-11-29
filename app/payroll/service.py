@@ -19,6 +19,8 @@ from app.employees.models import Employee, EmployeeBonus, EmployeeSalaryHistory,
 from app.notifications.models import NotificationCategory
 from app.notifications.service import create_notification
 from app.payroll import rules
+from app.payroll.clearance import ClearanceService
+from app.payroll.clearance import is_on as clearance_on
 from app.payroll.models import (
     AdvanceStatus,
     EmployeePayItem,
@@ -512,6 +514,7 @@ class PayrollService:
         from app.payroll.lectures import lecture_rates
 
         per_lecture = await lecture_rates(self.session, [e.id for e, _ in people])
+        clearance = ClearanceService(self.session)
         for emp, title in people:
             base = Decimal(0) if emp.id in per_lecture else salaries.get(emp.id)       # visiting faculty: paid per lecture
             if base is None or (base <= 0 and emp.id not in per_lecture):
@@ -523,6 +526,7 @@ class PayrollService:
             self.session.add(slip)
             await self.session.flush()
             await self._fill(slip, emp, run, base, att.get(emp.id), emp.id in teachers)
+            await clearance.apply_to_payslip(slip, emp, month, teacher=emp.id in teachers)
         await self._totals(run)
         if run.employees_count == 0:
             raise BusinessRuleViolationError("There is nobody to pay for that month. Check that employees have a salary on record.")
@@ -543,6 +547,7 @@ class PayrollService:
         from app.payroll.lectures import lecture_rates
 
         per_lecture = await lecture_rates(self.session, [e.id for e, _ in people])
+        clearance = ClearanceService(self.session)
         for emp, title in people:
             base = Decimal(0) if emp.id in per_lecture else salaries.get(emp.id)
             if base is None or (base <= 0 and emp.id not in per_lecture):
@@ -556,6 +561,7 @@ class PayrollService:
                 self.session.add(slip)
                 await self.session.flush()
             await self._fill(slip, emp, run, base, att.get(emp.id), emp.id in teachers)
+            await clearance.apply_to_payslip(slip, emp, run.month, teacher=emp.id in teachers)
         await self.session.flush()
         await self._totals(run)
         await self.audit.log(actor_user_id=actor_id, action="payroll.recalculated", entity_type="payroll_run", entity_id=run.id)
@@ -603,6 +609,10 @@ class PayrollService:
         if Decimal(str(slip.adjustment)) != 0 and not slip.adjustment_note:
             raise BusinessRuleViolationError("Say what the adjustment is for, so it shows on the payslip.")
         if "held" in changes and changes["held"] is not None:
+            if slip.held and not changes["held"] and slip.clearance_hold:
+                await self._check_clear(slip)
+            if bool(changes["held"]) != slip.held or (changes["held"] and (changes.get("held_reason") or "").strip()):
+                slip.clearance_hold = False               # from now on it is the office's own decision (its own reason)
             slip.held = bool(changes["held"])
         if "held_reason" in changes:
             slip.held_reason = (changes["held_reason"] or "").strip() or None
@@ -617,6 +627,29 @@ class PayrollService:
         await self.audit.log(actor_user_id=actor_id, action="payroll.payslip_adjusted", entity_type="payslip", entity_id=slip.id)
         return slip
 
+    # ------------------------------------------------------------------ pay clearance (app/payroll/clearance.py)
+    async def _check_clear(self, slip: Payslip, month: date | None = None) -> None:
+        """A payslip held because its person was not clear comes off only once they are clear, or an administrator excused them."""
+        if month is None:
+            month = (await self._run(slip.run_id)).month
+        emp = await self._employee(slip.employee_id)
+        r = await ClearanceService(self.session).check(emp, month)
+        if not r["clear"] and not r["excused"]:
+            raise BusinessRuleViolationError(f"{slip.employee_name} is not clear for {month:%B %Y} yet: " + ", ".join(i["label"] for i in r["items"])
+                                             + ". It can be released once they finish, or when an administrator excuses them (Payroll -> Pay clearance).")
+
+    async def _refresh_clearance(self, run: PayrollRun) -> None:
+        slips = await self._payslips(run.id)
+        if not slips or not (clearance_on() or any(s.clearance_hold for s in slips)):
+            return
+        emps = {e.id: e for e in (await self.session.execute(select(Employee).where(Employee.id.in_([s.employee_id for s in slips])))).scalars()}
+        teachers = await self._teachers(list(emps.values()))
+        for s in slips:
+            if s.employee_id in emps:
+                await ClearanceService(self.session).apply_to_payslip(s, emps[s.employee_id], run.month, teacher=s.employee_id in teachers)
+        await self.session.flush()
+        await self._totals(run)
+
     async def _run_locked(self, run_id: uuid.UUID) -> PayrollRun:
         run = (await self.session.execute(select(PayrollRun).where(PayrollRun.id == run_id).with_for_update()
                                           .execution_options(populate_existing=True))).scalar_one_or_none()
@@ -629,6 +662,7 @@ class PayrollService:
         run = await self._run_locked(run_id)
         if run.status != S.DRAFT:
             raise BusinessRuleViolationError("Only a draft can be sent for approval.")
+        await self._refresh_clearance(run)               # someone may have finished (or not) since it was prepared
         slips = [s for s in await self._payslips(run.id) if not s.held]
         if not slips:
             raise BusinessRuleViolationError("Every payslip is held back, so there is nothing to send for approval.")
@@ -854,10 +888,12 @@ class PayrollService:
             raise ResourceNotFoundError("Payslip not found.")
         if not slip.held:
             raise BusinessRuleViolationError("This payslip is not held back.")
+        if slip.clearance_hold:
+            await self._check_clear(slip, run.month)
         if run.status in (S.DRAFT, S.SUBMITTED, S.CANCELLED):
             raise BusinessRuleViolationError("Release it only once the payroll is approved; until then, untick 'hold back' on the payslip (in a draft).")
         if run.status == S.APPROVED:
-            slip.held, slip.held_reason = False, None
+            slip.held, slip.held_reason, slip.clearance_hold = False, None, False
             await self.session.flush()
             return {"released": True, "paid_separately": False}
         if paid_date > institute_today():
