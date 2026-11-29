@@ -23,6 +23,11 @@
 #   bash /opt/vist-lms/scripts/server/sites.sh verify-all                 test-restore every institute's newest backup (monthly job)
 #   bash /opt/vist-lms/scripts/server/sites.sh jobs                       requests from the admin panel's Backups page (every minute)
 #   bash /opt/vist-lms/scripts/server/sites.sh schedule                   install / refresh those scheduled jobs (every deploy does it)
+#   bash /opt/vist-lms/scripts/server/sites.sh console-setup <domain>     the owner console (docs/owner-console.md): owner sign-in with a
+#                                                                         code from an authenticator app, nginx + HTTPS, nightly copy
+#   bash /opt/vist-lms/scripts/server/sites.sh console-link <name|vertex> give one institute a key for the owner console (shown once)
+#   bash /opt/vist-lms/scripts/server/sites.sh console-password           change the owner's password (and, if you like, the code app)
+#   bash /opt/vist-lms/scripts/server/sites.sh console-restart            restart the console with the newest code (every deploy does it)
 #
 # Vertex is the institute in /opt/vist-lms (port 8000) and is never changed by "add". The others live in
 # /opt/lms-sites/<name>/: .env (secrets, mode 600), compose.env (port, files, workers), site.env (domain, name),
@@ -334,6 +339,8 @@ server {
     server_name $1;
     client_max_body_size 20m;
 
+    location ^~ /internal/ { return 404; }     # the owner console's private API: only from this server
+
     location / {
         proxy_pass http://127.0.0.1:$2;
         proxy_set_header Host              \$host;
@@ -458,6 +465,8 @@ server {
     listen 80;
     server_name $domain;
     client_max_body_size 20m;
+
+    location ^~ /internal/ { return 404; }     # the owner console's private API: only from this server
 
     location / {
         proxy_pass http://127.0.0.1:$port;
@@ -687,6 +696,9 @@ END \$do\$;"
       BACKUP_NOW)
         if BACKUP_KIND=MANUAL LMS_SITE_DIR="$dir" bash "$CODE_DIR/scripts/server/backup.sh" run >/dev/null 2>&1; then job_done "$dir" "$id" DONE "Backup finished."
         else job_done "$dir" "$id" FAILED "The backup failed: see the backup history below."; fi ;;
+      VERIFY)                                                       # asked for from the owner console
+        if LMS_SITE_DIR="$dir" bash "$CODE_DIR/scripts/server/backup.sh" verify >/dev/null 2>&1; then job_done "$dir" "$id" DONE "Restore test passed."
+        else job_done "$dir" "$id" FAILED "The restore test failed: see the backup history."; fi ;;
       EXPORT_DB)
         name="database-$(date +%Y%m%d-%H%M)-${id:0:8}.dump"
         url="$(envget DATABASE_URL_SYNC "$dir/.env" | sed 's#^postgresql+psycopg://#postgresql://#')"
@@ -766,14 +778,175 @@ schedule() {
   { [ -f "$STORE_CONF" ] || grep -qs '^\[vistbackup\]' "$RCLONE_DIR/rclone.conf"; } && have_backups=1
   pk="bash $CODE_DIR/scripts/server/sites.sh"
   jobs="* * * * * $pk jobs >> /var/log/lms-jobs.log 2>&1"
-  local cur; cur="$(crontab -l 2>/dev/null | grep -v "sites.sh jobs" | grep -v "sites.sh verify-all")"
+  local cur; cur="$(crontab -l 2>/dev/null | grep -v "sites.sh jobs" | grep -v "sites.sh verify-all" | grep -v "sites.sh console-backup")"
   if [ "$have_backups" = 1 ]; then
     cur="$(printf '%s\n' "$cur" | grep -v "scripts/server/backup.sh" | grep -v "sites.sh backup-all")"
     cur="$cur
 $nightly $pk backup-all >/dev/null 2>&1
 $verify $pk verify-all >/dev/null 2>&1"
   fi
+  [ -f "${LMS_CONSOLE_DIR:-/opt/lms-console}/console.env" ] && cur="$cur
+15 2 * * * $pk console-backup >/dev/null 2>&1"
   printf '%s\n%s\n' "$cur" "$jobs" | sed '/^$/d' | crontab -
+}
+
+
+# ------------------------------------------------------------------ the owner console (docs/owner-console.md)
+CONSOLE_DIR="${LMS_CONSOLE_DIR:-/opt/lms-console}"
+CONSOLE_PORT=8090
+console_compose() { echo "docker compose -p lms-console -f $CODE_DIR/docker-compose.console.yml --env-file $CONSOLE_DIR/compose.env"; }
+in_image() { docker run --rm -i vist-lms:latest "$@"; }
+
+# Keep /internal/ (the console's private API) off the internet in one nginx site file: a "return 404" before every "location / {".
+block_internal() {
+  local conf="$1" bak
+  [ -f "$conf" ] || return 0
+  grep -q 'location \^~ /internal/' "$conf" && return 0
+  bak="$(mktemp)"; cp -p "$conf" "$bak"
+  F="$conf" python3 - <<'PY'
+import os, re
+f = os.environ["F"]
+s = open(f).read()
+s = re.sub(r"(\n(\s*)location / \{)", r"\n\2location ^~ /internal/ { return 404; }     # the owner console's private API: only from this server\n\1", s)
+open(f, "w").write(s)
+PY
+  if nginx -t >/dev/null 2>&1; then systemctl reload nginx; ok "nginx: /internal/ refused from the internet ($(basename "$conf"))"
+  else cp -p "$bak" "$conf"; warn "nginx did not accept the change to $conf; left as it was (the key still protects it)"; fi
+  rm -f "$bak"
+}
+site_nginx_conf() {    # the nginx site file of one institute
+  if [ "$1" = vertex ]; then
+    grep -lE 'proxy_pass[[:space:]]+http://(127\.0\.0\.1|localhost):8000' /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf 2>/dev/null | grep -v '/lms-' | head -1 | xargs -r readlink -f
+  else ls /etc/nginx/sites-enabled/lms-"$1".conf /etc/nginx/conf.d/lms-"$1".conf 2>/dev/null | head -1 | xargs -r readlink -f; fi
+}
+
+console_link() {
+  need_root
+  local name="${1:-}" dir port envf
+  [ -n "$name" ] || die "Use: sites.sh console-link <name|vertex>"
+  if [ "$name" = vertex ]; then dir="$CODE_DIR"; port=8000
+  else [ -f "$SITES_DIR/$name/site.env" ] || die "No institute called '$name'."; dir="$SITES_DIR/$name"; port="$(envget LMS_PORT "$dir/compose.env")"; fi
+  envf="$dir/.env"; [ -f "$envf" ] || die "$envf is missing."
+  if [ -n "$(envget CONSOLE_TOKEN "$envf")" ]; then
+    confirm "$name already has a console key. Make a new one? The console must then be given the new key (Institutes -> $name -> Customer -> New key)."
+  fi
+  confirm "This restarts $name's web app so it reads the key (a few seconds; people may need to reload the page)."
+  local TOKEN; TOKEN="$(rnd 48)"
+  setkey "$envf" CONSOLE_TOKEN TOKEN; chmod 600 "$envf"
+  block_internal "$(site_nginx_conf "$name")"
+  say "Restarting $name's web app"
+  if [ "$name" = vertex ]; then (cd "$CODE_DIR" && docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate app) >/dev/null 2>&1
+  else $(site_compose "$name") up -d --no-deps --force-recreate app >/dev/null 2>&1; fi
+  local i; for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:$port/health/ready" >/dev/null 2>&1 && break; sleep 2; done
+  curl -fsS -H "X-Console-Token: $TOKEN" "http://127.0.0.1:$port/internal/console/catalog" >/dev/null 2>&1 \
+    || die "$name is not answering the console with the new key yet. Check: $(site_compose "$name" | sed 's/$/ ps/')"
+  ok "$name answers the console"
+  printf '\n  In the owner console: Institutes -> Add an institute\n'
+  printf '    Short name        %s\n' "$name"
+  printf '    Internal address  http://127.0.0.1:%s\n' "$port"
+  printf '    Key               %s\n\n' "$TOKEN"
+  printf '  The key is shown only now. Paste it into the console (never into a chat or an e-mail).\n'
+  local w=""; while [ "$w" != "DONE" ]; do printf 'Type DONE when it is pasted: '; read -r w; done
+  clear 2>/dev/null || true
+}
+
+console_owner() {     # asks for the owner's username and password; sets OWNER, HASH_B64
+  local p1 p2
+  printf 'Owner username [owner]: '; read -r OWNER; OWNER="${OWNER:-owner}"
+  printf '%s' "$OWNER" | grep -Eq '^[A-Za-z0-9._-]{3,40}$' || die "Use 3-40 letters, digits, . _ or -."
+  while :; do
+    printf 'Owner password (12+ characters, not shown): '; read -rs p1; echo
+    printf 'Again: '; read -rs p2; echo
+    [ "$p1" = "$p2" ] || { warn "they differ"; continue; }
+    [ "${#p1}" -ge 12 ] || { warn "at least 12 characters"; continue; }
+    break
+  done
+  HASH_B64="$(printf '%s' "$p1" | in_image python -c 'import base64, sys; from argon2 import PasswordHasher; print(base64.b64encode(PasswordHasher().hash(sys.stdin.read()).encode()).decode())')"
+  [ -n "$HASH_B64" ] || die "Could not make the password hash (is the vist-lms image here? deploy once first)."
+}
+console_code_app() {   # a new secret for the authenticator app; sets TOTP and shows the QR code once
+  TOTP="$(in_image python -c 'import base64, secrets; print(base64.b32encode(secrets.token_bytes(20)).decode().rstrip("="))')"
+  say "Add the console to your authenticator app (Google Authenticator, Microsoft Authenticator, 2FAS ...)"
+  printf 'Scan this QR code, or type this key by hand: %s\n\n' "$TOTP"
+  printf 'otpauth://totp/Owner%%20console:%s?secret=%s&issuer=Owner%%20console&digits=6&period=30' "$OWNER" "$TOTP" \
+    | in_image python -c 'import sys, segno; segno.make(sys.stdin.read(), error="m").terminal(compact=True)' 2>/dev/null || true
+  local w=""; while [ "$w" != "ADDED" ]; do printf '\nType ADDED when the app shows a 6-digit code for "Owner console": '; read -r w; done
+  clear 2>/dev/null || true
+}
+
+console_setup() {
+  need_root
+  local domain="${1:-}"
+  [ -n "$domain" ] || die "Use: sites.sh console-setup <domain>   e.g. sites.sh console-setup console.yourcompany.pk (point it to this server first)"
+  printf '%s' "$domain" | grep -Eq '^([a-z0-9-]+\.)+[a-z]{2,}$' || die "That domain does not look right (lower-case, no https://)."
+  [ -f "$CONSOLE_DIR/console.env" ] && die "The console is already set up in $CONSOLE_DIR. (console-password changes the owner's password.)"
+  docker image inspect vist-lms:latest >/dev/null 2>&1 || die "The vist-lms image is missing: deploy once first."
+  command -v nginx >/dev/null || die "nginx is needed."
+  ss -ltn 2>/dev/null | grep -q ":$CONSOLE_PORT " && die "Port $CONSOLE_PORT is in use on this server."
+  say "The owner (only you)"
+  console_owner
+  console_code_app
+  mkdir -p "$CONSOLE_DIR/data" "$CONSOLE_DIR/backups"; chmod 700 "$CONSOLE_DIR"; chown 1000:1000 "$CONSOLE_DIR/data"; chmod 700 "$CONSOLE_DIR/data"
+  local SESSION; SESSION="$(rnd 48)"
+  umask 077
+  cat > "$CONSOLE_DIR/console.env" <<ENV
+# The owner console (docs/owner-console.md). Secrets: never paste this file anywhere.
+CONSOLE_OWNER_USERNAME=$OWNER
+CONSOLE_OWNER_PASSWORD_HASH_B64=$HASH_B64
+CONSOLE_TOTP_SECRET=$TOTP
+CONSOLE_SESSION_SECRET=$SESSION
+CONSOLE_PUBLIC_URL=https://$domain
+CONSOLE_POLL_SECONDS=300
+ENV
+  printf 'CONSOLE_DIR=%s\nCONSOLE_PORT=%s\n' "$CONSOLE_DIR" "$CONSOLE_PORT" > "$CONSOLE_DIR/compose.env"
+  printf 'DOMAIN=%s\n' "$domain" > "$CONSOLE_DIR/site.env"
+  chmod 600 "$CONSOLE_DIR/console.env" "$CONSOLE_DIR/compose.env" "$CONSOLE_DIR/site.env"
+  say "Starting the console"
+  $(console_compose) up -d >/dev/null 2>&1 || die "The console did not start: $(console_compose) logs"
+  local i; for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:$CONSOLE_PORT/health" >/dev/null 2>&1 && break; sleep 2; done
+  curl -fsS "http://127.0.0.1:$CONSOLE_PORT/health" >/dev/null 2>&1 || die "The console is not answering. See: $(console_compose) logs"
+  ok "console running on this server (port $CONSOLE_PORT)"
+  say "Web address (nginx + HTTPS)"
+  local avail="/etc/nginx/conf.d" conf; [ -d /etc/nginx/sites-available ] && avail="/etc/nginx/sites-available"
+  conf="$avail/lms-console.conf"
+  nginx_proxy_conf "$domain" "$CONSOLE_PORT" | grep -v 'location \^~ /internal/' > "$conf"
+  [ -d /etc/nginx/sites-enabled ] && ln -sf "$conf" /etc/nginx/sites-enabled/lms-console.conf
+  nginx -t >/dev/null 2>&1 && systemctl reload nginx || { rm -f "$conf" /etc/nginx/sites-enabled/lms-console.conf; die "nginx did not accept the console's site."; }
+  local email; email="$(envget VAPID_SUBJECT "$CODE_DIR/.env" | sed 's/^mailto://')"
+  [ -n "$email" ] || { printf 'E-mail for certificate expiry notices: '; read -r email; }
+  if certbot --nginx -d "$domain" --non-interactive --agree-tos -m "$email" --redirect >/dev/null 2>&1; then ok "https://$domain"
+  else warn "No HTTPS yet (does $domain point to this server?). Run later: certbot --nginx -d $domain --redirect. Without HTTPS the console cannot keep you signed in."; fi
+  schedule
+  printf '\nNext: on this server run  sites.sh console-link vertex  (and each institute), then open https://%s and add them.\n' "$domain"
+}
+
+console_password() {
+  need_root
+  [ -f "$CONSOLE_DIR/console.env" ] || die "The console is not set up (console-setup)."
+  console_owner
+  setkey "$CONSOLE_DIR/console.env" CONSOLE_OWNER_USERNAME OWNER
+  setkey "$CONSOLE_DIR/console.env" CONSOLE_OWNER_PASSWORD_HASH_B64 HASH_B64
+  printf 'Also move the sign-in code to a new phone / authenticator app? [y/N] '; local a; read -r a
+  if [ "$a" = y ] || [ "$a" = Y ]; then console_code_app; setkey "$CONSOLE_DIR/console.env" CONSOLE_TOTP_SECRET TOTP; fi
+  local SESSION; SESSION="$(rnd 48)"; setkey "$CONSOLE_DIR/console.env" CONSOLE_SESSION_SECRET SESSION     # signs everyone out
+  chmod 600 "$CONSOLE_DIR/console.env"
+  $(console_compose) up -d --force-recreate >/dev/null 2>&1 && ok "changed; signed out everywhere"
+}
+
+console_restart() {
+  [ -f "$CONSOLE_DIR/console.env" ] || return 0
+  $(console_compose) up -d --force-recreate >/dev/null 2>&1 || return 1
+  local i; for i in $(seq 1 20); do curl -fsS "http://127.0.0.1:$CONSOLE_PORT/health" >/dev/null 2>&1 && return 0; sleep 2; done
+  return 1
+}
+
+console_backup() {     # nightly: a consistent copy of the console's file, 30 kept (each institute also keeps its own licence)
+  [ -f "$CONSOLE_DIR/data/console.db" ] || return 0
+  local out; out="console-$(date +%Y%m%d-%H%M).db"
+  docker run --rm -v "$CONSOLE_DIR/data:/data:ro" -v "$CONSOLE_DIR/backups:/out" vist-lms:latest \
+    python -c "import sqlite3; s = sqlite3.connect('/data/console.db'); d = sqlite3.connect('/out/$out'); s.backup(d); d.close()" >/dev/null 2>&1 || return 1
+  chmod 600 "$CONSOLE_DIR/backups/$out"
+  ls -1t "$CONSOLE_DIR"/backups/console-*.db 2>/dev/null | tail -n +31 | xargs -r rm -f
 }
 
 case "${1:-}" in
@@ -792,5 +965,10 @@ case "${1:-}" in
   verify-all) need_root; verify_all ;;
   jobs) need_root; jobs_all ;;
   schedule) need_root; schedule && ok "scheduled jobs are up to date (crontab -l)" ;;
+  console-setup) console_setup "${2:-}" ;;
+  console-link) console_link "${2:-}" ;;
+  console-password) console_password ;;
+  console-restart) need_root; console_restart && ok "console restarted" || die "the console did not come back: $(console_compose) logs" ;;
+  console-backup) need_root; console_backup ;;
   *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

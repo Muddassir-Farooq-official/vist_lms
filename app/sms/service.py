@@ -292,6 +292,13 @@ class SmsService:
                                                 .order_by(SmsMessage.created_at).limit(limit).with_for_update(skip_locked=True))).scalars())
         if not msgs:
             return {"processed": 0, "sent": 0, "failed": 0, "logged": 0}
+        from app.licence.state import load as load_licence
+
+        lic = await load_licence(self.session)
+        if lic.set and lic.modules is not None and "messaging" not in lic.modules:     # switched off by the plan (owner console)
+            for m in msgs:
+                m.status, m.last_error = SmsStatus.LOGGED, "SMS & WhatsApp is not part of this institute's plan"
+            return {"processed": len(msgs), "sent": 0, "failed": 0, "logged": len(msgs)}
         from app.sms import whatsapp
 
         wa = await whatsapp.load_config(self.session)

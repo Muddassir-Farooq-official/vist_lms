@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block body_attrs %} data-id="{{ inst_id }}"{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">Institutes</a> › <span id="in-crumb">…</span></p>
+<section class="head">
+  <div><h1 id="in-name">Loading…</h1><p class="muted" id="in-sub"></p></div>
+  <div class="actions"><button type="button" class="ghost" id="in-refresh">Check now</button><a class="ghost btn" id="in-open" target="_blank" rel="noopener" hidden>Open the portal ↗</a></div>
+</section>
+<section class="tiles" id="in-tiles"></section>
+<div id="in-problems"></div>
+
+<div class="two">
+  <section class="card">
+    <h2>Licence &amp; modules</h2>
+    <form id="lic-form" class="stack">
+      <div class="cols">
+        <label>Plan<select name="plan_code" id="lic-plan"></select></label>
+        <label>Licence ends on<input type="date" name="expires_on" /></label>
+      </div>
+      <div class="cols">
+        <label>Warn administrators from<span class="suffix"><input type="number" name="warn_days" min="0" max="90" /> days before</span></label>
+        <label>Grace after the end date<span class="suffix"><input type="number" name="grace_days" min="0" max="90" /> days, then read-only</span></label>
+      </div>
+      <label>Who to contact to renew (shown on their banners)<input name="licence_contact" maxlength="200" placeholder="Call 0300-1234567 or email billing@yourcompany.pk" /></label>
+      <fieldset><legend>Modules <span class="muted small" id="lic-count"></span></legend>
+        <p class="muted small">Ticked by the plan, plus any extras you tick for this institute. A module that is off disappears from their menus and its pages and API are refused. Nothing is deleted.</p>
+        <div class="mods" id="lic-mods"></div></fieldset>
+      <fieldset class="danger-zone"><legend>Read-only</legend>
+        <label class="check"><input type="checkbox" name="read_only" /> Make the portal read-only now (everyone can still see and download everything; nothing can be changed)</label>
+        <label>Reason everyone sees<input name="read_only_reason" maxlength="300" placeholder="Payment for 2026-27 is pending." /></label>
+      </fieldset>
+      <p class="alert bad" id="lic-err" hidden></p>
+      <div class="row-end"><span class="muted small" id="lic-state"></span><button type="submit" class="primary">Save and apply</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Server</h2>
+    <dl class="facts" id="in-server"></dl>
+    <div class="row-end"><button type="button" class="ghost" data-job="VERIFY">Test-restore the newest backup</button><button type="button" class="primary" data-job="BACKUP_NOW">Back up now</button></div>
+    <p class="muted small">The server picks the request up within a minute. A restore test takes a few minutes; its result shows here.</p>
+    <h3>Recent requests</h3>
+    <ul class="list" id="in-jobs"></ul>
+  </section>
+</div>
+
+<div class="two">
+  <section class="card">
+    <h2>Customer</h2>
+    <form id="cust-form" class="stack">
+      <div class="cols">
+        <label>Name<input name="name" required maxlength="160" /></label>
+        <label>Short name<input name="slug" required pattern="[a-z][a-z0-9]{1,19}" /></label>
+        <label>Internal address<input name="url" required /></label>
+        <label>Web address<input name="public_url" /></label>
+        <label>Contact person<input name="contact_person" maxlength="120" /></label>
+        <label>Phone<input name="contact_phone" maxlength="40" /></label>
+        <label>Email<input name="contact_email" maxlength="160" /></label>
+        <label>Price<input name="price" maxlength="120" placeholder="Rs. 450 per student a year" /></label>
+      </div>
+      <label>Billing notes<textarea name="billing_notes" rows="2" maxlength="1000"></textarea></label>
+      <label>Notes<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+      <label>New key (only if you ran console-link again)<input name="token" autocomplete="off" spellcheck="false" placeholder="leave empty to keep the current key" /></label>
+      <p class="alert bad" id="cust-err" hidden></p>
+      <div class="row-end"><button type="button" class="ghost danger" id="cust-remove">Remove from the console</button><button type="submit" class="primary">Save</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <h2>History</h2>
+    <ul class="list" id="in-history"></ul>
+  </section>
+</div>
+{% endblock %}

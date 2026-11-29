@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Alerts</h1><p class="muted">Every 5 minutes each institute is checked. A new problem is sent to you once, and again when it is resolved. An institute that stops answering is reported after the second check.</p></div>
+  <div class="actions"><button type="button" class="ghost" id="al-test">Send a test</button></div>
+</section>
+<div class="two">
+  <section class="card">
+    <h2>Email</h2>
+    <form id="al-email" class="stack">
+      <label class="check"><input type="checkbox" name="on" /> Send alerts by email</label>
+      <div class="cols">
+        <label>SMTP server<input name="host" placeholder="smtp.gmail.com" /></label>
+        <label>Port<input name="port" type="number" min="1" max="65535" /></label>
+        <label>Security<select name="security"><option value="starttls">STARTTLS (587)</option><option value="ssl">SSL (465)</option><option value="none">None</option></select></label>
+        <label>Username<input name="username" autocomplete="off" /></label>
+        <label>Password<input name="password" type="password" autocomplete="new-password" placeholder="leave empty to keep" /></label>
+        <label>From<input name="from" /></label>
+      </div>
+      <label>Send to<input name="to" placeholder="you@yourcompany.pk" /></label>
+      <div class="row-end"><button type="submit" class="primary">Save</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <h2>WhatsApp</h2>
+    <form id="al-wa" class="stack">
+      <label class="check"><input type="checkbox" name="on" /> Send alerts by WhatsApp</label>
+      <label>How<select name="mode"><option value="META">WhatsApp Cloud API (Meta)</option><option value="LINK">A WhatsApp gateway link</option></select></label>
+      <div class="cols" data-wa="META">
+        <label>Phone number ID<input name="meta_phone_number_id" /></label>
+        <label>Access token<input name="meta_token" type="password" autocomplete="new-password" placeholder="leave empty to keep" /></label>
+        <label>Text template name<input name="meta_template_text" placeholder="its body is just {{ '{{1}}' }}" /></label>
+        <label>Template language<input name="meta_template_language" /></label>
+      </div>
+      <div class="cols" data-wa="LINK">
+        <label>Link<input name="link_url" placeholder="https://gateway.example/send?to={to}&amp;text={message}&amp;key={api_key}" /></label>
+        <label>Method<select name="link_method"><option>GET</option><option>POST</option></select></label>
+        <label>API key<input name="link_api_key" type="password" autocomplete="new-password" placeholder="leave empty to keep" /></label>
+        <label>Sender<input name="link_sender" /></label>
+        <label>POST body<input name="link_body" /></label>
+        <label>Success text in the reply<input name="link_success_marker" /></label>
+      </div>
+      <label>Send to (your WhatsApp number)<input name="to" placeholder="923001234567" /></label>
+      <div class="row-end"><button type="submit" class="primary">Save</button></div>
+    </form>
+  </section>
+</div>
+<section class="card">
+  <h2>Problems</h2>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Problem</th><th>Since</th><th>Told you</th><th>Resolved</th></tr></thead><tbody id="al-issues"></tbody></table></div>
+</section>
+<div class="two">
+  <section class="card"><h2>Sent</h2><ul class="list" id="al-sent"></ul></section>
+  <section class="card"><h2>Sign-ins to this console</h2><ul class="list" id="al-logins"></ul></section>
+</div>
+{% endblock %}

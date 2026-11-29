@@ -38,6 +38,7 @@ COPY alembic.ini ./
 COPY scripts ./scripts
 COPY templates ./templates
 COPY static ./static
+COPY console ./console
 
 RUN mkdir -p /app/var/storage && chown -R appuser:appuser /app
 

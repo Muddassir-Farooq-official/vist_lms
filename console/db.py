@@ -1,0 +1,97 @@
+"""The console's own small database (SQLite, one file). Institutes, plans, the latest status of each, open problems, alert
+settings and a history of every change. Each institute also keeps its own copy of its licence, so if this file were
+ever lost, re-adding the institutes brings their licences back (console/service.py import)."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import threading
+from datetime import datetime, timezone
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS institutes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, url TEXT NOT NULL, public_url TEXT, token TEXT NOT NULL,
+  contact_person TEXT, contact_phone TEXT, contact_email TEXT, price TEXT, billing_notes TEXT, notes TEXT,
+  plan_code TEXT, extra_modules TEXT, expires_on TEXT, warn_days INTEGER NOT NULL DEFAULT 15, grace_days INTEGER NOT NULL DEFAULT 14,
+  read_only INTEGER NOT NULL DEFAULT 0, read_only_reason TEXT, licence_contact TEXT, licence_pushed_at TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS snapshots (
+  institute_id INTEGER PRIMARY KEY REFERENCES institutes(id) ON DELETE CASCADE,
+  taken_at TEXT NOT NULL, ok INTEGER NOT NULL, latency_ms INTEGER, error TEXT, data TEXT, last_ok_at TEXT
+);
+CREATE TABLE IF NOT EXISTS plans (
+  code TEXT PRIMARY KEY, name TEXT NOT NULL, modules TEXT NOT NULL, price_note TEXT, position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS issues (
+  key TEXT PRIMARY KEY, institute_id INTEGER, kind TEXT NOT NULL, message TEXT NOT NULL,
+  first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, notified_at TEXT, resolved_at TEXT
+);
+CREATE TABLE IF NOT EXISTS history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, institute_id INTEGER, action TEXT NOT NULL, detail TEXT
+);
+CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+"""
+
+DEFAULT_PLANS = [
+    ("basic", "Basic", ["fees", "exams", "messaging", "parents"], "Students, teaching, attendance, results, fees, exams, messages, parents", 1),
+    ("standard", "Standard", ["fees", "exams", "messaging", "parents", "payroll", "library", "gate", "quality", "obe", "store"],
+     "Basic + HR & payroll, library, gate, quality, OBE, store", 2),
+    ("full", "Full", None, "Every module", 3),
+]
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class DB:
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.lock = threading.Lock()
+        d = os.path.dirname(path)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        new = not os.path.exists(path)
+        self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        self.conn.execute("PRAGMA journal_mode = WAL")
+        self.conn.executescript(SCHEMA)
+        if new:
+            try:
+                os.chmod(path, 0o600)                 # it holds the institutes' keys
+            except OSError:
+                pass
+        if not self.one("SELECT count(*) AS n FROM plans")["n"]:
+            from app.licence.catalog import ALL
+
+            for code, name, mods, note, pos in DEFAULT_PLANS:
+                self.run("INSERT INTO plans (code, name, modules, price_note, position) VALUES (?, ?, ?, ?, ?)",
+                         code, name, json.dumps(list(ALL) if mods is None else mods), note, pos)
+
+    def run(self, sql: str, *args) -> int:
+        with self.lock:
+            cur = self.conn.execute(sql, args)
+            return cur.lastrowid
+
+    def all(self, sql: str, *args) -> list[dict]:
+        with self.lock:
+            return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+
+    def one(self, sql: str, *args) -> dict | None:
+        with self.lock:
+            r = self.conn.execute(sql, args).fetchone()
+            return dict(r) if r else None
+
+    def log(self, action: str, detail: str = "", institute_id: int | None = None) -> None:
+        self.run("INSERT INTO history (at, institute_id, action, detail) VALUES (?, ?, ?, ?)", now(), institute_id, action, detail[:1000])
+
+    def get(self, k: str, default=None):
+        r = self.one("SELECT v FROM kv WHERE k = ?", k)
+        return json.loads(r["v"]) if r else default
+
+    def put(self, k: str, v) -> None:
+        self.run("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, json.dumps(v))

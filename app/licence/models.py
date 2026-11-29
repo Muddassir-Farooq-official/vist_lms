@@ -1,0 +1,27 @@
+"""The institute's licence, as last set by the owner console. One row (id = 1); no row = no licence set: every module on,
+no expiry, never read-only (how every institute ran before the console)."""
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from sqlalchemy import JSON, Boolean, Date, DateTime, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.database import Base
+
+
+class InstituteLicence(Base):
+    __tablename__ = "institute_licence"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)                      # always 1
+    customer_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    plan_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    plan_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    modules: Mapped[list | None] = mapped_column(JSON, nullable=True)               # optional modules switched on; NULL = all
+    expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)            # NULL = no end date
+    warn_days: Mapped[int] = mapped_column(Integer, nullable=False, default=15, server_default="15")
+    grace_days: Mapped[int] = mapped_column(Integer, nullable=False, default=14, server_default="14")
+    read_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")   # switched on by the owner
+    read_only_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    contact: Mapped[str | None] = mapped_column(String(200), nullable=True)        # who to call to renew, shown on the banners
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

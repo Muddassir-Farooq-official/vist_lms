@@ -70,6 +70,7 @@ from app.selfassess import service as selfassess_models  # noqa: F401
 from app.backups import models as backups_models  # noqa: F401
 from app.timetabling import models as timetabling_models  # noqa: F401
 from app.serverhealth import models as serverhealth_models  # noqa: F401
+from app.licence import models as licence_models  # noqa: F401
 from app.navigation import models as navigation_models  # noqa: F401
 from app.academics import rollover as rollover_models  # noqa: F401
 from app.exams import seating as seating_models  # noqa: F401
