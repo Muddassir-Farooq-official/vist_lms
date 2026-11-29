@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
 from app.licence.catalog import ALL
-from console import alerts, auth, billing, service
+from console import alerts, auth, billing, service, updates
 from console.config import ConsoleSettings
 from console.db import DB, now
 
@@ -101,6 +101,14 @@ class PaymentIn(BaseModel):
 
 class CancelIn(BaseModel):
     reason: str = Field(max_length=300)
+
+class ApproveIn(BaseModel):
+    image: str = Field(max_length=100)
+
+class UpdateOneIn(BaseModel):
+    image: str | None = Field(default=None, max_length=100)
+    confirm: str | None = Field(default=None, max_length=40)
+    reason: str | None = Field(default=None, max_length=200)
 
 class PlanIn(BaseModel):
     code: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,29}$")
@@ -231,6 +239,10 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         inv["payments"] = [{"received_on": p["received_on"], "amount": p["amount"], "method": p["method_text"], "reference": p.get("reference")}
                            for p in inv["payments"]]
         return HTMLResponse(render(inv, body["company"], body["customer"]), headers={"Content-Security-Policy": INVOICE_CSP})
+
+    @app.get("/updates", response_class=HTMLResponse)
+    async def updates_page(request: Request):
+        return page("updates.html", request)
 
     @app.get("/alerts", response_class=HTMLResponse)
     async def alerts_page(request: Request):
@@ -449,6 +461,36 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
             raise bad(e) from e
         await service.push_billing(db, inst_or_404(inv["institute_id"]), force=True)
         return {"invoice": inv}
+
+    # ------------------------------------------------------------------ API: safe updates
+    def asked(action: str, **kw) -> dict:
+        try:
+            rid = updates.ask(db, action, **kw)
+        except updates.UpdateError as e:
+            raise HTTPException(422, str(e)) from e
+        return {"id": rid, "note": "Asked. The server starts it within a minute; this page shows the result."}
+
+    @app.get("/api/updates")
+    async def updates_state() -> dict:
+        return updates.state(db)
+
+    @app.post("/api/updates/approve")
+    async def approve(body: ApproveIn) -> dict:
+        st = updates.state(db)
+        p = (st.get("pending") or {})
+        if p.get("IMAGE") != body.image or p.get("STAGE") != "WAITING":
+            raise HTTPException(422, "That update is not the one waiting for approval any more. Reload the page.")
+        return asked("approve", image=body.image)
+
+    @app.post("/api/updates/{name}/{action}")
+    async def update_one(name: str, action: str, body: UpdateOneIn) -> dict:
+        if action not in ("update", "rollback", "hold", "release"):
+            raise HTTPException(404)
+        if action == "rollback" and body.confirm != name:
+            raise HTTPException(422, f"Type {name} to put it back on its previous version.")
+        if action == "hold" and len((body.reason or "").strip()) < 3:
+            raise HTTPException(422, "Say why it is on hold (e.g. exams until 15 December).")
+        return asked(action, name=name, image=body.image if action == "update" else None, reason=body.reason)
 
     # ------------------------------------------------------------------ API: plans
     @app.get("/api/plans")

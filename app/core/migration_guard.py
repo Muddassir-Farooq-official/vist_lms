@@ -35,6 +35,31 @@ def code_heads() -> frozenset[str]:
     return frozenset(ScriptDirectory.from_config(cfg).get_heads())   # read once: the files cannot change while running
 
 
+@lru_cache(maxsize=1)
+def known_revisions() -> frozenset[str]:
+    """Every migration revision this version of the code knows about."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    cfg = Config(str(_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(_ROOT / "migrations"))
+    return frozenset(r.revision for r in ScriptDirectory.from_config(cfg).walk_revisions())
+
+
+def compare(wanted: frozenset[str] | set[str], have: set[str], known: frozenset[str] | set[str]) -> tuple[str, list[str]]:
+    """'current' | 'behind' | 'ahead', and the revisions still to apply.
+
+    'ahead' = the database is at revisions this code does not know: a NEWER version migrated it and this (older) version was
+    put back (a rollback, scripts/deploy.sh). Migrations only ever add (scripts/check_migration_path.py refuses destructive
+    ones), so the older code still works on it: that is not an error."""
+    missing = sorted(set(wanted) - set(have))
+    if not missing:
+        return "current", []
+    if have and not (set(have) & set(known)):
+        return "ahead", []
+    return "behind", missing
+
+
 async def database_revisions() -> set[str] | None:
     """The revision(s) the database is at, or None if it was not built by Alembic."""
     try:
@@ -63,7 +88,7 @@ async def missing_tables() -> list[str]:
 
 
 async def migration_state() -> dict:
-    """{'state': 'current' | 'behind' | 'incomplete' | 'unknown', 'missing': [...]}
+    """{'state': 'current' | 'behind' | 'incomplete' | 'unknown', 'missing': [...]}  (a database AHEAD of the code counts as current)
 
     'incomplete' = the database claims to be up to date, yet tables the code needs are missing. That happens when the migration
     FILES for newer features were not copied into migrations/versions, so the version numbers agree but the tables were never made."""
@@ -74,8 +99,12 @@ async def migration_state() -> dict:
     have = await database_revisions()
     if have is None:
         return {"state": "unknown", "missing": []}
-    missing = sorted(wanted - have)
-    if missing:
+    try:
+        known = known_revisions()
+    except Exception:
+        known = wanted
+    state, missing = compare(wanted, have, known)
+    if state == "behind":
         return {"state": "behind", "missing": missing}
     absent = await missing_tables()
     return {"state": "incomplete", "missing": absent} if absent else {"state": "current", "missing": []}

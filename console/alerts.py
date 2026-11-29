@@ -157,6 +157,14 @@ async def round_once(db: DB, public_url: str = "") -> dict:
             await send_all(db, f"✅ {inst['name']}: resolved", f"Resolved: {row['message']}")
             sent += 1
     try:
+        from console import updates
+
+        for subject, body in updates.new_events(db):
+            await send_all(db, subject, body + (f"\n{public_url}/updates" if public_url else ""))
+            sent += 1
+    except Exception as e:                                  # noqa: BLE001 - never stop the health checks
+        db.log("updates.failed", f"{type(e).__name__}: {e}"[:500])
+    try:
         billed = await billing_round(db, public_url)
     except Exception as e:                                  # noqa: BLE001 - billing must never stop the health checks
         db.log("billing.failed", f"{type(e).__name__}: {e}"[:500])

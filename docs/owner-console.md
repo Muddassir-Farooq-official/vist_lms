@@ -7,6 +7,8 @@ One private website for **you only**, to see and run every institute on the serv
 - **Licence:** the plan, extra modules, end date, warning and grace days, read-only, and who to contact, applied at
   the institute at once.
 - **Server:** "Back up now" and "Test-restore the newest backup" for any institute.
+- **Updates:** each new version goes to your demo institute first and waits for you; you roll it out to everyone,
+  put one institute back on its previous version, or hold one (e.g. during exams). A failing update is put back by itself.
 - **Billing:** what each institute pays you, invoices made by themselves, payments you record, and "Who owes me". A paid
   invoice moves the licence end date by itself.
 - **Alerts:** to your email and/or WhatsApp when an institute is down, a backup failed or is missing, a restore test
@@ -160,6 +162,52 @@ What happens to an invoice:
 The licence rules don't change: an unpaid institute is warned, has its grace days, then goes read-only by itself. Nothing is
 ever deleted. An institute with invoices can't be removed from the console, so its billing history is kept.
 
+## Step 8: safe updates
+
+**What happens when you merge a pull request** (and approve the deploy in GitHub, as before):
+
+1. The new version is built once and given a version name, e.g. `vist-lms:v1.78.0-9f3c2a1`.
+2. **Your demo institutes get it first**: every demo made with `sites.sh add-demo`. To make another institute get updates
+   early, run `sudo bash /opt/vist-lms/scripts/server/sites.sh early <name> on`; `off` turns it back.
+   - Each one is backed up, migrated and restarted.
+   - Then it is checked: the app is ready, the sign-in page opens, the API answers, the styles load.
+3. **Then it waits for you.** You get an alert ("Update 1.78.0 is waiting for your approval"). **Updates** shows what
+   changes since the version your institutes run. Open the demo, try it, then click **Roll out to everyone**.
+4. **Everyone else gets it:** Vertex first (if Vertex fails, nothing else is touched), then each other institute, one at
+   a time, each backed up first.
+
+**If an institute fails its checks after the update, it is put back on its previous version by itself**, within about a
+minute, and you get an alert.
+- The database is kept. Updates only ever add to the database, and versions from now on work on a database a newer
+  version has already updated.
+- Putting back a version from before this change first steps its database back. That only removes what the newer
+  version added.
+
+**On the Updates page, for each institute:**
+
+| Button | What it does |
+|---|---|
+| **Back to 1.77.0** | Puts it back on the version it ran before (type its short name to confirm). The database is kept. |
+| **Hold** | Keeps it on its current version, e.g. during exams; "Roll out to everyone" skips it. Say why. |
+| **Release** | Takes it off hold. |
+| **Update to 1.78.0** | Updates just this one now (e.g. after releasing it). |
+
+- **Timing:** each request is carried out by the server within a minute; **Your requests** shows the result, and
+  **What happened** shows every update, rollback and hold.
+- **Without the console:** the same from the server, as root.
+
+```bash
+bash /opt/vist-lms/scripts/server/sites.sh rollout status          # every institute's version
+bash /opt/vist-lms/scripts/server/sites.sh rollout approve         # roll the waiting update out to everyone
+bash /opt/vist-lms/scripts/server/sites.sh rollout rollback fims   # put one back
+bash /opt/vist-lms/scripts/server/sites.sh rollout hold fims "Exams until 15 Dec"
+bash /opt/vist-lms/scripts/server/sites.sh rollout release fims
+```
+
+- **No demo institute on the server:** every institute is updated straight away, as before, still with the automatic
+  rollback. To get the waiting step, make a demo: `sites.sh add-demo demo "Demo College"`.
+- **Old versions:** the server keeps the 3 newest versions, plus any version an institute runs or could go back to.
+
 ---
 
 ## Everyday
@@ -185,3 +233,5 @@ ever deleted. An institute with invoices can't be removed from the console, so i
   console takes it over when the institute is added.
 - **"Remove from the console"** only removes it from your list. The institute keeps running with its current licence.
 - **Every deploy** restarts the console with the new code. The deploy summary shows `Owner console: OK`.
+- **An update is stuck at "Waiting":** nothing reaches the real institutes until you roll it out. Merging another pull
+  request replaces the waiting update with the newer one.
