@@ -101,6 +101,19 @@ async def send_all(db: DB, subject: str, body: str) -> list[str]:
     return out
 
 
+async def send_to(db: DB, subject: str, body: str, *, email: str | None = None, phone: str | None = None) -> list[str]:
+    """Send to someone else (an institute's billing contact) on the channels you set up under Alerts."""
+    s = get_settings(db)
+    out = []
+    if email and s["email"]["on"] and s["email"]["host"]:
+        ok, why = await asyncio.to_thread(_send_email, {**s["email"], "to": email}, subject, body)
+        out.append(f"email to {email}: {why}")
+    if phone and s["whatsapp"]["on"]:
+        ok, why = await _send_whatsapp({**s["whatsapp"], "to": phone}, body)
+        out.append(f"whatsapp to {phone}: {why}")
+    return out
+
+
 # ------------------------------------------------------------------ one round
 def _key(inst_id: int, kind: str, message: str) -> str:
     if kind in ("SERVER", "LICENCE"):
@@ -143,8 +156,59 @@ async def round_once(db: DB, public_url: str = "") -> dict:
             inst = db.one("SELECT name FROM institutes WHERE id = ?", row["institute_id"]) or {"name": "An institute"}
             await send_all(db, f"✅ {inst['name']}: resolved", f"Resolved: {row['message']}")
             sent += 1
+    try:
+        billed = await billing_round(db, public_url)
+    except Exception as e:                                  # noqa: BLE001 - billing must never stop the health checks
+        db.log("billing.failed", f"{type(e).__name__}: {e}"[:500])
+        billed = {}
     db.put("last_round", now())
-    return {"sent": sent, "opened": opened, "closed": closed}
+    return {"sent": sent, "opened": opened, "closed": closed, **billed}
+
+
+async def billing_round(db: DB, public_url: str = "", today=None, only: int | None = None) -> dict:
+    """Invoices made by themselves, reminders to the billing contact and to you, the licence and the invoices sent to each
+    institute (again, until it arrives)."""
+    from datetime import date
+
+    from console import billing
+
+    today = today or date.today()
+    made = reminded = pushed = 0
+    rows = db.all("SELECT * FROM institutes WHERE id = ?", only) if only else db.all("SELECT * FROM institutes ORDER BY name")
+    for inst in rows:
+        made += len(billing.due_invoices(db, inst, today))
+        inst = db.one("SELECT * FROM institutes WHERE id = ?", inst["id"])
+        p = billing.profile(db, inst["id"])
+        notify = None
+        for inv in billing.invoices_for(db, inst["id"], today):
+            if inv["status"] == "PAID" and not inv["extended"]:
+                inst = billing.apply_extension(db, inst, inv)
+            if inv["status"] not in ("ISSUED", "PART_PAID"):
+                continue
+            key = billing.reminder_due(inv, today)
+            if key is None:
+                continue
+            subject, text = billing.reminder_text(db, inst, inv, key)
+            out = await send_to(db, subject, text, email=(p.get("contact_email") or inst.get("contact_email")) if p["remind_email"] else None,
+                                phone=(p.get("contact_phone") or inst.get("contact_phone")) if p["remind_whatsapp"] else None)
+            db.log("billing.reminder", f"{inv['number']} {key}: {'; '.join(out) or 'no email/WhatsApp contact or channel'}", inst["id"])
+            if key == "overdue_0":
+                await send_all(db, f"\U0001F4B8 {inst['name']}: invoice {inv['number']} is overdue",
+                               f"{inst['name']} has not paid {inv['number']} ({billing.money(inv['left'], billing.company(db)['currency'])}), "
+                               f"due {inv['due_on']}.\n{public_url + '/billing' if public_url else ''}".strip())
+            billing.mark_reminded(db, inv, key)
+            notify = notify or {"kind": key, "number": inv["number"], "title": subject}
+            reminded += 1
+        if db.get(f"licence_pending:{inst['id']}"):
+            try:
+                await service.push_licence(db, inst)
+                db.put(f"licence_pending:{inst['id']}", False)
+                db.log("licence.set", "new end date sent to the institute", inst["id"])
+            except service.InstituteError:
+                pass
+        if await service.push_billing(db, inst, notify=notify, today=today):
+            pushed += 1
+    return {"invoices_made": made, "reminders": reminded, "billing_sent": pushed}
 
 
 async def loop(db: DB, seconds: int, public_url: str) -> None:

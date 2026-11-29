@@ -1074,7 +1074,7 @@ window.VistAdmin = (function () {
   // when the subscription is about to end (administrators) or the portal is read-only (everyone).
   async function licenceNotice(me) {
     const r = await fetchJson("/api/v1/licence/me", { quiet: true });
-    if (!r.ok || !r.body || !r.body.set) return;
+    if (!r.ok || !r.body || (!r.body.set && !r.body.billing)) return;
     const L = r.body, offPages = L.off_pages || [], offPortals = L.off_portals || [];
     if (offPages.length || offPortals.length) {
       document.querySelectorAll("a[href^='/dashboard/']").forEach(function (a) {
@@ -1097,10 +1097,22 @@ window.VistAdmin = (function () {
     } else if (admin && L.state === "EXPIRING") {
       text = "The subscription ends on " + when(L.expires_on) + (L.days_left === 0 ? " (today)" : " (in " + L.days_left + " day" + (L.days_left === 1 ? "" : "s") + ")") + ". Renew it to keep everything working." + contact;
     }
-    if (!text) return;
+    // the owner's open invoices (administrators only): each one opens as a page to print or save as PDF
+    let bills = "";
+    if (admin && L.billing && (L.billing.invoices || []).length) {
+      const cur = L.billing.currency || "Rs";
+      const amt = function (v) { return cur + " " + Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 }); };
+      const late = L.billing.invoices.some(function (i) { return i.overdue; });
+      bills = '<div class="topbar tone-' + (late ? "red" : "yellow") + '" role="status"><span class="topbar-dot" aria-hidden="true"></span><span class="topbar-text">' +
+        L.billing.invoices.map(function (i) {
+          return (i.overdue ? "Overdue: " : "") + "invoice " + escapeHtml(i.number) + " for " + escapeHtml(amt(i.left)) + (i.overdue ? " was due on " : " is due on ") +
+            escapeHtml(when(i.due_on)) + ' <a href="/api/v1/licence/invoices/' + encodeURIComponent(i.id) + '" target="_blank" rel="noopener">View invoice</a>';
+        }).join(" · ") + (L.billing.contact ? " " + escapeHtml(L.billing.contact) : "") + "</span></div>";
+    }
+    if (!text && !bills) return;
     const bar = document.createElement("div");
     bar.className = "topbars licence-bar";
-    bar.innerHTML = '<div class="topbar tone-' + tone + '" role="status"><span class="topbar-dot" aria-hidden="true"></span><span class="topbar-text">' + escapeHtml(text) + "</span></div>";
+    bar.innerHTML = (text ? '<div class="topbar tone-' + tone + '" role="status"><span class="topbar-dot" aria-hidden="true"></span><span class="topbar-text">' + escapeHtml(text) + "</span></div>" : "") + bills;
     const viewAs = document.getElementById("viewas-bar");
     if (viewAs) viewAs.after(bar); else document.body.prepend(bar);
   }
