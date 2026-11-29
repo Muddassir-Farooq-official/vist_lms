@@ -93,6 +93,7 @@ async def test_a_department_limit_narrows_leave_to_decide(app_client, admin_user
     await app_client.put(f"{A}/approval-rules/STAFF_LEAVE", json={"rules": [{"mode": "APPROVE", "approver_type": "ROLE", "approver_value": "PRINCIPAL"}]})
     await app_client.put(f"{A}/people/{p['user_id']}/scope", json={"programs": [], "departments": ["nursing"]})
     day = institute_today() + timedelta(days=21)
+    day += timedelta(days=(7 - day.weekday()) % 7)          # a Monday: never a day off, whatever day the tests run
     ids = {}
     for who in (nurse, other):
         await _login(app_client, who["username"], who["pw"])
