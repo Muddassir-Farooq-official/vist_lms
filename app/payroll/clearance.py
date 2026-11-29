@@ -152,8 +152,27 @@ class ClearanceService:
         """What is still open for `emp` for `month`, as of now. {clear, excused, items: [{key, label, count, list}]}"""
         month = rules.month_start(month)
         start, end = month, rules.month_end(month)
+        # Someone who left counts only up to their last day: classes still on their name after it are not theirs
+        # (they were paid only for the days they worked, and those days are all that can hold their last salary).
+        left_on = getattr(emp, "left_on", None)
+        if left_on is not None and left_on < end:
+            end = left_on
         now = now or institute_now()
         today = now.date()
+        if left_on is not None and left_on < start:
+            return {"month": month, "month_label": month_label(month), "teacher": bool(teacher), "clear": True, "excused": None,
+                    "items": [], "left_on": left_on}
+        # Resigned in this month without the notice period (or simply stopped coming, recorded as a resignation with no
+        # notice): payroll does not pay the month's worked days at all (app/payroll/service.py, NOTICE), so there is no
+        # salary for clearance to hold. They are shown as "Not paid" instead of "Not clear", and their payslip is never held.
+        if left_on is not None and left_on >= start:
+            short = rules.notice_short(getattr(emp, "leaving_type", None), getattr(emp, "notice_given_on", None), left_on,
+                                       int(settings.payroll_notice_days))
+            if short:
+                return {"month": month, "month_label": month_label(month), "teacher": bool(teacher), "clear": True, "excused": None,
+                        "items": [], "left_on": left_on,
+                        "not_paid": {"short": short, "notice_given_on": getattr(emp, "notice_given_on", None),
+                                     "notice_days": int(settings.payroll_notice_days)}}
         if teacher is None:
             teacher = emp.id in await self._teacher_ids([emp])
         items = []
@@ -177,7 +196,8 @@ class ClearanceService:
                 add("RESULTS", "1 result not submitted", "{n} results not submitted", await self._results(emp, end, today))
         ex = await self.excuse_for(emp.id, month)
         return {"month": month, "month_label": month_label(month), "teacher": teacher, "clear": not items,
-                "excused": ({"id": ex.id, "reason": ex.reason, "at": ex.created_at} if ex else None), "items": items}
+                "excused": ({"id": ex.id, "reason": ex.reason, "at": ex.created_at} if ex else None), "items": items,
+                "left_on": left_on if left_on is not None and left_on <= rules.month_end(month) else None}
 
     @staticmethod
     def reason(result: dict) -> str:
@@ -224,10 +244,11 @@ class ClearanceService:
         rows = []
         for e, title in people:
             r = await self.check(e, month, teacher=e.id in teachers)
-            status = "CLEAR" if r["clear"] else ("EXCUSED" if r["excused"] else "NOT_CLEAR")
+            status = "NOT_PAID" if r.get("not_paid") else "CLEAR" if r["clear"] else ("EXCUSED" if r["excused"] else "NOT_CLEAR")
             rows.append({"employee_id": e.id, "name": f"{e.first_name} {e.last_name}", "employee_code": e.employee_code, "job_title": title,
-                         "teacher": r["teacher"], "status": status, "items": r["items"], "excused": r["excused"]})
-        order = {"NOT_CLEAR": 0, "EXCUSED": 1, "CLEAR": 2}
+                         "teacher": r["teacher"], "status": status, "items": r["items"], "excused": r["excused"],
+                         "left_on": r.get("left_on"), "not_paid": r.get("not_paid")})
+        order = {"NOT_CLEAR": 0, "EXCUSED": 1, "NOT_PAID": 2, "CLEAR": 3}
         rows.sort(key=lambda x: (order[x["status"]], x["name"]))
         return {"on": is_on(), "month": month, "month_label": month_label(month), "people": rows,
                 "counts": {k: sum(1 for x in rows if x["status"] == k) for k in order}}
