@@ -60,15 +60,20 @@ run_row() {
   local ok="$1" detail="${2:-}" dbfile="${3:-}" listing="" dbb="" fb=""
   [ -n "$dbfile" ] && [ -f "$dbfile" ] && dbb="$(stat -c %s "$dbfile" 2>/dev/null)"
   [ -d var/storage ] && fb="$(du -sb --exclude=exports var/storage 2>/dev/null | cut -f1)"
-  [ "$ok" = true ] && listing="$(rclone lsjson -R --files-only "$REMOTE" 2>/dev/null || true)"
-  OK="$ok" DETAIL="$detail" DBB="$dbb" FB="$fb" LISTING="$listing" python3 - <<'PY' | psql_run >/dev/null 2>&1 || true
+  # The listing of the backup account goes through a file: for an institute with many uploaded files it is far larger than
+  # Linux lets one environment variable be ("Argument list too long"), which used to drop the row without a word.
+  listing="$(mktemp)"
+  [ "$ok" = true ] && { rclone lsjson -R --files-only "$REMOTE" > "$listing" 2>/dev/null || : > "$listing"; }
+  OK="$ok" DETAIL="$detail" DBB="$dbb" FB="$fb" LISTING_FILE="$listing" python3 - <<'PY' | psql_run >/dev/null 2>&1 || say "(could not record this run on the Backups page)"
 import json, os
 def q(v):            # dollar-quoted literal; the text never contains the tag
     return "NULL" if v in (None, "") else "$v$" + str(v).replace("$v$", "") + "$v$"
 copies, total, count = [], None, None
 try:
-    items = json.loads(os.environ["LISTING"]) if os.environ["LISTING"].strip() else None
-except ValueError:
+    with open(os.environ["LISTING_FILE"], encoding="utf-8") as fh:
+        text = fh.read()
+    items = json.loads(text) if text.strip() else None
+except (OSError, ValueError):
     items = None
 if items is not None:
     total, count = sum(i.get("Size", 0) for i in items), len(items)
@@ -84,6 +89,7 @@ print("INSERT INTO backup_runs (id, created_at, updated_at, kind, ok, started_at
       os.environ["DBB"] or "NULL", os.environ["FB"] or "NULL", "NULL" if total is None else total, "NULL" if count is None else count,
       q(json.dumps(copies[:60])) + "::jsonb" if items is not None else "NULL"))
 PY
+  rm -f "$listing"
 }
 export KIND STARTED
 fail() { say "FAILED: $*"; record failed "$*"; run_row false "$*"; exit 1; }
