@@ -1,0 +1,28 @@
+# The owner console (docs/owner-console.md): one small app for the owner, on this server only, behind nginx + HTTPS.
+# Started by: bash scripts/server/sites.sh console-setup <domain>   (and restarted by every deploy).
+# It uses the host's network so it can reach every institute on 127.0.0.1:<port>; it listens on 127.0.0.1 only.
+name: lms-console
+
+services:
+  console:
+    image: vist-lms:latest
+    restart: unless-stopped
+    command: ["uvicorn", "console.main:create_app", "--factory", "--host", "127.0.0.1", "--port", "${CONSOLE_PORT:-8090}",
+              "--proxy-headers", "--forwarded-allow-ips", "127.0.0.1", "--no-server-header"]
+    network_mode: host
+    env_file: ${CONSOLE_DIR:-/opt/lms-console}/console.env
+    environment:
+      CONSOLE_DB: /data/console.db
+      CONSOLE_PORT: "${CONSOLE_PORT:-8090}"
+    volumes:
+      - ${CONSOLE_DIR:-/opt/lms-console}/data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('CONSOLE_PORT', '8090') + '/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

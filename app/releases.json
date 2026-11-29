@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.76.0",
+    "date": "2026-11-29",
+    "title": "Owner console, plans and licences",
+    "summary": "The owner of the portal can see every institute in one place and set each one's plan, modules and licence. Institutes see a renewal notice in good time; an unpaid licence makes the portal read-only (never deleted).",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "A bar shows when the subscription is about to end, and after it ends, the date the portal becomes read-only, with who to contact to renew."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "Read-only mode: if the subscription is not renewed, everything can still be seen, printed and downloaded (including the full data export), but nothing can be changed until it is renewed. Nothing is ever deleted."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Modules not in the institute's plan leave the menus; their data is kept and comes back when the module is switched on."
+      }
+    ]
+  },
+  {
     "version": "1.75.0",
     "date": "2026-11-29",
     "title": "Pay clearance: duties done before salary",

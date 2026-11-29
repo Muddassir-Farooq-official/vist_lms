@@ -73,6 +73,8 @@ from app.fines.router import router as fines_router
 from app.imports.router import router as imports_router
 from app.backups.router import router as backups_router
 from app.serverhealth.router import router as server_health_router
+from app.licence import models as _licence_models  # noqa: F401,E402 - registers the table
+from app.licence.router import internal as licence_internal_router, router as licence_router
 from app.library.dashboard_router import router as library_dashboard_router
 from app.library.eresources_router import router as library_eresources_router
 from app.library.issue_router import router as library_issue_router
@@ -904,6 +906,8 @@ app.include_router(notifications_router, prefix=settings.api_v1_prefix)
 app.include_router(imports_router, prefix=settings.api_v1_prefix)
 app.include_router(backups_router, prefix=settings.api_v1_prefix)
 app.include_router(server_health_router, prefix=settings.api_v1_prefix)
+app.include_router(licence_router, prefix=settings.api_v1_prefix)
+app.include_router(licence_internal_router)
 app.include_router(reports_router, prefix=settings.api_v1_prefix)
 app.include_router(employees_router, prefix=settings.api_v1_prefix)
 app.include_router(job_roles_router, prefix=settings.api_v1_prefix)
@@ -2524,6 +2528,11 @@ async def faculty_grading_page(request: Request):
         request, "faculty/grading.html", {"nav_items": FACULTY_NAV_ITEMS, "active_nav": "grading"}
     )
 
+
+# The licence from the owner console: modules off by the plan, and read-only after expiry (app/licence/guard.py).
+from app.licence.guard import LicenceGuard  # noqa: E402
+
+app.add_middleware(LicenceGuard)
 
 # Outermost: sees every request and its final status, records attack-looking and refused attempts (app/security).
 from app.security.middleware import SecurityWatch  # noqa: E402

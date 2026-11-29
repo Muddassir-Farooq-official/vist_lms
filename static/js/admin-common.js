@@ -1070,6 +1070,41 @@ window.VistAdmin = (function () {
     });
   }
 
+  // The institute's licence (owner console, app/licence): modules switched off by the plan leave the menus, and a bar says
+  // when the subscription is about to end (administrators) or the portal is read-only (everyone).
+  async function licenceNotice(me) {
+    const r = await fetchJson("/api/v1/licence/me", { quiet: true });
+    if (!r.ok || !r.body || !r.body.set) return;
+    const L = r.body, offPages = L.off_pages || [], offPortals = L.off_portals || [];
+    if (offPages.length || offPortals.length) {
+      document.querySelectorAll("a[href^='/dashboard/']").forEach(function (a) {
+        const p = (a.getAttribute("href") || "").split("?")[0].split("#")[0].split("/");      // ["", "dashboard", portal, page]
+        if (offPortals.indexOf(p[2]) !== -1 || (p[3] && offPages.indexOf(p[3]) !== -1)) {
+          a.hidden = true; a.setAttribute("data-not-in-plan", "1");
+          const li = a.closest("li"); if (li && !li.querySelector("a:not([data-not-in-plan])")) li.hidden = true;
+        }
+      });
+    }
+    const admin = (me.roles || []).indexOf("ADMIN") !== -1;
+    let text = "", tone = "yellow";
+    const when = function (d) { try { return new Date(d + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }); } catch (e) { return d; } };
+    const contact = L.contact ? " " + L.contact : "";
+    if (L.state === "READ_ONLY") {
+      tone = "red";
+      text = "The portal is read-only for now" + (L.reason ? ": " + L.reason.replace(/\.$/, "") : "") + ". You can still see and download everything, but nothing can be changed." + contact;
+    } else if (admin && L.state === "GRACE") {
+      text = "The subscription has ended. The portal becomes read-only on " + when(L.read_only_from) + " (in " + L.days_left + " day" + (L.days_left === 1 ? "" : "s") + ") unless it is renewed." + contact;
+    } else if (admin && L.state === "EXPIRING") {
+      text = "The subscription ends on " + when(L.expires_on) + (L.days_left === 0 ? " (today)" : " (in " + L.days_left + " day" + (L.days_left === 1 ? "" : "s") + ")") + ". Renew it to keep everything working." + contact;
+    }
+    if (!text) return;
+    const bar = document.createElement("div");
+    bar.className = "topbars licence-bar";
+    bar.innerHTML = '<div class="topbar tone-' + tone + '" role="status"><span class="topbar-dot" aria-hidden="true"></span><span class="topbar-text">' + escapeHtml(text) + "</span></div>";
+    const viewAs = document.getElementById("viewas-bar");
+    if (viewAs) viewAs.after(bar); else document.body.prepend(bar);
+  }
+
   // The number of announcements I have not opened yet, shown beside "Announcements" in the menu.
   function wireAnnouncementBadge(me) {
     if ((me.roles || []).indexOf("ADMIN") !== -1 && (me.roles || []).length === 1) return;
@@ -1581,6 +1616,7 @@ window.VistAdmin = (function () {
     // An administrator looking at this person's screens ("view as"): say so on every page, read-only, with a way out.
     if (me.viewing_as_by) showViewAsBar(me);
     showTopBars(me);
+    licenceNotice(me);
 
     insertSkeletons(document.querySelector(".content-main") || document);
     trimAdminMenu(me);

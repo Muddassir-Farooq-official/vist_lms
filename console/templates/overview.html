@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Institutes</h1><p class="muted" id="ov-sub">Loading…</p></div>
+  <div class="actions"><button type="button" class="ghost" id="ov-round">Check all now</button><button type="button" class="primary" id="ov-add">Add an institute</button></div>
+</section>
+<section class="tiles" id="ov-tiles"></section>
+<section class="card">
+  <div class="table-wrap"><table class="grid" id="ov-table">
+    <thead><tr><th>Institute</th><th>Status</th><th>Version</th><th class="num">Students</th><th class="num">Staff</th><th>Last backup</th><th>Restore test</th><th>Plan</th><th>Licence</th><th>Needs attention</th></tr></thead>
+    <tbody id="ov-body"></tbody>
+  </table></div>
+  <p class="empty" id="ov-empty" hidden>No institutes yet. On the server run <code>sites.sh console-link &lt;name&gt;</code>, then <b>Add an institute</b> with the address and key it shows.</p>
+</section>
+
+<dialog id="add-dlg" class="dlg">
+  <form method="dialog" id="add-form">
+    <h2>Add an institute</h2>
+    <p class="muted small">On the server: <code>bash /opt/vist-lms/scripts/server/sites.sh console-link &lt;name&gt;</code> (<code>vertex</code> for Vertex). It shows the internal address and a key once. Paste them here; never in a chat.</p>
+    <div class="cols">
+      <label>Name<input name="name" required maxlength="160" placeholder="ABC College of Nursing" /></label>
+      <label>Short name<input name="slug" required pattern="[a-z][a-z0-9]{1,19}" placeholder="abc" /></label>
+      <label>Internal address<input name="url" required placeholder="http://127.0.0.1:8001" /></label>
+      <label>Web address (optional)<input name="public_url" placeholder="https://lms.abccollege.edu.pk" /></label>
+    </div>
+    <label>Key<input name="token" required minlength="32" autocomplete="off" spellcheck="false" /></label>
+    <div class="cols">
+      <label>Contact person<input name="contact_person" maxlength="120" /></label>
+      <label>Phone<input name="contact_phone" maxlength="40" /></label>
+    </div>
+    <p class="alert bad" id="add-err" hidden></p>
+    <div class="row-end"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Check and add</button></div>
+  </form>
+</dialog>
+{% endblock %}

@@ -38,6 +38,7 @@ from app.fines import models as _fines_models  # noqa: F401
 from app.imports import models as _imports_models  # noqa: F401
 from app.library import models as _library_models  # noqa: F401
 from app.programs import models as _programs_models  # noqa: F401
+from app.licence import models as _licence_models  # noqa: F401
 from app.policy import models as _policy_models  # noqa: F401
 from app.academics import terms as _terms_models  # noqa: F401
 from app.exams import models as _exam_models  # noqa: F401

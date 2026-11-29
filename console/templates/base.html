@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>{% block title %}Owner console{% endblock %}</title>
+  <link rel="stylesheet" href="/console-static/console.css" />
+</head>
+<body data-page="{{ active }}"{% block body_attrs %}{% endblock %}>
+  <header class="top">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">◆</span> Owner console</a>
+    <nav aria-label="Main">
+      <a href="/" class="{{ 'on' if active == 'overview' or active == 'institute' }}">Institutes</a>
+      <a href="/plans" class="{{ 'on' if active == 'plans' }}">Plans</a>
+      <a href="/alerts" class="{{ 'on' if active == 'alerts' }}">Alerts</a>
+    </nav>
+    <form method="post" action="/logout" class="out"><button type="submit" class="ghost">Sign out</button></form>
+  </header>
+  <main class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/console-static/console.js"></script>
+</body>
+</html>

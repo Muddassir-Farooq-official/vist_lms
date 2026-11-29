@@ -338,6 +338,9 @@ class Settings(BaseSettings):
     pay_clearance_results: int = 1                 # teachers: marks not submitted for a course whose term has ended (after the grace days)
     pay_clearance_results_grace_days: int = 7
     pay_clearance_results_lookback_days: int = 120  # only terms that ended within this many days count (older ones are history)
+    # The owner console (console/, docs/owner-console.md) talks to this institute with this secret key, sent in the
+    # X-Console-Token header to /internal/console/*. Empty = that private API is switched off (404). Set by sites.sh console-link.
+    console_token: str = ""
     graduation_min_cgpa: float = 2.0                # degree audit: the lowest CGPA that can graduate
     teacher_load_min_credit_hours: int = 12         # a teacher below this (credit hours a week) shows as under-loaded
     teacher_load_max_credit_hours: int = 18         # assigning a section that takes a teacher above this is refused (override with a reason)

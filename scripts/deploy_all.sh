@@ -33,9 +33,17 @@ if [ "$(id -u)" = "0" ]; then
   if bash scripts/server/sites.sh schedule >/dev/null 2>&1; then sched="up to date"; else sched="could not be updated (run: bash scripts/server/sites.sh schedule)"; fi
 fi
 
+# the owner console (docs/owner-console.md), if this server has it: restarted with the new code. Never fails the deploy.
+console="not set up on this server"
+if [ -f "${LMS_CONSOLE_DIR:-/opt/lms-console}/console.env" ]; then
+  if [ "$(id -u)" = "0" ] && bash scripts/server/sites.sh console-restart >/dev/null 2>&1; then console="OK"
+  else console="did not restart (run: sudo bash scripts/server/sites.sh console-restart)"; fi
+fi
+
 printf '\n\033[1;34m==> Summary\033[0m\n'
 printf '  Vertex: OK\n'
 printf '  Scheduled jobs: %s\n' "$sched"
+printf '  Owner console: %s\n' "$console"
 [ ${#ok[@]} -gt 0 ] && printf '  OK: %s\n' "${ok[*]}"
 [ ${#skipped[@]} -gt 0 ] && printf '  Switched off (skipped): %s\n' "${skipped[*]}"
 if [ ${#failed[@]} -gt 0 ]; then
