@@ -103,6 +103,11 @@ Saving a plan applies it **at once** to every institute on it.
 
 ## Step 5: each institute's licence
 
+
+**Easier: Add from this server.** On **Institutes**, click **Add from this server**: every portal on this server is
+listed. Click **Link**; within a minute the server makes its key, restarts its web app for a few seconds and hands the
+key to the console, which adds the institute. Nothing to copy, and the key is never shown. **Add with a key** (below)
+is only for a portal on another server.
 Open the institute, then **Licence & modules**:
 
 - **Plan:** pick one, then tick any extra modules for this institute only.

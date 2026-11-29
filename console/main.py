@@ -15,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
 from app.licence.catalog import ALL
-from console import alerts, auth, billing, control, documents, service, updates
+from console import alerts, auth, billing, control, documents, linking, service, updates
 from console.config import ConsoleSettings
 from console.db import DB, now
 
@@ -595,6 +595,20 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         if action == "hold" and len((body.reason or "").strip()) < 3:
             raise HTTPException(422, "Say why it is on hold (e.g. exams until 15 December).")
         return asked(action, name=name, image=body.image if action == "update" else None, reason=body.reason)
+
+    # ------------------------------------------------------------------ API: add from this server
+    @app.get("/api/server-portals")
+    async def server_portals() -> dict:
+        added = await linking.pickup(db)
+        return {"ready": (updates.folder() / "portals.txt").is_file(), "portals": linking.portals(db), "added": added}
+
+    @app.post("/api/server-portals/{name}/link")
+    async def link_portal(name: str) -> dict:
+        try:
+            rid = linking.ask(db, name)
+        except updates.UpdateError as e:
+            raise HTTPException(422, str(e)) from e
+        return {"id": rid}
 
     # ------------------------------------------------------------------ API: control of one institute
     async def via(fn, *a, **kw):
