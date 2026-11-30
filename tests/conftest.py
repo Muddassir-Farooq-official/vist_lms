@@ -40,6 +40,7 @@ from app.library import models as _library_models  # noqa: F401
 from app.programs import models as _programs_models  # noqa: F401
 from app.licence import models as _licence_models  # noqa: F401
 from app.support import models as _support_models  # noqa: F401
+from app.videos import models as _video_models  # noqa: F401
 from app.policy import models as _policy_models  # noqa: F401
 from app.academics import terms as _terms_models  # noqa: F401
 from app.exams import models as _exam_models  # noqa: F401

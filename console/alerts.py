@@ -173,6 +173,12 @@ async def round_once(db: DB, public_url: str = "") -> dict:
     except Exception as e:                                  # noqa: BLE001 - never stop the health checks
         db.log("support.failed", f"{type(e).__name__}: {e}"[:300])
     try:
+        from console import videos
+
+        await videos.push_all(db)
+    except Exception as e:                                  # noqa: BLE001
+        db.log("videos.failed", f"{type(e).__name__}: {e}"[:300])
+    try:
         billed = await billing_round(db, public_url)
     except Exception as e:                                  # noqa: BLE001 - billing must never stop the health checks
         db.log("billing.failed", f"{type(e).__name__}: {e}"[:500])

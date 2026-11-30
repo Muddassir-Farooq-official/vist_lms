@@ -72,6 +72,7 @@ from app.timetabling import models as timetabling_models  # noqa: F401
 from app.serverhealth import models as serverhealth_models  # noqa: F401
 from app.licence import models as licence_models  # noqa: F401
 from app.support import models as support_models  # noqa: F401
+from app.videos import models as videos_models  # noqa: F401
 from app.navigation import models as navigation_models  # noqa: F401
 from app.academics import rollover as rollover_models  # noqa: F401
 from app.exams import seating as seating_models  # noqa: F401
