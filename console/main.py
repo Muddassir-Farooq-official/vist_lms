@@ -15,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
 from app.licence.catalog import ALL
-from console import alerts, auth, billing, control, documents, service, updates
+from console import alerts, auth, billing, control, documents, service, support, updates
 from console.config import ConsoleSettings
 from console.db import DB, now
 
@@ -163,6 +163,10 @@ class DocPaymentIn(BaseModel):
 
 class LogoIn(BaseModel):
     data_url: str | None = Field(default=None, max_length=450_000)
+
+class TicketReplyIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    close: bool = False
 
 class ApproveIn(BaseModel):
     image: str = Field(max_length=100)
@@ -314,6 +318,10 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         if d is None:
             raise HTTPException(404)
         return HTMLResponse(documents.render(d, documents.company_with_logo(db)), headers={"Content-Security-Policy": INVOICE_CSP})
+
+    @app.get("/support", response_class=HTMLResponse)
+    async def support_page(request: Request):
+        return page("support.html", request)
 
     @app.get("/server", response_class=HTMLResponse)
     async def server_page(request: Request):
@@ -595,6 +603,28 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         if action == "hold" and len((body.reason or "").strip()) < 3:
             raise HTTPException(422, "Say why it is on hold (e.g. exams until 15 December).")
         return asked(action, name=name, image=body.image if action == "update" else None, reason=body.reason)
+
+    # ------------------------------------------------------------------ API: support tickets
+    @app.get("/api/support")
+    async def support_list(refresh: bool = False, open_only: bool = False) -> dict:
+        if refresh:
+            await support.sync_all(db)
+        items = support.listing(db, open_only)
+        return {"items": items, "waiting": sum(1 for t in items if t["status"] == "OPEN")}
+
+    @app.get("/api/support/{tid}")
+    async def support_get(tid: int) -> dict:
+        t = support.get(db, tid)
+        if t is None:
+            raise HTTPException(404)
+        return t
+
+    @app.post("/api/support/{tid}/reply")
+    async def support_reply(tid: int, body: TicketReplyIn) -> dict:
+        try:
+            return await support.reply(db, tid, body.text.strip(), body.close)
+        except service.InstituteError as e:
+            raise HTTPException(502, f"The institute did not answer: {e}") from e
 
     # ------------------------------------------------------------------ API: control of one institute
     async def via(fn, *a, **kw):

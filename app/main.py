@@ -74,6 +74,8 @@ from app.imports.router import router as imports_router
 from app.licence import models as _licence_models  # noqa: F401,E402 - registers the table
 from app.licence.router import internal as licence_internal_router, router as licence_router
 from app.licence.console_ops import ops as console_ops_router
+from app.support import models as _support_models  # noqa: F401,E402 - registers the table
+from app.support.router import internal as support_internal_router, router as support_router
 from app.library.dashboard_router import router as library_dashboard_router
 from app.library.eresources_router import router as library_eresources_router
 from app.library.issue_router import router as library_issue_router
@@ -296,6 +298,7 @@ ADMIN_NAV_ITEMS = [
     _nav("settings", "Settings", "settings", "/dashboard/admin/settings", group="System", keywords="rules policy institute profile"),
     _nav("data-check", "Data checker", "check-circle", "/dashboard/admin/data-check", group="System", keywords="missing duplicates cnic phone clean"),
     _nav("help", "Help & manual", "file", "/dashboard/admin/help", group="System"),
+    _nav("support", "Support", "megaphone", "/dashboard/admin/support", group="System", keywords="problem ticket report bug help provider"),
     # Rarely used setup pages: on the Settings page ("More tools") and in the menu's search, not in the list.
     _nav("imports", "CSV Imports", "imports", "/dashboard/admin/imports", group="System", hub=True, keywords="upload excel bulk"),
     _nav("sms", "SMS & WhatsApp", "megaphone", "/dashboard/admin/sms", group="System", hub=True, keywords="messages text"),
@@ -904,6 +907,8 @@ app.include_router(imports_router, prefix=settings.api_v1_prefix)
 app.include_router(licence_router, prefix=settings.api_v1_prefix)
 app.include_router(licence_internal_router)
 app.include_router(console_ops_router)
+app.include_router(support_router, prefix=settings.api_v1_prefix)
+app.include_router(support_internal_router)
 app.include_router(reports_router, prefix=settings.api_v1_prefix)
 app.include_router(employees_router, prefix=settings.api_v1_prefix)
 app.include_router(job_roles_router, prefix=settings.api_v1_prefix)
@@ -1965,6 +1970,11 @@ async def admin_view_as_page(request: Request):
 @app.get("/dashboard/admin/profile-changes", include_in_schema=False)
 async def admin_profile_changes_page(request: Request):
     return templates.TemplateResponse(request, "admin/profile_changes.html", {"nav_items": ADMIN_NAV_ITEMS, "active_nav": "profile-changes"})
+
+
+@app.get("/dashboard/admin/support", include_in_schema=False)
+async def admin_support_page(request: Request):
+    return templates.TemplateResponse(request, "admin/support.html", {"nav_items": ADMIN_NAV_ITEMS, "active_nav": "support"})
 
 
 @app.get("/dashboard/admin/top-bars", include_in_schema=False)

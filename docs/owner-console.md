@@ -11,6 +11,8 @@ One private website for **you only**, to see and run every institute on the serv
   put one institute back on its previous version, or hold one (e.g. during exams). A failing update is put back by itself.
 - **Control:** per institute: set an administrator's password, download a complete backup package, restart or switch
   it off and on, see its recent errors, send its people a message, and see who signed in. **Server:** the whole server.
+- **Support:** problems your institutes' administrators report (System → Support in their portal), with screenshots.
+  You are alerted for each new report or reply; you answer in the console and they are notified.
 - **Documents:** invoices, quotations and receipts for anyone, with your logo.
 - **Billing:** what each institute pays you, invoices made by themselves, payments you record, and "Who owes me". A paid
   invoice moves the licence end date by itself.

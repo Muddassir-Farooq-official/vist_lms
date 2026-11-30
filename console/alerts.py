@@ -165,6 +165,14 @@ async def round_once(db: DB, public_url: str = "") -> dict:
     except Exception as e:                                  # noqa: BLE001 - never stop the health checks
         db.log("updates.failed", f"{type(e).__name__}: {e}"[:500])
     try:
+        from console import support
+
+        for line in await support.sync_all(db):
+            await send_all(db, "\U0001F4E9 Support: " + line[:120], line + (f"\n{public_url}/support" if public_url else ""))
+            sent += 1
+    except Exception as e:                                  # noqa: BLE001 - never stop the health checks
+        db.log("support.failed", f"{type(e).__name__}: {e}"[:300])
+    try:
         billed = await billing_round(db, public_url)
     except Exception as e:                                  # noqa: BLE001 - billing must never stop the health checks
         db.log("billing.failed", f"{type(e).__name__}: {e}"[:500])
