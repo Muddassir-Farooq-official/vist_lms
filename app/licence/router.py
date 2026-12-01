@@ -260,4 +260,17 @@ async def status(db=Depends(get_db)) -> dict:
         "jobs": [{"id": j.id, "kind": j.kind, "status": j.status, "created_at": j.created_at, "finished_at": j.finished_at, "detail": j.detail}
                  for j in jobs],
         "licence": _licence_out(lic),
+        "setup": await _setup(db),
     }
+
+
+async def _setup(db) -> dict | None:
+    """The administrator's "Set up your LMS" checklist (app/onboarding), for the owner console. Never fails the status."""
+    try:
+        from app.onboarding.service import OnboardingService
+
+        s = await OnboardingService(db).setup()
+        return {"done": s["done"], "total": s["total"],
+                "steps": [{"key": x["key"], "title": x["title"], "done": x["done"], "text": x["text"]} for x in s["steps"]]}
+    except Exception:  # noqa: BLE001
+        return None

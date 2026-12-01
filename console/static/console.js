@@ -78,10 +78,16 @@
         "<td>" + esc(i.version || "—") + "</td><td class=\"num\">" + esc(c.students == null ? "—" : c.students) + '</td><td class="num">' + esc(c.staff == null ? "—" : c.staff) + "</td>" +
         "<td>" + backupCell(i.last_backup, i.last_backup_failed) + "</td>" +
         "<td>" + (i.verify_ok === false ? '<span class="pill bad">Failed</span>' : i.last_verify ? '<span class="pill ok">' + esc(ago(i.last_verify)) + "</span>" : '<span class="pill warn">None yet</span>') + "</td>" +
+        "<td>" + setupCell(i.setup) + "</td>" +
         "<td>" + esc(i.plan) + "<small>" + i.modules_on + " of " + i.modules_total + " modules</small></td>" +
         "<td>" + licPill(i.licence_state, i.read_only) + "<small>" + (i.expires_on ? "ends " + esc(day(i.expires_on)) : "no end date") + (i.licence_synced === false ? " · not applied yet" : "") + "</small></td>" +
         "<td>" + (i.problems.length ? '<ul class="probs">' + i.problems.slice(0, 3).map(function (p) { return "<li>" + esc(p.message) + "</li>"; }).join("") + (i.problems.length > 3 ? "<li>… " + (i.problems.length - 3) + " more</li>" : "") + "</ul>" : '<span class="pill ok">All good</span>') + "</td></tr>";
     }).join("");
+  }
+  function setupCell(su) {
+    if (!su || !su.total) return '<span class="muted">—</span>';
+    const pct = Math.round(su.done / su.total * 100);
+    return '<span class="pill ' + (pct === 100 ? "ok" : pct >= 50 ? "warn" : "bad") + '">' + pct + "%</span><small>" + su.done + " of " + su.total + " steps</small>";
   }
   if (page === "overview") {
     overview();
@@ -91,6 +97,29 @@
       e.target.disabled = true;
       try { const r = await api("POST", "/api/round"); toast("Checked. " + r.opened + " new, " + r.closed + " resolved, " + r.sent + " alerts sent."); await overview(); }
       catch (err) { toast(err.message); } e.target.disabled = false;
+    });
+    let srvT = null;
+    async function drawSrv() {
+      try {
+        const r = await api("GET", "/api/server-portals");
+        $("#srv-body").innerHTML = r.portals.map(function (p) {
+          const btn = p.linked ? '<a class="ghost btn small" href="/institutes/' + p.institute_id + '">Linked ✓</a>'
+            : p.linking ? '<span class="pill warn">Linking… (within a minute)</span>'
+            : '<button type="button" class="primary small" data-link="' + esc(p.name) + '">Link</button>';
+          return "<tr><td><b>" + esc(p.title) + "</b><small>" + esc(p.name) + (p.demo ? " · demo" : "") + (p.enabled ? "" : " · switched off") + "</small></td>" +
+            "<td>" + esc(p.domain || "—") + "</td><td>" + btn + "</td></tr>";
+        }).join("") || '<tr><td colspan="3" class="muted">' + (r.ready ? "No portals listed yet: the server lists them every minute." : "The server's list is not here yet (it appears within a minute after the next deploy).") + "</td></tr>";
+        if (r.added && r.added.length) { toast("Added: " + r.added.join(", ")); overview(); }
+        clearTimeout(srvT);
+        if ($("#srv-dlg").open && r.portals.some(function (p) { return p.linking; })) srvT = setTimeout(drawSrv, 10000);
+      } catch (err) { $("#srv-err").textContent = err.message; $("#srv-err").hidden = false; }
+    }
+    $("#ov-srv").addEventListener("click", function () { $("#srv-err").hidden = true; $("#srv-dlg").showModal(); drawSrv(); });
+    $("#srv-body").addEventListener("click", async function (e) {
+      const b = e.target.closest("[data-link]"); if (!b) return;
+      b.disabled = true;
+      try { await api("POST", "/api/server-portals/" + encodeURIComponent(b.getAttribute("data-link")) + "/link"); await drawSrv(); }
+      catch (err) { $("#srv-err").textContent = err.message; $("#srv-err").hidden = false; b.disabled = false; }
     });
     $("#ov-add").addEventListener("click", function () { $("#add-err").hidden = true; $("#add-form").reset(); $("#add-dlg").showModal(); });
     $("#add-form").addEventListener("submit", async function (e) {
@@ -135,6 +164,10 @@
     plans = p.plans; catalog = p.modules; inst = d.institute;
     const s = d.summary, st = d.status || {}, c = s.counts || {};
     document.title = inst.name + " · Owner console";
+    const su = s.setup;
+    if ($("#in-setup")) $("#in-setup").innerHTML = !su ? '<p class="muted small">Not reported yet (the institute reports it with its next check).</p>' :
+      '<p class="muted small">' + su.done + " of " + su.total + " steps done (" + Math.round(su.done / su.total * 100) + "%). Their administrators see the same list on their dashboard, with a link to each step.</p>" +
+      '<ul class="list">' + su.steps.map(function (x) { return "<li>" + (x.done ? '<span class="pill ok">Done</span> ' : '<span class="pill warn">To do</span> ') + "<b>" + esc(x.title) + "</b>" + (x.done ? "" : "<small>" + esc(x.text) + "</small>") + "</li>"; }).join("") + "</ul>";
     $("#in-name").textContent = inst.name; $("#in-crumb").textContent = inst.name;
     $("#in-sub").textContent = inst.slug + " · " + inst.url + (st.version ? " · version " + st.version : "") + " · checked " + ago(s.checked_at);
     const open = $("#in-open"); if (s.public_url) { open.href = s.public_url; open.hidden = false; }

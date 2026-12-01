@@ -2,17 +2,26 @@
 {% block content %}
 <section class="head">
   <div><h1>Institutes</h1><p class="muted" id="ov-sub">Loading…</p></div>
-  <div class="actions"><button type="button" class="ghost" id="ov-round">Check all now</button><button type="button" class="primary" id="ov-add">Add an institute</button></div>
+  <div class="actions"><button type="button" class="ghost" id="ov-round">Check all now</button><button type="button" class="primary" id="ov-srv">Add from this server</button><button type="button" class="ghost" id="ov-add">Add with a key</button></div>
 </section>
 <section class="tiles" id="ov-tiles"></section>
 <section class="card">
   <div class="table-wrap"><table class="grid" id="ov-table">
-    <thead><tr><th>Institute</th><th>Status</th><th>Version</th><th class="num">Students</th><th class="num">Staff</th><th>Last backup</th><th>Restore test</th><th>Plan</th><th>Licence</th><th>Needs attention</th></tr></thead>
+    <thead><tr><th>Institute</th><th>Status</th><th>Version</th><th class="num">Students</th><th class="num">Staff</th><th>Last backup</th><th>Restore test</th><th>Setup</th><th>Plan</th><th>Licence</th><th>Needs attention</th></tr></thead>
     <tbody id="ov-body"></tbody>
   </table></div>
   <p class="empty" id="ov-empty" hidden>No institutes yet. On the server run <code>sites.sh console-link &lt;name&gt;</code>, then <b>Add an institute</b> with the address and key it shows.</p>
 </section>
 
+<dialog id="srv-dlg" class="dlg">
+  <div class="stack">
+    <h2>Add from this server</h2>
+    <p class="muted small">Every portal on this server. <b>Link</b> makes its key and adds it here within a minute (its web app restarts for a few seconds; the key is never shown). For a portal on another server use <b>Add with a key</b>.</p>
+    <div class="table-wrap"><table class="grid"><thead><tr><th>Portal</th><th>Address</th><th></th></tr></thead><tbody id="srv-body"></tbody></table></div>
+    <p class="alert bad" id="srv-err" hidden></p>
+    <div class="row-end"><button type="button" class="ghost" data-close>Close</button></div>
+  </div>
+</dialog>
 <dialog id="add-dlg" class="dlg">
   <form method="dialog" id="add-form">
     <h2>Add an institute</h2>

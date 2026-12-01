@@ -808,7 +808,24 @@ jobs_all() {
     [ "$name" != vertex ] && grep -qx 'ENABLED=0' "$SITES_DIR/$name/site.env" && continue
     jobs_one "$(site_dir "$name")" "$(printf '%s\n' "$health" | awk -F '\t' -v n="$name" '$1 == n { print $2; exit }')"
   done
+  portals_list
   rollout_requests
+  console_if_stale
+}
+# The owner console runs the image "vist-lms:latest". A deploy builds a new one, but the deploy may not run as root and
+# then cannot restart the console: this every-minute job (root) does it, once the console's image is not the newest, or
+# when the console is not running at all. At most one try every 10 minutes, so a broken console is not restarted in a loop.
+console_if_stale() {
+  [ -f "$CONSOLE_DIR/console.env" ] || return 0
+  local want have cid stamp="/tmp/lms-console-restart.stamp"
+  want="$(docker image inspect -f '{{.Id}}' vist-lms:latest 2>/dev/null)" || return 0
+  cid="$($(console_compose) ps -q console 2>/dev/null | head -1)"
+  [ -n "$cid" ] && have="$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)" || have=""
+  [ -n "$want" ] && [ "$want" != "$have" ] || return 0
+  [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -c %Y "$stamp") )) -lt 600 ] && return 0
+  touch "$stamp"
+  if console_restart; then echo "$(date '+%F %T')  owner console restarted with the newest version"
+  else echo "$(date '+%F %T')  owner console did not come back after a restart: $(console_compose) logs" >&2; fi
 }
 # Safe updates: the owner console's requests (approve, roll back, hold) are carried out in the background, so a
 # long rollout never holds up the Backups-page requests above (scripts/server/rollout.sh has its own lock).
@@ -886,34 +903,73 @@ site_nginx_conf() {    # the nginx site file of one institute
   else ls /etc/nginx/sites-enabled/lms-"$1".conf /etc/nginx/conf.d/lms-"$1".conf 2>/dev/null | head -1 | xargs -r readlink -f; fi
 }
 
-console_link() {
-  need_root
-  local name="${1:-}" dir port envf
-  [ -n "$name" ] || die "Use: sites.sh console-link <name|vertex>"
-  if [ "$name" = vertex ]; then dir="$CODE_DIR"; port=8000
-  else [ -f "$SITES_DIR/$name/site.env" ] || die "No institute called '$name'."; dir="$SITES_DIR/$name"; port="$(envget LMS_PORT "$dir/compose.env")"; fi
+# The key the owner console uses for one institute: a new random one in its .env, /internal/ refused from the internet,
+# its web app restarted to read it, and checked. Sets LINK_TOKEN and LINK_PORT. No questions asked (callers ask).
+link_core() {
+  local name="$1" dir envf
+  if [ "$name" = vertex ]; then dir="$CODE_DIR"; LINK_PORT=8000
+  else [ -f "$SITES_DIR/$name/site.env" ] || die "No institute called '$name'."; dir="$SITES_DIR/$name"; LINK_PORT="$(envget LMS_PORT "$dir/compose.env")"; fi
   envf="$dir/.env"; [ -f "$envf" ] || die "$envf is missing."
-  if [ -n "$(envget CONSOLE_TOKEN "$envf")" ]; then
-    confirm "$name already has a console key. Make a new one? The console must then be given the new key (Institutes -> $name -> Customer -> New key)."
-  fi
-  confirm "This restarts $name's web app so it reads the key (a few seconds; people may need to reload the page)."
   local TOKEN; TOKEN="$(rnd 48)"
   setkey "$envf" CONSOLE_TOKEN TOKEN; chmod 600 "$envf"
   block_internal "$(site_nginx_conf "$name")"
   say "Restarting $name's web app"
   if [ "$name" = vertex ]; then (cd "$CODE_DIR" && docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate app) >/dev/null 2>&1
   else $(site_compose "$name") up -d --no-deps --force-recreate app >/dev/null 2>&1; fi
-  local i; for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:$port/health/ready" >/dev/null 2>&1 && break; sleep 2; done
-  curl -fsS -H "X-Console-Token: $TOKEN" "http://127.0.0.1:$port/internal/console/catalog" >/dev/null 2>&1 \
+  local i; for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:$LINK_PORT/health/ready" >/dev/null 2>&1 && break; sleep 2; done
+  curl -fsS -H "X-Console-Token: $TOKEN" "http://127.0.0.1:$LINK_PORT/internal/console/catalog" >/dev/null 2>&1 \
     || die "$name is not answering the console with the new key yet. Check: $(site_compose "$name" | sed 's/$/ ps/')"
+  LINK_TOKEN="$TOKEN"
   ok "$name answers the console"
+}
+
+console_link() {
+  need_root
+  local name="${1:-}" dir
+  [ -n "$name" ] || die "Use: sites.sh console-link <name|vertex>"
+  if [ "$name" = vertex ]; then dir="$CODE_DIR"; else dir="$SITES_DIR/$name"; fi
+  if [ -n "$(envget CONSOLE_TOKEN "$dir/.env" 2>/dev/null)" ]; then
+    confirm "$name already has a console key. Make a new one? The console must then be given the new key (Institutes -> $name -> Customer -> New key)."
+  fi
+  confirm "This restarts $name's web app so it reads the key (a few seconds; people may need to reload the page)."
+  link_core "$name"
   printf '\n  In the owner console: Institutes -> Add an institute\n'
   printf '    Short name        %s\n' "$name"
-  printf '    Internal address  http://127.0.0.1:%s\n' "$port"
-  printf '    Key               %s\n\n' "$TOKEN"
+  printf '    Internal address  http://127.0.0.1:%s\n' "$LINK_PORT"
+  printf '    Key               %s\n\n' "$LINK_TOKEN"
   printf '  The key is shown only now. Paste it into the console (never into a chat or an e-mail).\n'
   local w=""; while [ "$w" != "DONE" ]; do printf 'Type DONE when it is pasted: '; read -r w; done
   clear 2>/dev/null || true
+}
+
+# "Add from this server" in the owner console (scripts/server/rollout.sh link <name>): the same key, handed straight to
+# the console in a file only the console can read (rollout/links/<name>.env, mode 600, its own user); the console adds
+# the institute and deletes the file within a minute. The key is never shown.
+console_link_auto() {
+  need_root
+  local name="${1:-}" dir="${LMS_ROLLOUT_DIR:-/opt/lms-rollout}/links" title domain
+  valid_name "$name" || die "Use: sites.sh console-link-auto <name>"
+  link_core "$name"
+  if [ "$name" = vertex ]; then title="$(envget INSTITUTE_NAME "$CODE_DIR/.env")"; domain="$(envget DOMAIN "$CODE_DIR/site.env" 2>/dev/null)"
+  else title="$(envget TITLE "$SITES_DIR/$name/site.env")"; domain="$(envget DOMAIN "$SITES_DIR/$name/site.env")"; fi
+  mkdir -p "$dir"; chown 1000:1000 "$dir"; chmod 700 "$dir"
+  ( umask 077; printf 'NAME=%s\nTITLE=%s\nPORT=%s\nDOMAIN=%s\nTOKEN=%s\n' "$name" "$(printf '%s' "${title:-$name}" | tr -d '\n\r')" "$LINK_PORT" "$domain" "$LINK_TOKEN" > "$dir/$name.env.tmp" )
+  chown 1000:1000 "$dir/$name.env.tmp"; mv -f "$dir/$name.env.tmp" "$dir/$name.env"
+  unset LINK_TOKEN
+  ok "$name: handed to the owner console"
+}
+
+# Every institute on this server, for the console's "Add from this server" (no secrets): name, title, domain, port,
+# switched on, demo. Written by the every-minute job.
+portals_list() {
+  local dir="${LMS_ROLLOUT_DIR:-/opt/lms-rollout}" name f
+  [ -d "$dir" ] || return 0
+  { printf 'vertex\t%s\t%s\t8000\t1\t0\n' "$(envget INSTITUTE_NAME "$CODE_DIR/.env" | tr -d '\t')" "$(envget DOMAIN "$CODE_DIR/site.env" 2>/dev/null)"
+    for f in "$SITES_DIR"/*/site.env; do
+      [ -f "$f" ] || continue; name="$(basename "$(dirname "$f")")"
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$(envget TITLE "$f" | tr -d '\t')" "$(envget DOMAIN "$f")" \
+        "$(envget LMS_PORT "$SITES_DIR/$name/compose.env")" "$( [ "$(envget ENABLED "$f")" = 0 ] && echo 0 || echo 1)" "$( [ "$(envget DEMO "$f")" = 1 ] && echo 1 || echo 0)"
+    done; } > "$dir/portals.txt.tmp" 2>/dev/null && mv -f "$dir/portals.txt.tmp" "$dir/portals.txt" && chmod 644 "$dir/portals.txt"
 }
 
 console_owner() {     # asks for the owner's username and password; sets OWNER, HASH_B64
@@ -1035,6 +1091,7 @@ case "${1:-}" in
   schedule) need_root; schedule && ok "scheduled jobs are up to date (crontab -l)" ;;
   console-setup) console_setup "${2:-}" ;;
   console-link) console_link "${2:-}" ;;
+  console-link-auto) console_link_auto "${2:-}" ;;
   console-password) console_password ;;
   console-restart) need_root; console_restart && ok "console restarted" || die "the console did not come back: $(console_compose) logs" ;;
   console-backup) need_root; console_backup ;;

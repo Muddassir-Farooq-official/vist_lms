@@ -15,6 +15,8 @@ One private website for **you only**, to see and run every institute on the serv
   You are alerted for each new report or reply; you answer in the console and they are notified.
 - **Videos:** how-to videos for every institute (unlisted YouTube links). Each institute's admins choose who sees each one.
 - **Documents:** invoices, quotations and receipts for anyone, with your logo.
+- **Setup progress:** how far each new institute has got (programs, terms, courses, staff, students, timetable, fees and
+  more): a % on the Institutes table and the list of steps on its page. Their admins see the same list on their dashboard.
 - **Billing:** what each institute pays you, invoices made by themselves, payments you record, and "Who owes me". A paid
   invoice moves the licence end date by itself.
 - **Alerts:** to your email and/or WhatsApp when an institute is down, a backup failed or is missing, a restore test
@@ -106,6 +108,11 @@ Saving a plan applies it **at once** to every institute on it.
 
 ## Step 5: each institute's licence
 
+
+**Easier: Add from this server.** On **Institutes**, click **Add from this server**: every portal on this server is
+listed. Click **Link**; within a minute the server makes its key, restarts its web app for a few seconds and hands the
+key to the console, which adds the institute. Nothing to copy, and the key is never shown. **Add with a key** (below)
+is only for a portal on another server.
 Open the institute, then **Licence & modules**:
 
 - **Plan:** pick one, then tick any extra modules for this institute only.
