@@ -3,6 +3,8 @@ a shared subject can be one combined class across the two terms (no "teacher alr
 batch's term is not the same group of students, and the side-by-side view + auto-fill leave no student clash."""
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 import pytest
 from sqlalchemy import select
 
@@ -10,10 +12,13 @@ from app.academics.models import CourseOffering, TimetableSlot
 from app.core.config import settings
 from app.employees.models import Employee
 from tests.integration.test_announcements import _staff
-from tests.integration.test_attendance_and_grading import TERM_END, TERM_START, _get_or_create_period, _login_admin
+from tests.integration.test_attendance_and_grading import _get_or_create_period, _login_admin
 
 pytestmark = pytest.mark.asyncio
 A = "/api/v1/academics"
+# A term still running (an ended semester's classes no longer clash with anything).
+TERM_START = date.today() - timedelta(days=7)
+TERM_END = TERM_START + timedelta(weeks=9)
 DEN, ANS = "AHS BS Dental 4th", "AHS BS Anesthesia 4th"
 
 
