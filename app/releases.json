@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.83.0",
+    "date": "2026-12-01",
+    "title": "Tours that ask once, and timetable clashes explained",
+    "summary": "Tours ask once and remember your choice on every device; timetable clashes now say exactly why and suggest free times.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "Guided tours ask once whether you want them, and remember the answer on your account (every device). Switch them on or off inside any tour. Tours explain what you can do in each tab, and work better on phones."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Adding or changing a class's time: every clash is named (room, teacher, students) with the class in the way, plus the nearest free times; one press fills one in."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Timetable → Check clashes: every clash in the running timetable, why, and free times to move a class to (Move here)."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Smart timetable: a class that could not be placed now says how many periods were blocked by the teacher, the students, limits or rooms, which classes were in the way, and what to try."
+      }
+    ]
+  },
+  {
     "version": "1.82.0",
     "date": "2026-12-01",
     "title": "Access control made easier",

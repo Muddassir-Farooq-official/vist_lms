@@ -26,7 +26,7 @@ Forgot your password? Press **Forgot password** on the sign-in page and follow t
 
 ## Tours, "To do" and setting up
 
-- **Tour**: every page has a **Tour** button at the top. It walks you through the page: what it is for, each of its tabs and its main buttons. The first time you open a page, its tour starts by itself; press **Skip tour** to close it.
+- **Tour**: every page has a **Tour** button at the top. It walks you through the page: what it is for, each of its tabs (and what you can do in each) and its main buttons. The first time, you are asked once whether you want tours: **Yes, show tours** starts a tour on each page you open for the first time; **No thanks** means tours only start when you press **Tour**. The choice is kept on your account, so it is the same on every phone and computer. Change it any time with the tick box **Start tours by themselves on new pages** inside any tour. On a phone, the tour's card moves to the top or bottom so it never covers what it explains.
 - **To do**: a yellow bar at the top of your pages lists what still needs you, until it is done. Each line opens the right page. Press **Later** to hide it until you sign in again.
   - **Everyone**: your profile still to complete, and switching on phone notifications.
   - **Teachers**: today's classes without attendance, marks still missing on courses ending soon, and work to check.

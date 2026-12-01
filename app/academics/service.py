@@ -1451,7 +1451,13 @@ class TimetableService:
                          and not same_group(offering, other) and concurrent(offering, other)
                          and slot.start_time == start_time and slot.end_time == end_time), None)
             if twin is None:
-                raise
+                # say what IS free: the nearest periods where the room, the teacher and the students are all free
+                free = await self.suggest_free(offering, room, day_of_week=day_of_week, exclude_slot_id=exclude_slot_id)
+                details = dict(exc.details or {})
+                details["suggestions"] = free
+                tip = (" Free instead: " + "; ".join(f["label"] for f in free[:3]) + ".") if free else \
+                    " No period this week is free for this class in this room: try another room, or move one of the classes named."
+                raise BusinessRuleViolationError(exc.message.rstrip() + tip, details=details) from None
             course = await self.session.get(Course, offering.course_id)
             code = course.code if course else "This course"
             tslot = next(sl for sl, o in neighbours if o.id == twin.id)
@@ -1463,20 +1469,104 @@ class TimetableService:
                                      "term": offering.term_label, "with_term": twin.term_label, "with_section": twin.section_label}}) from None
 
     async def _room_and_people(self, offering, neighbours, room, when) -> None:
-        # 1. Room -- a physical resource, whoever owns the booking.
+        """Raise when the class cannot go here, naming EVERY clash (room, teacher, the batch's students, enrolled
+        students), each with the class it clashes with (details["clashes"])."""
+        clashes = await self._all_clashes(offering, neighbours, room, when)
+        if clashes:
+            msg = clashes[0]["message"] if len(clashes) == 1 else \
+                f"{len(clashes)} clashes here: " + " ".join(f"({i}) {c['message']}" for i, c in enumerate(clashes, 1))
+            raise BusinessRuleViolationError(msg, details={"clashes": clashes})
+
+    async def _all_clashes(self, offering, neighbours, room, when) -> list[dict]:
         from app.academics.combined import same_group
 
-        for slot, _other in neighbours:
-            if same_group(offering, _other):          # a combined class shares its room on purpose
+        out: list[dict] = []
+        # 1. Room -- a physical resource, whoever owns the booking.
+        for slot, other in neighbours:
+            if same_group(offering, other):          # a combined class shares its room on purpose
                 continue
             if "".join((slot.room or "").split()).lower() == "".join((room or "").split()).lower():     # "Lab 1" and "lab1" are the same room
-                raise BusinessRuleViolationError(
-                    f"Room {room} already has {await self._what(_other)} on {when.format(_hm(slot.start_time), _hm(slot.end_time))}. "
-                    "Pick another room or period."
-                )
-        problem = await self._people_conflict(offering, neighbours, when)
-        if problem:
-            raise BusinessRuleViolationError(problem)
+                out.append({"kind": "room", "with": await self._what(other), "message":
+                            f"Room {room} already has {await self._what(other)} on {when.format(_hm(slot.start_time), _hm(slot.end_time))}."})
+                break
+        # 2-4. Teacher, the batch's students, enrolled students: each checked on its own, so all are named
+        for slot, other in neighbours:
+            if other.id == offering.id:
+                continue
+            problem = await self._people_conflict(offering, [(slot, other)], when)
+            if problem:
+                kind = "teacher" if problem.startswith("The teacher") else "enrolled" if "enrolled student" in problem else "students"
+                text = problem.replace(" Choose another period, or another teacher.", "").replace(" Choose another period.", "")
+                what = await self._what(other)
+                if not any(c["kind"] == kind and c["with"] == what for c in out):
+                    out.append({"kind": kind, "with": what, "message": text})
+        return out
+
+    async def clash_report(self, *, term_label: str | None = None, max_suggest: int = 30) -> dict:
+        """Check the whole live timetable (or one term's): every pair of classes that clash, why, and the nearest free
+        periods for the one to move. Semesters that have ended are left out."""
+        from app.academics.models import Course
+
+        slots = await self.slot_repo.list_all()
+        seen: set = set()
+        rows: list[dict] = []
+        for slot in slots:
+            offering = await self._offering(slot.course_offering_id)
+            if offering is None or await self._term_ended(offering):
+                continue
+            if term_label and (offering.term_label or "").strip().lower() != term_label.strip().lower():
+                continue
+            neighbours = await self._live_neighbours(offering, slot.day_of_week, slot.start_time, slot.end_time, slot.id)
+            when = f"{slot.day_of_week.value.title()} {{}}\u2013{{}}"
+            for c in await self._all_clashes(offering, neighbours, slot.room, when):
+                other = None
+                for sl, o in neighbours:
+                    if c["with"] == await self._what(o):
+                        other = sl
+                        break
+                key = frozenset({str(slot.id), str(other.id) if other else c["with"]}) | {c["kind"]}
+                if key in seen:
+                    continue
+                seen.add(key)
+                course = await self.session.get(Course, offering.course_id)
+                row = {"slot_id": str(slot.id), "offering_id": str(offering.id), "kind": c["kind"], "message": c["message"],
+                       "class": f"{course.code if course else ''} ({offering.term_label}, section {offering.section_label})",
+                       "when": f"{slot.day_of_week.value.title()} {_hm(slot.start_time)}\u2013{_hm(slot.end_time)}", "room": slot.room,
+                       "with": c["with"], "suggestions": []}
+                if len(rows) < max_suggest:
+                    row["suggestions"] = await self.suggest_free(offering, slot.room, day_of_week=slot.day_of_week, exclude_slot_id=slot.id, limit=3)
+                rows.append(row)
+        return {"clashes": rows, "count": len(rows), "checked": len(slots)}
+
+    async def suggest_free(self, offering: CourseOffering, room: str, *, day_of_week: DayOfWeek | None = None,
+                           exclude_slot_id: uuid.UUID | None = None, limit: int = 5) -> list[dict]:
+        """Periods where this class fits with nothing in the way (room, teacher, students): the same day first, then the
+        rest of the week, earliest first. For "use this" buttons beside a clash."""
+        from sqlalchemy import distinct, select
+
+        periods = [p for p in (await self.session.execute(select(Period).order_by(Period.start_time))).scalars().all() if p.holds_class]
+        used = set((await self.session.execute(select(distinct(TimetableSlot.day_of_week)))).scalars().all())
+        days = [d for d in DayOfWeek if d in used] or [d for d in DayOfWeek][:5]      # the institute's working days
+        if day_of_week is not None:
+            days = [day_of_week] + [d for d in days if d != day_of_week]
+        taken = {(sl.day_of_week, sl.start_time) for sl in await self.slot_repo.list_for_offering(offering.id) if sl.id != exclude_slot_id}
+        taken_days = {d for d, _t in taken}
+        out: list[dict] = []
+        for d in days:
+            if d in taken_days and d != day_of_week:          # one class of a course a day, where it can be kept
+                continue
+            for p in sorted(periods, key=lambda x: x.start_time):
+                if not p.applies_on(d) or (d, p.start_time) in taken:
+                    continue
+                neighbours = await self._live_neighbours(offering, d, p.start_time, p.end_time, exclude_slot_id)
+                if await self._all_clashes(offering, neighbours, room, f"{d.value.title()} {{}}\u2013{{}}"):
+                    continue
+                out.append({"day_of_week": d.value, "period_id": str(p.id), "period_number": p.period_number,
+                            "start": _hm(p.start_time), "end": _hm(p.end_time), "room": room,
+                            "label": f"{d.value.title()}, period {p.period_number} ({_hm(p.start_time)}\u2013{_hm(p.end_time)}), room {room}"})
+                if len(out) >= limit:
+                    return out
+        return out
 
     async def offering_repo_enrolled(self, offering_id: uuid.UUID) -> set[uuid.UUID]:
         return await self._enrolled_for(offering_id)

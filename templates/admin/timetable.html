@@ -20,6 +20,7 @@
   <button class="portal-tab tw-view" data-tab="parallel" role="tab" aria-selected="false"><span>Side by side</span></button>
   <button class="portal-tab tw-view" data-tab="free" role="tab" aria-selected="false"><span>What is free</span></button>
   <button class="portal-tab tw-view" data-tab="slots" role="tab" aria-selected="false"><span>All classes</span></button>
+  <button class="portal-tab tw-view" data-tab="clashes" role="tab" aria-selected="false"><span>Check clashes <b class="ac-count" id="tc-count" hidden></b></span></button>
 </nav>
 
 <div class="portal-tab-panel" data-tab-panel="choose">
@@ -231,6 +232,17 @@
 </section>
 </div>
 
+<div class="portal-tab-panel" data-tab-panel="clashes" hidden>
+<section class="panel">
+  <div class="panel-header"><div class="panel-header-left"><h2>Check clashes</h2></div>
+    <button type="button" class="role-btn small-btn" id="tc-run">Check now</button></div>
+  <p class="panel-hint">Checks every running class for a room used twice, a teacher in two places, or students with two classes at once,
+    says why, and shows the nearest free periods to move one of them to. Semesters that have ended are left out.</p>
+  <p class="cc-meta" id="tc-sum"></p>
+  <div id="tc-list"></div>
+</section>
+</div>
+
 <div class="portal-tab-panel" data-tab-panel="slots" hidden>
 <section class="panel sd-panel">
   <div class="sd-toolbar">
@@ -313,6 +325,7 @@
 <script src="/static/js/combine-offer.js"></script>
 <script src="/static/js/smart-timetable.js"></script>
 <script src="/static/js/teacher-workload.js"></script>
+<script src="/static/js/clash-report.js"></script>
 <script src="/static/js/tour.js"></script>
 <script src="/static/js/timetable-wizard.js"></script>
 {% endblock %}

@@ -4544,3 +4544,11 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 .vg-ask p { margin: 6px 0 10px; font-size: 0.86rem; color: var(--text-secondary); line-height: 1.45; }
 .vg-ask-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 640px) { .vg-ask { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; } .vg-ask-actions .role-btn { flex: 1; min-height: 42px; } }
+
+/* Timetable clashes explained (1.83) */
+.clash-help { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.clash-help p { margin: 4px 0; }
+.clash-list { margin: 4px 0 8px; padding-left: 18px; line-height: 1.5; }
+.clash-kind { display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--red-600, #b42318); margin-right: 4px; }
+.clash-free { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 640px) { .clash-free .role-btn { flex: 1 1 100%; text-align: left; } }

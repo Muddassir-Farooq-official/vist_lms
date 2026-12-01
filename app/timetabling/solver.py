@@ -514,4 +514,68 @@ class Solver:
                 return f"These students have {load} periods of classes but the week has only {week} class periods."
         if u.has_double() and not any(any(self.joined[d][:-1] or [False]) for d in self.days):
             return "No two class periods are back to back, so a double period cannot be placed."
-        return "No time is free for the teacher, the students and a room together. Try fewer classes a week, another day, or ease the teacher's limits."
+        return self.why_no_time(u)
+
+    def why_no_time(self, u: Unit) -> str:
+        """Every period of the week, and what stops this class there: counted, with the classes in the way, then what to
+        change. E.g. "Of 36 periods: the teacher is busy in 14 (CHE201 A, PHY101 B), the students in 9 (...), ..."."""
+        span = self.next_span(u)
+        tally = {"teacher": 0, "students": 0, "unavailable": 0, "limit": 0, "room": 0, "day": 0}
+        names = {"teacher": {}, "students": {}}
+        total = 0
+        for d in self.days:
+            for idx in range(len(self.periods[d])):
+                total += 1
+                if d in self.unit_days[u.key]:
+                    tally["day"] += 1
+                    continue
+                b = self.blockers(u, d, idx, span)
+                if b is None:
+                    tally["unavailable"] += 1
+                    continue
+                if b:
+                    by_teacher = [k for k in b if u.teacher is not None and self.units.get(k) is not None and self.units[k].teacher == u.teacher]
+                    kind = "teacher" if by_teacher else "students"
+                    tally[kind] += 1
+                    for k in (by_teacher or b):
+                        lbl = self.units[k].label if k in self.units else "another class"
+                        names[kind][lbl] = names[kind].get(lbl, 0) + 1
+                    continue
+                t = u.teacher
+                if t is not None:
+                    have = self.t_day.get((t, d), set())
+                    m, r = self._max_day(t), self._max_row(t)
+                    if (m and len(have) + span > m) or (r and self._run_after(have, self._cells(d, idx, span), d) > r):
+                        tally["limit"] += 1
+                        continue
+                if self._free_room(u, d, idx, u.home_room, span) is None:
+                    tally["room"] += 1
+        top = lambda kind: ", ".join(k for k, _n in sorted(names[kind].items(), key=lambda x: -x[1])[:3])  # noqa: E731
+        tb = self.teachers.get(u.teacher) if u.teacher is not None else None
+        who = (tb.name if tb and tb.name else "the teacher")
+        parts = []
+        if tally["teacher"]:
+            parts.append(f"{who} is teaching another class in {tally['teacher']} ({top('teacher')})")
+        if tally["students"]:
+            parts.append(f"its students have another class in {tally['students']} ({top('students')})")
+        if tally["unavailable"]:
+            parts.append(f"{who} is unavailable or the period cannot hold this class in {tally['unavailable']}")
+        if tally["limit"]:
+            parts.append(f"{who}'s classes-a-day / in-a-row limit is reached in {tally['limit']}")
+        if tally["room"]:
+            parts.append(f"no suitable room is free in {tally['room']}")
+        if tally["day"]:
+            parts.append(f"{tally['day']} are on days it already has a class (one class of a course a day)")
+        fixes = {
+            "teacher": "give this section (or one of the classes named) to another teacher, or place one of those classes elsewhere by hand",
+            "students": "move one of the classes named to another period, or reduce classes a week for this course",
+            "unavailable": f"ease {who}'s unavailable times (step: Teachers' availability) or use more periods/days",
+            "limit": f"raise {who}'s classes-a-day or in-a-row limit",
+            "room": "add a room or lab (Rooms) or free one at these times",
+            "day": "choose more days for the week, or allow fewer classes a week",
+        }
+        order = sorted((k for k in tally if tally[k]), key=lambda k: -tally[k])
+        head = f"No time is free for {u.label}. Of the week's {total} periods: " + "; ".join(parts) + "." if parts else \
+            f"No time is free for {u.label}: the teacher, the students and a room are never free together."
+        tips = [fixes[k] for k in order[:2]]
+        return head + (" Try: " + "; or ".join(tips) + "." if tips else "")
