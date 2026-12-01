@@ -43,25 +43,16 @@ async def _waiting(client):
     return (await client.get(AP)).json()
 
 
-async def test_fee_waiver_waits_for_another_administrator(app_client, admin_user, db_session):
+async def test_an_administrators_fee_waiver_is_final_at_once(app_client, admin_user, db_session):
     await _second_admin(db_session)
     sid, _ = await _create_and_activate_student(app_client, cnic="76001-0000001-1")
     await _create_active_fee_structure(app_client, total_amount=12000, installment_count=2)
     await _login_admin(app_client)
     aid = (await app_client.get("/api/v1/fees/assignments")).json()[0]["id"]
     r = await app_client.patch(f"/api/v1/fees/assignments/{aid}/status", json={"status": "WAIVED", "reason": "Orphan student, board decision"})
-    assert r.status_code == 202 and r.json()["pending_approval"]
-    assert (await app_client.get(f"/api/v1/fees/assignments/{aid}")).json()["status"] == "ACTIVE"          # nothing changed yet
-    again = await app_client.patch(f"/api/v1/fees/assignments/{aid}/status", json={"status": "WAIVED", "reason": "Orphan student, board decision"})
-    assert again.status_code == 422                                                                           # already waiting
-    req = (await _waiting(app_client))[0]
-    assert req["kind"] == "FEE_STATUS" and req["amount"] == 12000.0
-    own = await app_client.post(f"{AP}/{req['id']}/decide", json={"approve": True})
-    assert own.status_code == 422 and "another administrator" in own.text                                     # not your own
-    await _as_two(app_client)
-    ok = await app_client.post(f"{AP}/{req['id']}/decide", json={"approve": True})
-    assert ok.status_code == 200 and ok.json()["status"] == "APPROVED"
+    assert r.status_code == 200, r.text                                                                       # one administrator is final
     assert (await app_client.get(f"/api/v1/fees/assignments/{aid}")).json()["status"] == "WAIVED"
+    assert await _waiting(app_client) == []
 
 
 async def test_scholarship_proposed_by_the_office_applies_only_after_approval(app_client, admin_user, db_session):
@@ -81,27 +72,24 @@ async def test_scholarship_proposed_by_the_office_applies_only_after_approval(ap
     assert (await app_client.get(f"/api/v1/fees/accounts/students/{sid}")).json()["summary"]["concession"] == 5000.0
 
 
-async def test_reopening_books_and_fine_waiver_need_a_second_admin(app_client, admin_user, db_session):
+async def test_reopening_books_and_fine_waiver_by_an_administrator_are_final(app_client, admin_user, db_session):
     await _second_admin(db_session)
     await _login_admin(app_client)
     day = institute_today() - timedelta(days=10)
-    assert (await app_client.put("/api/v1/accounts/period-close", json={"closed_through": str(day)})).status_code == 200   # closing: no approval
+    assert (await app_client.put("/api/v1/accounts/period-close", json={"closed_through": str(day)})).status_code == 200
     r = await app_client.put("/api/v1/accounts/period-close", json={"closed_through": None, "reason": "Late bank statement to enter"})
-    assert r.status_code == 202
-    assert (await app_client.get("/api/v1/accounts/period-close")).json()["closed_through"] == str(day)
+    assert r.status_code == 200, r.text
+    assert (await app_client.get("/api/v1/accounts/period-close")).json()["closed_through"] is None
     sid, _ = await _create_and_activate_student(app_client, cnic="76001-0000003-3")
     await _login_admin(app_client)
     fine = (await app_client.post("/api/v1/fines", json={"payer_type": "STUDENT", "payer_id": sid, "amount": 500, "reason": "Broke a lab beaker"})).json()
     w = await app_client.post(f"/api/v1/fines/{fine['id']}/waive", json={"note": "Accident, not careless"})
-    assert w.status_code == 202
-    await _as_two(app_client)
-    for req in await _waiting(app_client):
-        assert (await app_client.post(f"{AP}/{req['id']}/decide", json={"approve": True})).status_code == 200
-    assert (await app_client.get("/api/v1/accounts/period-close")).json()["closed_through"] is None
+    assert w.status_code == 200, w.text
     from app.fines.models import Fine
 
     db_session.expire_all()
     assert (await db_session.get(Fine, uuid.UUID(fine["id"]))).status.value == "WAIVED"
+    assert await _waiting(app_client) == []
 
 
 async def test_sole_administrator_is_never_stuck(app_client, admin_user):
@@ -113,21 +101,18 @@ async def test_sole_administrator_is_never_stuck(app_client, admin_user):
     assert r.status_code == 200 and r.json()["status"] == "CANCELLED"
 
 
-async def test_purchase_above_the_limit_needs_a_different_approver(app_client, admin_user, db_session):
+async def test_purchase_above_the_limit_one_approval_is_final(app_client, admin_user, db_session):
     await _second_admin(db_session)
     await _login_admin(app_client)
     body = {"title": "Generator for the lab block", "justification": "Load-shedding stops practicals.",
             "items": [{"description": "15 kVA generator", "quantity": 1, "estimated_unit_price": 450000}]}
     po = (await app_client.post("/api/v1/purchases", json=body)).json()
-    own = await app_client.post(f"/api/v1/purchases/{po['id']}/approve")
-    assert own.status_code == 422 and "second-approval limit" in own.text
-    small = (await app_client.post("/api/v1/purchases", json={**body, "items": [{"description": "Extension board", "quantity": 2, "estimated_unit_price": 1500}]})).json()
-    assert (await app_client.post(f"/api/v1/purchases/{small['id']}/approve")).status_code == 200            # below the limit: as before
-    await _as_two(app_client)
-    assert (await app_client.post(f"/api/v1/purchases/{po['id']}/approve")).status_code == 200
+    assert (await app_client.post(f"/api/v1/purchases/{po['id']}/approve")).status_code == 200                # no second administrator
+    from app.audit.models import AuditLog
+
+    assert (await db_session.execute(select(AuditLog).where(AuditLog.action == "purchase.sole_approver"))).scalars().first() is not None
 
 
-# ====================================================================== hostel and attendance
 async def test_leaving_the_hostel_mid_month_credits_the_unpaid_days(app_client, admin_user, db_session):
     from app.fines.models import Fine, FineStatus
     from app.hostel.service import HostelService

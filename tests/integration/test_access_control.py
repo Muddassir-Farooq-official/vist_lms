@@ -1,6 +1,5 @@
 """Access control (1.71.0): custom roles, a built-in role's rights changed (and kept through deploys), one person's own
-rights with end dates, the safety rules (Administrator locked, no self-change, locked rights, staff only), a second
-administrator for money/control rights, history with undo, and the pages extra rights open."""
+rights with end dates, the safety rules (Administrator locked, no self-change, locked rights, staff only), one administrator's change final (1.81), history with undo, and the pages extra rights open."""
 from __future__ import annotations
 
 import uuid
@@ -165,34 +164,46 @@ async def test_safety_rules_administrator_locked_no_self_change_staff_only(app_c
     assert own.status_code == 422 and "your own" in own.text
 
 
-async def test_money_rights_wait_for_a_second_administrator(app_client, admin_user, db_session):
+async def test_one_administrator_is_final_money_rights_work_at_once(app_client, admin_user, db_session):
     second = await _person(app_client, db_session, "TCE", "TEACHER", "35202-8100005-5")
-    await app_client.put(f"/api/v1/employees/{second['emp']}/access-roles", json={"extra_roles": ["ADMIN"]})   # alone: goes ahead
+    r = (await app_client.put(f"/api/v1/employees/{second['emp']}/access-roles", json={"extra_roles": ["ADMIN"]})).json()
+    assert r["saved"] is True and "ADMIN" in r["extra_roles"]                              # another administrator: at once
     acc = await _person(app_client, db_session, "TCF", "ACCOUNTS_OFFICER", "35202-8100006-6")
 
     r = (await app_client.put(f"{A}/people/{acc['user_id']}/rights", json={"overrides": [{"code": "payment.reverse", "effect": "GRANT"}]})).json()
-    assert r["waiting"] is True and r["done"] is False
-    person = (await app_client.get(f"{A}/people/{acc['user_id']}")).json()
-    assert "payment.reverse" not in person["rights"]                                       # nothing changed yet
-    waiting = (await app_client.get(f"{A}/waiting")).json()
-    assert len(waiting) == 1 and "Reverse payments" in waiting[0]["reason"]
-    assert (await app_client.get("/api/v1/approvals")).json() == []                         # not on the general Approvals page
-    own = await app_client.post(f"{A}/waiting/{waiting[0]['id']}/decide", json={"approve": True})
-    assert own.status_code == 422                                                          # not the one who asked
-
-    await _login(app_client, second["username"], second["pw"])
-    # (the second administrator signs in with a code in real life; tests run without it)
-    ok = await app_client.post(f"{A}/waiting/{waiting[0]['id']}/decide", json={"approve": True})
-    assert ok.status_code == 200, ok.text
+    assert r["done"] is True and not r.get("waiting")
     person = (await app_client.get(f"{A}/people/{acc['user_id']}")).json()
     assert "payment.reverse" in person["rights"]
+    assert (await app_client.get(f"{A}/waiting")).json() == []
     hist = (await app_client.get(f"{A}/history")).json()
-    assert hist[0]["kind"] == "PERSON_RIGHTS" and hist[0]["confirmed_by_second_admin"] is True
+    assert hist[0]["kind"] == "PERSON_RIGHTS" and hist[0]["confirmed_by_second_admin"] is False
 
-    # a non-money right goes ahead at once
-    r = (await app_client.put(f"{A}/people/{acc['user_id']}/rights", json={"overrides": [
-        {"code": "payment.reverse", "effect": "GRANT"}, {"code": "timetable.manage", "effect": "GRANT"}]})).json()
-    assert r["done"] is True
+
+async def test_a_custom_role_opens_working_pages_for_plain_staff(app_client, admin_user, db_session):
+    """A role given on Access control must make its pages WORK: the lists those pages load (students, programs,
+    courses) come with it, read-only, without the administrator having to know which lists each page reads."""
+    s = await _person(app_client, db_session, "TCS", "STAFF", "35202-8100011-1")
+    r = await app_client.post(f"{A}/roles", json={"name": "Admissions desk", "description": "Students",
+                                                  "rights": ["student.lookup", "student.create", "student.update"]})
+    code = r.json()["code"]
+    assert (await app_client.put(f"{A}/employees/{s['emp']}/roles", json={"extra_roles": [code]})).json()["done"] is True
+    await _login(app_client, s["username"], s["pw"])
+    me = (await app_client.get("/api/v1/auth/me")).json()
+    assert "students" in (await app_client.get(f"{A}/my-pages")).json()["pages"]
+    assert me["admin_home"] is not None
+    for url in ("/api/v1/students", "/api/v1/programs", "/api/v1/academics/courses"):
+        assert (await app_client.get(url)).status_code == 200, url
+    # read-only helpers open no page of their own, and never Access control
+    assert "programs" not in (await app_client.get(f"{A}/my-pages")).json()["pages"]
+    assert (await app_client.get(A)).status_code == 403
+
+    # the attendance office can look students up too (its pages list them)
+    await _login_admin(app_client)
+    r = await app_client.post(f"{A}/roles", json={"name": "Attendance office", "description": "Attendance", "rights": ["attendance.view", "attendance.lock"]})
+    await app_client.put(f"{A}/employees/{s['emp']}/roles", json={"extra_roles": [r.json()["code"]]})
+    await _login(app_client, s["username"], s["pw"])
+    for url in ("/api/v1/students", "/api/v1/academics/terms", "/api/v1/academics/courses"):
+        assert (await app_client.get(url)).status_code == 200, url
 
 
 async def test_whoever_holds_a_right_through_their_own_grant_counts_as_an_approver(app_client, admin_user, db_session):

@@ -54,7 +54,28 @@ def combine(roles: list[str], from_roles: set[str], overrides) -> tuple[list[str
     for r in roles:
         seeded |= set(ROLE_PERMISSION_SEED.get(r, ()))
     extra = set() if admin else rights - seeded
+    if not admin:
+        rights |= implied(rights, extra)
     return roles, sorted(rights), sorted(extra)
+
+
+def implied(rights: set[str], extra: set[str]) -> set[str]:
+    """What the pages of a given right also need to read, so a custom role works without the administrator having to
+    know which lists each page loads: the programs and courses lists (every office page filters by them), each held
+    module's "support" rights, and the student list itself for whoever may look any student up. Read-only, and they
+    open no page of their own (they are not `extra`)."""
+    from app.access.catalog import MODULES
+    from app.auth.permissions import Permissions as P
+
+    out: set[str] = set()
+    if extra:
+        out |= {P.PROGRAM_VIEW, P.COURSE_VIEW}
+        for m in MODULES:
+            if extra & (set(m["view"]) | set(m["edit"]) | set(m["approve"])):
+                out |= set(m.get("support", []))
+    if P.STUDENT_LOOKUP in rights or P.STUDENT_LOOKUP in out:
+        out.add(P.STUDENT_VIEW)
+    return out - LOCKED
 
 
 async def users_with_permission(session: AsyncSession, code: str, *, exclude=None, active_only: bool = True) -> list[uuid.UUID]:

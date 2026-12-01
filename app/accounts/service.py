@@ -232,9 +232,6 @@ class AccountsService:
 
     async def decide_expense(self, expense_id: uuid.UUID, *, admin_id: uuid.UUID, approve: bool, note: str | None) -> Expense:
         e = await self._expense(expense_id)
-        from app.core.controls import refuse_self
-
-        refuse_self(admin_id, e.recorded_by, "You recorded this expense, so another administrator must approve or reject it.")
         if e.status != ExpenseStatus.PENDING_APPROVAL:
             raise BusinessRuleViolationError("This expense is not waiting for approval.")
         if approve:

@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.81.0",
+    "date": "2026-12-01",
+    "title": "One administrator is final, and custom roles that work",
+    "summary": "No more waiting for a second administrator: one administrator's approval or change is final. People given a custom role on Access control can now use its pages fully.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "One approval is final everywhere: waivers, scholarships, write-offs, refunds, expenses, purchases, result sheets, asset disposals, reopening the books and access changes no longer wait for a second administrator. What you do takes effect at once, and the activity log still shows who did it."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Requests from staff who cannot decide them (for example the accounts office proposing a scholarship) still go to the Approvals page, and any one administrator's decision there is final, including on their own requests."
+      },
+      {
+        "kind": "fixed",
+        "for": "Staff given a custom role",
+        "text": "A custom role now makes its pages work: the student, program and course lists those pages read come with it (read-only), so the Students, Attendance, Exams, Fees and Hostel pages no longer come up empty or refuse."
+      },
+      {
+        "kind": "fixed",
+        "for": "Staff given a custom role",
+        "text": "A new role shows its pages and menu as soon as the person opens any page, instead of up to 10 minutes later."
+      }
+    ]
+  },
+  {
     "version": "1.80.0",
     "date": "2026-11-30",
     "title": "Training videos",

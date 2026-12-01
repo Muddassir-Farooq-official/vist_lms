@@ -286,7 +286,7 @@ class Permissions:
     # Approve or reject students' and employees' own requests to change their contact details and photo (administration).
     PROFILE_CHANGE_DECIDE = "profile.change.decide"
     # Bring in what a student already owed before this system: one student, or a checked CSV (admin + accounts office).
-    # Cancelling (writing off) an entry stays with fee.manage and a second administrator's approval.
+    # Cancelling (writing off) an entry stays with fee.manage (an administrator's is final).
     OPENING_BALANCE_ADD = "fee.opening_balance.add"
 
 
@@ -458,7 +458,7 @@ ROLE_PERMISSION_SEED: dict[str, tuple[str, ...]] = {
         # ACCOUNTS_OFFICER holds PAYMENT_RECORD (mark-paid) only.
         Permissions.PAYMENT_RECORD,
         # Previous dues: the accounts office brings in what students already owed (one at a time or a checked CSV).
-        # Only an administrator can cancel (write off) an entry, and that needs a second administrator.
+        # Only an administrator can cancel (write off) an entry.
         Permissions.OPENING_BALANCE_ADD,
         Permissions.REPORTS_VIEW,  # scoped to financial reports
         Permissions.AUDIT_VIEW_FINANCIAL,  # scoped audit, financial actions only

@@ -7,7 +7,8 @@ Safety rules (all enforced here, not only on the screen):
   - Rights that only mean something for the person themselves (OWN_USE) are not handed out; a built-in role keeps the
     ones it comes with.
   - Nobody changes their own access.
-  - Giving money or control rights (SENSITIVE), or the Administrator role, waits for a second administrator to confirm.
+  - Giving money or control rights (SENSITIVE), or the Administrator role, takes effect at once (one administrator is
+    final since 1.81); it is noted in the activity log, and the person is told.
     When there is no other administrator it goes ahead and is logged as a sole-administrator decision.
   - Every change is kept with what it was before (access_changes) and can be undone.
 """
@@ -120,9 +121,6 @@ class AccessService:
             out[e.user_id] = f"{e.first_name} {e.last_name}".strip()
         return out
 
-    async def _second_admins(self, actor_id) -> list[uuid.UUID]:
-        return await users_with_permission(self.session, Permissions.ROLE_MANAGE, exclude=actor_id)
-
     async def _record(self, *, kind, target_type, target_id, label, summary, before, after, actor_id, approval_id=None, undo_of=None) -> AccessChange:
         ch = AccessChange(kind=kind, target_type=target_type, target_id=target_id, target_label=label[:200], summary=summary[:500],
                           before=before, after=after, actor_id=actor_id, approval_request_id=approval_id, undo_of=undo_of)
@@ -133,29 +131,12 @@ class AccessService:
         return ch
 
     async def _wait_or_go(self, *, actor_id, payload: dict, summary: str, sensitive: list[str]):
-        """None = go ahead now. Otherwise the waiting request (a second administrator confirms on Access control)."""
-        from app.approvals.models import ApprovalRequest
-        from app.notifications.models import NotificationCategory
-        from app.notifications.service import create_notification
-
-        if not sensitive:
-            return None
-        others = await self._second_admins(actor_id)
-        if not others:
-            await self.audit.log(actor_user_id=actor_id, action="approval.sole_approver", entity_type="access", entity_id=None,
-                                 metadata={"kind": KIND, "summary": summary[:300]})
-            return None
-        r = ApprovalRequest(kind=KIND, target_id=None, summary=summary[:300], payload=payload, status="REQUESTED", requested_by=actor_id,
-                            reason="Gives: " + ", ".join(catalog.label(c) for c in sensitive)[:280])
-        self.session.add(r)
-        await self.session.flush()
-        await self.audit.log(actor_user_id=actor_id, action="approval.requested", entity_type="approval_request", entity_id=r.id,
-                             metadata={"kind": KIND, "summary": r.summary})
-        category = getattr(NotificationCategory, "TASK", None) or list(NotificationCategory)[0]
-        for uid in others:
-            await create_notification(self.session, user_id=uid, category=category, title="Access change to confirm",
-                                      message=r.summary, link="/dashboard/admin/access#waiting")
-        return r
+        """Always None: one administrator's change is final (1.81, no second administrator). Money and control rights
+        given are noted in the activity log. Kept as a hook so the callers stay as they are."""
+        if sensitive:
+            await self.audit.log(actor_user_id=actor_id, action="access.sensitive_given", entity_type="access", entity_id=None,
+                                 metadata={"summary": summary[:300], "rights": sensitive[:40]})
+        return None
 
     # ------------------------------------------------------------------ catalogue and roles
     async def overview(self) -> dict:
@@ -412,7 +393,7 @@ class AccessService:
 
     async def set_person_roles(self, employee_id, extra_roles: list[str], *, actor_id, undo_of=None) -> dict:
         """Built-in extra roles and custom roles for a staff member (through Employees -> Extra access's rules).
-        Adding the Administrator role waits for a second administrator."""
+        Works at once (one administrator is final)."""
         from app.employees.access_roles import AccessRoleService
         from app.employees.models import Employee
 
@@ -556,7 +537,7 @@ class AccessService:
         return {"id": r.id, "status": r.status}
 
     async def apply_confirmed(self, payload: dict, *, actor_id, approval_id, requested_by) -> dict:
-        """Carry out a change a second administrator confirmed (as the person who asked)."""
+        """Carry out a waiting change an administrator confirmed (saved before 1.81; as the person who asked)."""
         op = payload.get("op")
         undo_of = uuid.UUID(payload["undo_of"]) if payload.get("undo_of") else None
         who = requested_by or actor_id
@@ -765,7 +746,7 @@ class AccessService:
             return {"done": True, "changed": False}
         a = R.BY_KEY[action]
         summary = f"Approvals for {a.label}: " + (f"{len(wanted)} rule(s)" if wanted else "back to the standard")
-        sensitive = [a.label] if a.amount else []                 # who approves money waits for a second administrator
+        sensitive = [a.label] if a.amount else []                 # who approves money: noted in the activity log
         payload = {"op": "approval_rules", "action": action, "rules": wanted, "undo_of": str(undo_of) if undo_of else None}
         waiting = await self._wait_or_go(actor_id=actor_id, payload=payload, summary=summary, sensitive=sensitive)
         if waiting is not None:

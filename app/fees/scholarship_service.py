@@ -220,7 +220,7 @@ class ScholarshipService:
     async def update(self, scholarship_id: uuid.UUID, changes: dict, *, actor_id: uuid.UUID, note: str, approved: bool = False,
                      always_ask: bool = False):
         """Change a running scholarship. A change that gives the student MORE (higher value, another type or scope, earlier
-        start, later or no end, applying to later fees again) needs another administrator's approval, like granting.
+        start, later or no end, applying to later fees again) needs one administrator's approval when asked by someone who cannot decide, like granting.
         The new terms apply to unpaid installments only: the discount on them is withdrawn and worked out again;
         installments already paid in full keep the discount they were paid with. Returns (scholarship | approval request, summary)."""
         s = await self.get(scholarship_id)

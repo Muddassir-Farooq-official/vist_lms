@@ -225,8 +225,8 @@ class PurchasingService:
         return limit > 0 and amount is not None and float(amount) > limit
 
     async def _second_person(self, actor_id, made_by: list, message: str, permission: str | None = "default") -> None:
-        """Purchases above the limit need two different people (owner decision 10). With a single administrator the step
-        goes ahead and the audit log records it as a sole-approver decision."""
+        """One approval is final (1.81). Above the limit, when the same person asked for (or recorded) the purchase and
+        approves it, the activity log flags it."""
         from app.auth.permissions import Permissions
         from app.core.controls import four_eyes
 

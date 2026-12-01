@@ -86,7 +86,7 @@ window.VIST_TOURS = {
       people: "One staff member: their extra roles (built-in or your own), single rights given or taken away (until a date if you like; taken away wins over every role), and Limit to: only some programs and/or departments.",
       approvals: "Who approves each kind of request: attendance after the window, leave, results, refunds, fines, fee waivers, timetables. Add a rule to say no approval is needed, or who approves (a role, one person, the head of the department, the course's teacher), optionally only for one role and from an amount. Try it shows who would decide.",
       who: "Pick a right to see everyone who can do it, and whether it comes from a role or their own right. Good for checking who can reverse payments or publish results.",
-      waiting: "Money and control changes made by another administrator wait here for you to confirm or reject. Nobody confirms their own change.",
+      waiting: "Changes saved before one administrator became final can still be confirmed or rejected here.",
       history: "Every access change: who, when, what. Undo puts it back as it was."
     },
     buttons: { "New role": "Make your own role. Give it a name, start from nothing or copy a role, then choose its rights.",

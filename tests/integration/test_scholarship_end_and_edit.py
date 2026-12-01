@@ -90,17 +90,12 @@ async def test_lowering_a_scholarship_applies_now_to_unpaid_installments(app_cli
     assert same.status_code == 422
 
 
-async def test_raising_a_scholarship_waits_for_another_administrator(app_client, admin_user, db_session):
+async def test_raising_a_scholarship_by_an_administrator_is_final(app_client, admin_user, db_session):
     sid, aid, scid = await _setup(app_client, "74001-0000004-4")
     await _second_admin(db_session)                                                   # from now on another administrator can approve
     await _login_admin(app_client)
     r = await app_client.patch(f"{SC}/{scid}", json={"value": 75, "valid_until": "2026-12-31", "note": "Moved to merit position 1"})
-    assert r.status_code == 202 and r.json()["pending_approval"]
-    assert (await _fee(app_client, aid))["total_concession"] == 4000.0                # nothing changed yet
-    req = next(x for x in await _waiting(app_client) if x["kind"] == "SCHOLARSHIP_EDIT")
-    await _as_two(app_client)
-    ok = await app_client.post(f"{AP}/{req['id']}/decide", json={"approve": True})
-    assert ok.status_code == 200, ok.text
+    assert r.status_code == 200, r.text                                               # one administrator is final
     assert (await _fee(app_client, aid))["total_concession"] == 6000.0
     listed = await _listed(app_client, sid, scid)
     assert listed["value"] == 75.0 and listed["valid_until"] == "2026-12-31"
@@ -232,7 +227,7 @@ async def test_a_discount_given_on_every_fee_by_mistake_can_be_narrowed_to_tuiti
     assert [x["amount"] for x in lines if x["what"] == "Discount withdrawn"] == [card_off]   # on record, nothing deleted
 
 
-async def test_widening_a_tuition_discount_to_every_fee_still_waits_for_approval(app_client, admin_user, db_session):
+async def test_widening_a_tuition_discount_to_every_fee_by_an_administrator_is_final(app_client, admin_user, db_session):
     sid, tuition, card, types = await _with_student_card(app_client, "74001-0000014-4")
     r = await app_client.post(SC, json={"student_id": sid, "name": "Tuition 50", "kind": "PERCENT", "value": 50, "fee_type_id": types["TUI"],
                                         "valid_from": "2026-01-01", "reason": "Tuition only"})
@@ -240,5 +235,5 @@ async def test_widening_a_tuition_discount_to_every_fee_still_waits_for_approval
     await _second_admin(db_session)
     await _login_admin(app_client)
     r2 = await app_client.patch(f"{SC}/{r.json()['id']}", json={"fee_type_id": None, "note": "Every fee please"})
-    assert r2.status_code == 202, r2.text
-    assert (await _fee(app_client, card))["total_concession"] == 0.0
+    assert r2.status_code == 200, r2.text
+    assert (await _fee(app_client, card))["total_concession"] > 0.0

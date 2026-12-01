@@ -308,7 +308,7 @@ async def waive_fine(
     service = FineService(db)
     fine = await service.get(fine_id)
     if fine.status.value == "PENDING" and len((payload.note or "").strip()) >= 4:
-        # A second administrator approves a waiver (owner decision 10); with one administrator it goes ahead now.
+        # A waiver by someone who may decide approvals is final; anyone else's waits for one approval.
         req = await gate(db, kind="FINE_WAIVE", actor_id=current_user.id, target_id=fine.id, amount=float(fine.amount), reason=payload.note,
                          payload={"fine_id": fine.id, "note": payload.note}, summary=f"Waive fine of Rs. {float(fine.amount):,.0f}: {fine.reason}"[:300])
         if req is not None:
