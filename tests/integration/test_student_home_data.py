@@ -134,7 +134,9 @@ async def test_teacher_overview_shows_each_course_at_a_glance(app_client, admin_
     assert row["course_code"].startswith("TOV1") and row["enrolled_count"] == 2 and row["section_label"] == "A"
     assert row["classes_total"] >= 3 and row["classes_held"] == 2 and row["topics_covered"] == 1
     assert row["average_attendance"] == 75.0
-    assert row["unmarked_past_classes"] == row["classes_total"] - 2          # the cancelled class is not counted as missing
+    # extending the term now also adds its classes for the new weeks (future, so never "unmarked"); the cancelled class
+    # is not counted as missing either
+    assert row["unmarked_past_classes"] <= row["classes_total"] - 2
     assert row["unmarked_past_classes"] >= 1
 
 
