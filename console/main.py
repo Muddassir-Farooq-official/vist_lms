@@ -15,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
 from app.licence.catalog import ALL
-from console import alerts, auth, billing, control, documents, linking, service, support, updates
+from console import alerts, auth, billing, control, documents, linking, service, support, updates, videos
 from console.config import ConsoleSettings
 from console.db import DB, now
 
@@ -168,6 +168,11 @@ class TicketReplyIn(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     close: bool = False
 
+class VideoIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    url: str = Field(min_length=5, max_length=300)
+    description: str | None = Field(default=None, max_length=2000)
+
 class ApproveIn(BaseModel):
     image: str = Field(max_length=100)
 
@@ -318,6 +323,10 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         if d is None:
             raise HTTPException(404)
         return HTMLResponse(documents.render(d, documents.company_with_logo(db)), headers={"Content-Security-Policy": INVOICE_CSP})
+
+    @app.get("/videos", response_class=HTMLResponse)
+    async def videos_page(request: Request):
+        return page("videos.html", request)
 
     @app.get("/support", response_class=HTMLResponse)
     async def support_page(request: Request):
@@ -603,6 +612,35 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         if action == "hold" and len((body.reason or "").strip()) < 3:
             raise HTTPException(422, "Say why it is on hold (e.g. exams until 15 December).")
         return asked(action, name=name, image=body.image if action == "update" else None, reason=body.reason)
+
+    # ------------------------------------------------------------------ API: training videos
+    @app.get("/api/videos")
+    async def video_list() -> dict:
+        return {"items": videos.listing(db)}
+
+    async def _vsave(fn):
+        try:
+            out = fn()
+        except videos.VideoError as e:
+            raise HTTPException(422, str(e)) from e
+        sent = await videos.push_all(db)
+        return {"video": out, "sent_to": sent}
+
+    @app.post("/api/videos", status_code=201)
+    async def video_add(body: VideoIn) -> dict:
+        return await _vsave(lambda: videos.save(db, body.model_dump()))
+
+    @app.put("/api/videos/{vid}")
+    async def video_edit(vid: int, body: VideoIn) -> dict:
+        return await _vsave(lambda: videos.save(db, body.model_dump(), vid))
+
+    @app.delete("/api/videos/{vid}")
+    async def video_delete(vid: int) -> dict:
+        return await _vsave(lambda: videos.delete(db, vid))
+
+    @app.post("/api/videos/{vid}/move")
+    async def video_move(vid: int, step: int = 1) -> dict:
+        return await _vsave(lambda: videos.move(db, vid, max(-1, min(1, step))))
 
     # ------------------------------------------------------------------ API: support tickets
     @app.get("/api/support")

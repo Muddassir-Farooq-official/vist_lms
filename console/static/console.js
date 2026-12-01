@@ -640,6 +640,38 @@
     drawDocs();
   }
 
+  // ================================================================ videos
+  if (page === "videos") {
+    let editing = null, items = [];
+    async function drawVideos() {
+      items = (await api("GET", "/api/videos")).items;
+      $("#vd-list").innerHTML = items.map(function (v, i) {
+        return '<li><b>' + esc(v.title) + '</b> <a href="https://youtu.be/' + esc(v.youtube_id) + '" target="_blank" rel="noopener">watch</a><small>' + esc((v.description || "").slice(0, 120)) + "</small>" +
+          '<div class="row-btns">' + (i ? '<button type="button" class="ghost small" data-v="up" data-id="' + v.id + '">↑</button>' : "") +
+          (i < items.length - 1 ? '<button type="button" class="ghost small" data-v="down" data-id="' + v.id + '">↓</button>' : "") +
+          '<button type="button" class="ghost small" data-v="edit" data-id="' + v.id + '">Edit</button><button type="button" class="ghost danger small" data-v="del" data-id="' + v.id + '">Delete</button></div></li>';
+      }).join("") || '<li class="muted">No videos yet.</li>';
+    }
+    function reset() { editing = null; $("#vd-form").reset(); $("#vd-h").textContent = "Add a video"; $("#vd-cancel").hidden = true; $("#vd-err").hidden = true; }
+    $("#vd-cancel").addEventListener("click", reset);
+    $("#vd-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#vd-err").hidden = true;
+      try { const r = await api(editing ? "PUT" : "POST", "/api/videos" + (editing ? "/" + editing : ""), formData(e.target)); toast("Saved. Sent to " + r.sent_to + " institute(s)."); reset(); drawVideos(); }
+      catch (err) { $("#vd-err").textContent = err.message; $("#vd-err").hidden = false; }
+    });
+    $("#vd-list").addEventListener("click", async function (e) {
+      const b = e.target.closest("[data-v]"); if (!b) return;
+      const id = b.getAttribute("data-id"), a = b.getAttribute("data-v"), v = items.find(function (x) { return String(x.id) === id; });
+      try {
+        if (a === "edit") { editing = id; const f = $("#vd-form"); f.title.value = v.title; f.url.value = "https://youtu.be/" + v.youtube_id; f.description.value = v.description || ""; $("#vd-h").textContent = "Edit video"; $("#vd-cancel").hidden = false; return; }
+        if (a === "del") { if (!window.confirm("Delete \"" + v.title + "\" from every institute?")) return; await api("DELETE", "/api/videos/" + id); }
+        if (a === "up" || a === "down") await api("POST", "/api/videos/" + id + "/move?step=" + (a === "up" ? -1 : 1));
+        drawVideos();
+      } catch (err) { toast(err.message); }
+    });
+    drawVideos();
+  }
+
   // ================================================================ support
   if (page === "support") {
     const TST = { OPEN: ["bad", "Waiting for you"], ANSWERED: ["warn", "Answered"], CLOSED: ["ok", "Solved"] };

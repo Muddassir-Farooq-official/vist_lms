@@ -242,6 +242,10 @@ These are under **Settings → More tools** (and the menu's search), not in the 
 - **Sign-in codes**: anyone given money or control rights here (not only administrators) must use two-step sign-in, while Settings → Sign-in security has it switched on. They are signed out when given such a right, and their next sign-in asks them to set it up.
 - **History**: every change with who and when; **Undo** puts it back.
 
+### Training videos
+
+**System → Training videos** lists short how-to videos from your portal provider. Watch each one, tick who should see it (for example *Teacher* or *Student*) and press **Save**: those people get a notification and watch it on their **Videos** page. Administrators always see every video. Your provider adds and removes the videos; your choices stay when they update one.
+
 ### Support: reporting a problem
 
 **System → Support → Report a problem** sends a problem straight to your portal provider:

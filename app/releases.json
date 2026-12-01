@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.80.0",
+    "date": "2026-11-30",
+    "title": "Training videos",
+    "summary": "Short how-to videos from your portal provider. Administrators choose who sees each one; those people are notified and watch them on their Videos page.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "System → Training videos: watch every video and tick the roles that should see it (teachers, students, accounts…). They get a notification."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "A Videos page with the how-to videos your institute chose for you (open it from the notification)."
+      }
+    ]
+  },
+  {
     "version": "1.79.0",
     "date": "2026-11-30",
     "title": "Report a problem to your portal provider",

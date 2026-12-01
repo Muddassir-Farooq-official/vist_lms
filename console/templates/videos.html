@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Videos</h1><p class="muted">How-to videos for every institute: upload them to YouTube as <b>Unlisted</b>, then paste the link here. Each institute's administrators choose who sees each one (System → Training videos); they always see all.</p></div>
+</section>
+<div class="two">
+  <section class="card">
+    <h2 id="vd-h">Add a video</h2>
+    <form id="vd-form" class="stack">
+      <label>Title<input name="title" maxlength="160" required placeholder="How to collect a fee" /></label>
+      <label>YouTube link<input name="url" maxlength="300" required placeholder="https://youtu.be/…" /></label>
+      <label>Description<textarea name="description" rows="3" maxlength="2000"></textarea></label>
+      <p class="alert bad" id="vd-err" hidden></p>
+      <div class="row-end"><button type="button" class="ghost" id="vd-cancel" hidden>Cancel</button><button type="submit" class="primary">Save and send to every institute</button></div>
+    </form>
+  </section>
+  <section class="card"><h2>Your videos</h2><ul class="list" id="vd-list"></ul></section>
+</div>
+{% endblock %}
