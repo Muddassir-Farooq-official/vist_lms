@@ -24,6 +24,7 @@ admin = require_permission(Permissions.ATTENDANCE_LOCK)
 class CoverIn(BaseModel):
     substitute_id: uuid.UUID
     amount: Decimal | None = Field(default=None, ge=0, le=1_000_000)     # empty = the suggested amount
+    note: str | None = Field(default=None, max_length=300)                 # why someone who is not free takes it anyway
 
 
 class AmountIn(BaseModel):
@@ -86,7 +87,8 @@ async def cover_options(class_session_id: uuid.UUID, current_user: CurrentUser =
 
 @router.post("/classes/{class_session_id}/cover", status_code=201, summary="Give this class to another teacher or member of staff (replaces an earlier cover)")
 async def assign_cover(class_session_id: uuid.UUID, payload: CoverIn, current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
-    return await TeachingService(db).assign(class_session_id, substitute_id=payload.substitute_id, amount=payload.amount, actor_id=current_user.id)
+    return await TeachingService(db).assign(class_session_id, substitute_id=payload.substitute_id, amount=payload.amount, actor_id=current_user.id,
+                                         note=payload.note)
 
 
 @router.get("/covers", summary="Covers in a period: who covered what, the pay, whether the class was held, and the payroll it went on")

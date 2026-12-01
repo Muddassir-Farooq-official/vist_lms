@@ -146,7 +146,12 @@
     const body = { substitute_id: sel.value };
     if (amount !== "" && Number(amount) !== Number(current.suggested_amount)) body.amount = Number(amount);
     $("tc-d-save").disabled = true;
-    const r = await VA.fetchJson(API + "/classes/" + current.class.class_session_id + "/cover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    let r = await VA.fetchJson(API + "/classes/" + current.class.class_session_id + "/cover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok && r.body && r.body.error && r.body.error.details && r.body.error.details.needs_note) {
+      // not free then (own class, another cover, exam duty or leave): only with a reason
+      const why = await VA.ask({ title: "They are not free then", intro: r.body.error.message, label: "Why give it to them anyway? (kept on record)", ok: "Give it anyway", min: 5 });
+      if (why) { body.note = String(why).trim(); r = await VA.fetchJson(API + "/classes/" + current.class.class_session_id + "/cover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+    }
     $("tc-d-save").disabled = false;
     if (!r.ok) { err.textContent = msg(r.body, "Could not give this class."); err.hidden = false; return; }
     $("tc-dialog").close();

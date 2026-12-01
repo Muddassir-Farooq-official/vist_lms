@@ -1,5 +1,38 @@
 [
   {
+    "version": "1.84.0",
+    "date": "2026-12-01",
+    "title": "Timetable loopholes closed",
+    "summary": "Teachers' unavailable times, section date changes, section letters, substitutes and the usual limits are now all checked.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "A class placed by hand can no longer go in a period its teacher marked as one they cannot teach (Free times)."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Changing a section's start or end date now moves its classes with it: new weeks get their classes (from today on) and weeks after the new end lose theirs; you see the numbers first. Classes already held are never touched. Dates that would clash are refused."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Changing a section's letter (A to B) is refused if those students already have a class at its times."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Giving a class to a substitute who is teaching, covering, on exam duty or on leave then now needs a note."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "The course twice in a day, a teacher over their classes-a-day limit, or a lab outside a lab: allowed with a reason (kept on record), and listed under Check clashes → To check."
+      }
+    ]
+  },
+  {
     "version": "1.83.0",
     "date": "2026-12-01",
     "title": "Tours that ask once, and timetable clashes explained",

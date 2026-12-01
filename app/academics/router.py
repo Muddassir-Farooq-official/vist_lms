@@ -941,6 +941,26 @@ async def update_offering(
     return await _to_offering_out(db, offering)
 
 
+class OfferingDatesIn(BaseModel):
+    term_start_date: date | None = None
+    term_end_date: date | None = None
+
+
+@router.post("/offerings/{offering_id}/dates-preview",
+             summary="What new dates would do to this section's classes (added / removed), and whether they clash; changes nothing")
+async def offering_dates_preview(offering_id: uuid.UUID, payload: OfferingDatesIn,
+                                 current_user: CurrentUser = Depends(require_permission(Permissions.COURSE_OFFERING_MANAGE)),
+                                 db=Depends(get_db)) -> dict:
+    svc = CourseOfferingService(db)
+    sp = await db.begin_nested()
+    try:
+        await svc.update(offering_id, term_start_date=payload.term_start_date, term_end_date=payload.term_end_date, actor_id=current_user.id)
+        effects = svc.date_effects or {"added": 0, "removed": 0, "kept_cancelled": 0}
+    finally:
+        await sp.rollback()
+    return effects
+
+
 @router.post(
     "/offerings/generate", response_model=GenerateOfferingsResponse, status_code=201,
     summary="Open a whole semester: create one offering per curriculum course of a program/semester",
@@ -1800,6 +1820,7 @@ async def create_timetable_slot(
     slot, generated_count = await TimetableService(db).create_slot(
         course_offering_id=offering_id, period_id=payload.period_id, day_of_week=payload.day_of_week,
         room=payload.room, actor_id=current_user.id, starts_from=payload.starts_from,
+        check_warnings=True, override_reason=payload.override_reason,
     )
     return TimetableSlotCreatedOut(slot=TimetableSlotOut.model_validate(slot), sessions_generated=generated_count)
 
@@ -1901,7 +1922,7 @@ async def change_timetable_slot(
 ) -> dict:
     service, _slot = await _slot_for_manager(db, slot_id, current_user)
     result = await service.change_slot(slot_id, from_date=payload.from_date, day_of_week=payload.day_of_week, period_id=payload.period_id,
-                                       room=payload.room, actor_id=current_user.id)
+                                       room=payload.room, actor_id=current_user.id, check_warnings=True, override_reason=payload.override_reason)
     return {**result, "slot": TimetableSlotOut.model_validate(result["slot"])}
 
 

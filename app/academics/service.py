@@ -449,6 +449,11 @@ class CourseOfferingService:
         offering = await self.get(offering_id)
         before = {"assigned_teacher_id": str(offering.assigned_teacher_id) if offering.assigned_teacher_id else None, "is_open_for_enrollment": offering.is_open_for_enrollment,
                   "capacity": offering.capacity, "section_label": offering.section_label}
+        old_dates, old_section = (offering.term_start_date, offering.term_end_date), offering.section_label
+        tt = TimetableService(self.session)
+        has_slots = bool(await tt.slot_repo.list_for_offering(offering.id))
+        clashes_before = await tt.offering_clashes(offering) if has_slots and (
+            term_start_date is not ... or term_end_date is not ... or section_label is not None) else {}
 
         if assigned_teacher_id is not ...:  # sentinel: only touch it if the caller actually passed something (including None to unassign)
             if assigned_teacher_id is not None:
@@ -496,6 +501,21 @@ class CourseOfferingService:
             and offering.term_start_date > offering.term_end_date
         ):
             raise BusinessRuleViolationError("term_start_date must be before term_end_date.")
+
+        # New dates or a new section letter must not put its weekly classes on top of anything (a clash that was already
+        # there before is not this change's doing), and the classes follow the new dates.
+        self.date_effects = None
+        dates_changed = (offering.term_start_date, offering.term_end_date) != old_dates
+        if has_slots and (dates_changed or offering.section_label != old_section):
+            tt2 = TimetableService(self.session)
+            new = await tt2.offering_clashes(offering)
+            added = [m for k, m in new.items() if k not in clashes_before]
+            if added:
+                what = "these dates" if dates_changed else f"section {offering.section_label}"
+                raise BusinessRuleViolationError(f"With {what}, its weekly classes would clash: " + " ".join(added[:4]),
+                                                 details={"clashes": [{"kind": k[1], "with": k[2], "message": m} for k, m in new.items() if k not in clashes_before]})
+            if dates_changed and offering.term_start_date and offering.term_end_date:
+                self.date_effects = await tt2.resync_dates(offering)
 
         await self.audit.log(
             actor_user_id=actor_id, action="course_offering.updated", entity_type="course_offering", entity_id=offering.id,
@@ -1441,7 +1461,7 @@ class TimetableService:
         neighbours = await self._live_neighbours(offering, day_of_week, start_time, end_time, exclude_slot_id)
         when = f"{day_of_week.value.title()} {{}}\u2013{{}}"
         try:
-            await self._room_and_people(offering, neighbours, room, when)
+            await self._room_and_people(offering, neighbours, room, when, at=(day_of_week, start_time, end_time))
         except BusinessRuleViolationError as exc:
             # The same course of another batch is already here at this time (e.g. LB101 for BSN and for AHS 1st, one
             # teacher, one room): that is one class taught together. Say so, and offer to combine; nothing is merged unasked.
@@ -1468,19 +1488,24 @@ class TimetableService:
                 details={"combine": {"offering_id": str(offering.id), "with_offering_id": str(twin.id), "course": code,
                                      "term": offering.term_label, "with_term": twin.term_label, "with_section": twin.section_label}}) from None
 
-    async def _room_and_people(self, offering, neighbours, room, when) -> None:
+    async def _room_and_people(self, offering, neighbours, room, when, at=None) -> None:
         """Raise when the class cannot go here, naming EVERY clash (room, teacher, the batch's students, enrolled
         students), each with the class it clashes with (details["clashes"])."""
-        clashes = await self._all_clashes(offering, neighbours, room, when)
+        clashes = await self._all_clashes(offering, neighbours, room, when, at=at)
         if clashes:
             msg = clashes[0]["message"] if len(clashes) == 1 else \
                 f"{len(clashes)} clashes here: " + " ".join(f"({i}) {c['message']}" for i, c in enumerate(clashes, 1))
             raise BusinessRuleViolationError(msg, details={"clashes": clashes})
 
-    async def _all_clashes(self, offering, neighbours, room, when) -> list[dict]:
+    async def _all_clashes(self, offering, neighbours, room, when, at=None) -> list[dict]:
+        """at = (day, start, end): also the teacher's own "cannot teach then" times (Timetable -> Free times)."""
         from app.academics.combined import same_group
 
         out: list[dict] = []
+        if at is not None and offering.assigned_teacher_id is not None:
+            why = await self._teacher_unavailable(offering.assigned_teacher_id, *at)
+            if why:
+                out.append({"kind": "unavailable", "with": why, "message": why})
         # 1. Room -- a physical resource, whoever owns the booking.
         for slot, other in neighbours:
             if same_group(offering, other):          # a combined class shares its room on purpose
@@ -1510,6 +1535,7 @@ class TimetableService:
         slots = await self.slot_repo.list_all()
         seen: set = set()
         rows: list[dict] = []
+        warns: list[dict] = []
         for slot in slots:
             offering = await self._offering(slot.course_offering_id)
             if offering is None or await self._term_ended(offering):
@@ -1518,7 +1544,7 @@ class TimetableService:
                 continue
             neighbours = await self._live_neighbours(offering, slot.day_of_week, slot.start_time, slot.end_time, slot.id)
             when = f"{slot.day_of_week.value.title()} {{}}\u2013{{}}"
-            for c in await self._all_clashes(offering, neighbours, slot.room, when):
+            for c in await self._all_clashes(offering, neighbours, slot.room, when, at=(slot.day_of_week, slot.start_time, slot.end_time)):
                 other = None
                 for sl, o in neighbours:
                     if c["with"] == await self._what(o):
@@ -1536,7 +1562,124 @@ class TimetableService:
                 if len(rows) < max_suggest:
                     row["suggestions"] = await self.suggest_free(offering, slot.room, day_of_week=slot.day_of_week, exclude_slot_id=slot.id, limit=3)
                 rows.append(row)
-        return {"clashes": rows, "count": len(rows), "checked": len(slots)}
+            for w in await self.soft_warnings(offering, slot.day_of_week, slot.start_time, slot.end_time, slot.room, slot.id):
+                if w["kind"] == "sameday":
+                    key = frozenset({str(offering.id), slot.day_of_week.value, "sameday"})
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                course = await self.session.get(Course, offering.course_id)
+                warns.append({"slot_id": str(slot.id), "offering_id": str(offering.id), "kind": w["kind"], "message": w["message"],
+                              "class": f"{course.code if course else ''} ({offering.term_label}, section {offering.section_label})",
+                              "when": f"{slot.day_of_week.value.title()} {_hm(slot.start_time)}\u2013{_hm(slot.end_time)}", "room": slot.room})
+        return {"clashes": rows, "count": len(rows), "checked": len(slots), "warnings": warns}
+
+    async def offering_clashes(self, offering: CourseOffering) -> dict:
+        """Every hard clash of this section's weekly classes as they stand (key -> message), with the section's dates and
+        section letter as they are now in memory. Used to refuse a change of dates or section that ADDS a clash."""
+        out: dict = {}
+        for sl in await self.slot_repo.list_for_offering(offering.id):
+            neighbours = await self._live_neighbours(offering, sl.day_of_week, sl.start_time, sl.end_time, sl.id)
+            when = f"{sl.day_of_week.value.title()} {{}}\u2013{{}}"
+            for c in await self._all_clashes(offering, neighbours, sl.room, when):
+                out[(str(sl.id), c["kind"], c["with"])] = c["message"]
+        return out
+
+    async def resync_dates(self, offering: CourseOffering) -> dict:
+        """The section's dates changed: classes outside the new dates come off (classes already held, or with a topic,
+        files or a cover, stay; untouched ones are removed, others cancelled), and the weekly classes are created for
+        new days from today on (never in the past)."""
+        from sqlalchemy import text
+
+        if offering.term_start_date is None or offering.term_end_date is None:
+            return {"added": 0, "removed": 0, "kept_cancelled": 0}
+        params = {"o": offering.id, "s": offering.term_start_date, "e": offering.term_end_date}
+        outside = "cs.course_offering_id = :o AND cs.timetable_slot_id IS NOT NULL AND (cs.session_date < :s OR cs.session_date > :e)"
+        kept = (await self.session.execute(text(
+            "UPDATE class_sessions cs SET status = 'CANCELLED', cancelled_reason = 'Outside the term dates' "
+            f"WHERE {outside} AND cs.status = 'SCHEDULED' AND cs.attendance_taken_at IS NULL AND {self._KEEP_SQL}"), params)).rowcount
+        removed = (await self.session.execute(text(f"DELETE FROM class_sessions cs WHERE {outside} AND NOT {self._KEEP_SQL}"), params)).rowcount
+        before = (await self.session.execute(text("SELECT count(*) FROM class_sessions WHERE course_offering_id = :o"), {"o": offering.id})).scalar_one()
+        today = institute_today()
+        for sl in await self.slot_repo.list_for_offering(offering.id):
+            await self._generate_sessions_for_slot(sl, offering, max(today, offering.term_start_date))
+        await self.session.flush()
+        after = (await self.session.execute(text("SELECT count(*) FROM class_sessions WHERE course_offering_id = :o"), {"o": offering.id})).scalar_one()
+        return {"added": int(after - before), "removed": int(removed or 0), "kept_cancelled": int(kept or 0)}
+
+    async def soft_warnings(self, offering: CourseOffering, day_of_week: DayOfWeek, start_time: time, end_time: time, room: str,
+                            exclude_slot_id: uuid.UUID | None = None) -> list[dict]:
+        """What the smart timetable avoids but a person may choose on purpose: the course twice in a day, the teacher over
+        their classes-a-day limit, a lab section outside a lab."""
+        from sqlalchemy import select
+
+        out: list[dict] = []
+        day = day_of_week.value.title()
+        mine = [sl for sl in await self.slot_repo.list_for_offering(offering.id) if sl.id != exclude_slot_id]
+        if any(sl.day_of_week == day_of_week for sl in mine):
+            out.append({"kind": "sameday", "message": f"This class already meets on {day}; the course would be taught twice that day."})
+        if offering.assigned_teacher_id is not None:
+            from app.timetabling.models import TeacherAvailability
+
+            a = (await self.session.execute(select(TeacherAvailability).where(
+                TeacherAvailability.employee_id == offering.assigned_teacher_id))).scalar_one_or_none()
+            if a is not None and a.max_per_day:
+                count = 0
+                for sl in await self._slots_on(day_of_week):
+                    if sl.id == exclude_slot_id:
+                        continue
+                    other = await self._offering(sl.course_offering_id)
+                    if other is not None and other.assigned_teacher_id == offering.assigned_teacher_id and self._ranges_overlap(offering, other) \
+                            and not await self._term_ended(other):
+                        count += 1
+                if count + 1 > a.max_per_day:
+                    out.append({"kind": "limit", "message": f"The teacher would have {count + 1} classes on {day}; their limit is {a.max_per_day} a day."})
+        if offering.double_period:
+            from app.academics.rooms import Room, room_key
+
+            r = (await self.session.execute(select(Room).where(Room.key == room_key(room)))).scalar_one_or_none()
+            if r is not None and r.kind != "LAB":
+                out.append({"kind": "lab", "message": f"This section is taught as a lab, but {r.name} is not a lab."})
+        return out
+
+    async def _warn_or_reason(self, offering, day_of_week, start_time, end_time, room, exclude_slot_id, reason, actor_id) -> None:
+        warnings = await self.soft_warnings(offering, day_of_week, start_time, end_time, room, exclude_slot_id)
+        if not warnings:
+            return
+        reason = (reason or "").strip()
+        if len(reason) < 5:
+            raise BusinessRuleViolationError(
+                "Please check: " + " ".join(w["message"] for w in warnings) + " Give a reason to place it anyway.",
+                details={"warnings": warnings, "needs_reason": True})
+        await self.audit.log(actor_user_id=actor_id, action="timetable_slot.warning_overridden", entity_type="course_offering", entity_id=offering.id,
+                             metadata={"warnings": [w["message"] for w in warnings], "reason": reason[:300], "day": day_of_week.value,
+                                       "start": str(start_time), "room": room})
+
+    async def _teacher_unavailable(self, teacher_id, day_of_week, start_time, end_time) -> str | None:
+        """The teacher marked a period at this time as one they cannot teach (Timetable -> Free times)."""
+        if not hasattr(self, "_avail_memo"):
+            self._avail_memo = {}
+        if teacher_id not in self._avail_memo:
+            from sqlalchemy import select
+
+            from app.timetabling.models import TeacherAvailability
+
+            a = (await self.session.execute(select(TeacherAvailability).where(TeacherAvailability.employee_id == teacher_id))).scalar_one_or_none()
+            self._avail_memo[teacher_id] = set(a.blocked or []) if a else set()
+        blocked = self._avail_memo[teacher_id]
+        if not blocked:
+            return None
+        from sqlalchemy import select
+
+        for p in (await self.session.execute(select(Period))).scalars():
+            if f"{day_of_week.value}|{p.id}" in blocked and _times_overlap(start_time, end_time, p.start_time, p.end_time):
+                from app.employees.models import Employee
+
+                e = await self.session.get(Employee, teacher_id)
+                who = f"{e.first_name} {e.last_name}".strip() if e else "The teacher"
+                return (f"{who} marked {day_of_week.value.title()} {_hm(p.start_time)}\u2013{_hm(p.end_time)} as a time they cannot teach "
+                        "(Timetable \u2192 Free times).")
+        return None
 
     async def suggest_free(self, offering: CourseOffering, room: str, *, day_of_week: DayOfWeek | None = None,
                            exclude_slot_id: uuid.UUID | None = None, limit: int = 5) -> list[dict]:
@@ -1559,7 +1702,7 @@ class TimetableService:
                 if not p.applies_on(d) or (d, p.start_time) in taken:
                     continue
                 neighbours = await self._live_neighbours(offering, d, p.start_time, p.end_time, exclude_slot_id)
-                if await self._all_clashes(offering, neighbours, room, f"{d.value.title()} {{}}\u2013{{}}"):
+                if await self._all_clashes(offering, neighbours, room, f"{d.value.title()} {{}}\u2013{{}}", at=(d, p.start_time, p.end_time)):
                     continue
                 out.append({"day_of_week": d.value, "period_id": str(p.id), "period_number": p.period_number,
                             "start": _hm(p.start_time), "end": _hm(p.end_time), "room": room,
@@ -1816,6 +1959,7 @@ class TimetableService:
     async def create_slot(
         self, *, course_offering_id: uuid.UUID, period_id: uuid.UUID, day_of_week: DayOfWeek,
         room: str, actor_id: uuid.UUID, starts_from: date | None = None, mirror: bool = True,
+        check_warnings: bool = False, override_reason: str | None = None,
     ) -> tuple[TimetableSlot, int]:
         offering = await self.offering_repo.get_by_id(course_offering_id)
         if offering is None:
@@ -1843,6 +1987,8 @@ class TimetableService:
             course_offering_id=course_offering_id, day_of_week=day_of_week,
             start_time=start_time, end_time=end_time, room=room,
         )
+        if check_warnings:
+            await self._warn_or_reason(offering, day_of_week, start_time, end_time, room, None, override_reason, actor_id)
 
         slot = TimetableSlot(
             course_offering_id=course_offering_id, period_id=period_id, day_of_week=day_of_week,
@@ -2147,7 +2293,7 @@ class TimetableService:
 
     async def change_slot(
         self, slot_id: uuid.UUID, *, from_date: date, day_of_week: DayOfWeek, period_id: uuid.UUID, room: str, actor_id: uuid.UUID,
-        mirror: bool = True,
+        mirror: bool = True, check_warnings: bool = False, override_reason: str | None = None,
     ) -> dict:
         """Move a recurring slot (day, period or room) from a date on. Classes before the date are never touched; this slot's
         upcoming classes are taken off (deleted if empty, cancelled if they already have a topic / files / marks) and the
@@ -2175,6 +2321,8 @@ class TimetableService:
             raise BusinessRuleViolationError("Nothing would change: pick a different day, period or room.")
         await self._check_conflicts(course_offering_id=offering.id, day_of_week=day_of_week, start_time=period.start_time,
                                     end_time=period.end_time, room=room, exclude_slot_id=slot.id)
+        if check_warnings:
+            await self._warn_or_reason(offering, day_of_week, period.start_time, period.end_time, room, slot.id, override_reason, actor_id)
         before = {"day_of_week": slot.day_of_week.value, "start_time": str(slot.start_time), "end_time": str(slot.end_time), "room": slot.room}
         params = {"slot": slot_id, "d": from_date}
         kept = (await self.session.execute(text(

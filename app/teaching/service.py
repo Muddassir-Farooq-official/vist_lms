@@ -391,7 +391,35 @@ class TeachingService:
                                                   PayrollRun.status != PayrollStatus.CANCELLED))).all()
         return {ref: run_ref(run) for ref, run in rows}
 
-    async def assign(self, class_session_id: uuid.UUID, *, substitute_id: uuid.UUID, amount: Decimal | None, actor_id: uuid.UUID) -> dict:
+    async def _not_free(self, cs, person_id) -> str | None:
+        """Why this person cannot take this class at its time: their own class or another cover then, exam duty, or leave."""
+        day = cs.session_date
+        todays = await self._classes(day, day)
+        covers = await self._covers([s.id for s, _, _ in todays])
+        for s, o, c in todays:
+            if s.id == cs.id or not (s.start_time < cs.end_time and cs.start_time < s.end_time):
+                continue
+            cov = covers.get(s.id)
+            who = cov.substitute_employee_id if cov else o.assigned_teacher_id
+            if who == person_id:
+                return f"{'covering' if cov else 'teaching'} {c.code} at {hm12(s.start_time)}"
+        try:
+            from app.exams.duty import ExamDutyService
+            from app.exams.models import ExamPaper
+
+            probe = ExamPaper(exam_date=day, start_time=cs.start_time, end_time=cs.end_time, id=uuid.uuid4())
+            duty = (await ExamDutyService(self.session).busy(probe)).get(person_id)
+            if duty:
+                return str(duty)
+        except Exception:  # noqa: BLE001 - exam duties are a bonus check; never block on them failing
+            pass
+        pres = self._presence((await self._days({person_id}, day, day)).get((person_id, day)))
+        if pres["presence"] == "LEAVE":
+            return "on leave that day"
+        return None
+
+    async def assign(self, class_session_id: uuid.UUID, *, substitute_id: uuid.UUID, amount: Decimal | None, actor_id: uuid.UUID,
+                     note: str | None = None) -> dict:
         from app.audit.service import AuditService
         from app.notifications.models import Notification, NotificationCategory
 
@@ -405,6 +433,15 @@ class TeachingService:
             raise ValidationAppError("That is the class's own teacher.")
         if amount is not None and (amount < 0 or amount > 1_000_000):
             raise ValidationAppError("Enter an amount between 0 and 1,000,000.")
+        busy = await self._not_free(cs, sub.id)
+        if busy and len((note or "").strip()) < 5:
+            raise BusinessRuleViolationError(f"{name(sub)} is not free then ({busy}). Choose someone else, or write a note to give it to them anyway.",
+                                             details={"needs_note": True, "busy": busy})
+        if busy:
+            from app.audit.service import AuditService as _A
+
+            await _A(self.session).log(actor_user_id=actor_id, action="class_cover.busy_overridden", entity_type="class_session", entity_id=cs.id,
+                                       metadata={"substitute": str(sub.id), "busy": busy, "note": (note or "").strip()[:300]})
         old = (await self._covers([cs.id])).get(cs.id)
         if old is not None:
             if (await self._paid_in([old.id])):
