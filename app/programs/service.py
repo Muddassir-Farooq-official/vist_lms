@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import AuditService
-from app.core.exceptions import DuplicateResourceError, ResourceNotFoundError
+from app.core.exceptions import BusinessRuleViolationError, DuplicateResourceError, ResourceNotFoundError
 from app.programs.models import Program
 from app.programs.repository import ProgramRepository
 from app.programs.schemas import ProgramCreate, ProgramUpdate
@@ -61,9 +61,27 @@ class ProgramService:
             "max_credit_hours_per_semester": program.max_credit_hours_per_semester,
         }
         if data.name is not None:
+            if any(o.id != program.id for o in await self.repo.get_by_normalized_name(data.name)):
+                raise DuplicateResourceError(f"Another program is already called '{data.name.strip()}'.")
             program.name = data.name.strip()
         if data.duration_years is not None:
             program.duration_years = data.duration_years
+        if data.total_semesters is not None and data.total_semesters < program.total_semesters:
+            # fewer semesters must still hold the curriculum and every student's current semester
+            from sqlalchemy import func, select
+
+            from app.academics.models import CourseProgram
+            from app.students.models import Student, StudentStatus
+
+            top_course = (await self.session.execute(select(func.max(CourseProgram.semester_number)).where(
+                CourseProgram.program_id == program.id))).scalar_one() or 0
+            top_student = (await self.session.execute(select(func.max(Student.current_semester)).where(
+                Student.program_id == program.id, Student.status.in_((StudentStatus.ACTIVE, StudentStatus.SUSPENDED))))).scalar_one() or 0
+            if data.total_semesters < max(top_course, top_student):
+                why = (f"its curriculum has courses in semester {top_course}" if top_course >= top_student
+                       else f"students are in semester {top_student}")
+                raise BusinessRuleViolationError(f"{program.code} cannot have only {data.total_semesters} semesters: {why}. "
+                                                 "Move those courses (or students) first.")
         if data.total_semesters is not None:
             program.total_semesters = data.total_semesters
         if data.is_active is not None:

@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.86.0",
+    "date": "2026-12-01",
+    "title": "Module audit 2: programs, courses and the calendar",
+    "summary": "Programs, courses, the calendar, rollover, feedback and teacher progress checked; what was wrong is fixed.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Renaming a program to a name another program already has now says so (it used to fail with a general error)."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "A program's number of semesters cannot be lowered below a semester its curriculum or its students are in."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Removing a holiday from the calendar brings back, from today on, the classes it cancelled, and staff are expected at work on those days again (unless another holiday still covers the day)."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Promoting a class moves only students studying now: suspended, dropped and graduated students stay where they are."
+      }
+    ]
+  },
+  {
     "version": "1.85.0",
     "date": "2026-12-01",
     "title": "Module audit 1: students and dashboard",
