@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, String, UniqueConstraint, func, true as sa_true
-from sqlalchemy.dialects.postgresql import INET
+from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin, UUIDPKMixin
@@ -38,6 +38,10 @@ class User(UUIDPKMixin, TimestampMixin, Base):
     language: Mapped[str] = mapped_column(String(5), nullable=False, default="en", server_default="en")
     # The day "complete your profile" reminders started for this person (app/onboarding): a 7-day grace period runs from it.
     nudge_started_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Guided tours (static/js/guide.js), kept on the account so every device agrees (migration b2d4f6a8c0e3):
+    # None = not asked yet, "on" = start a tour on each new page, "off" = only when the Tour button is pressed.
+    tour_pref: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    tours_seen: Mapped[list | None] = mapped_column(JSONB, nullable=True)        # page addresses whose tour they finished or skipped
 
     user_roles: Mapped[list["UserRole"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(

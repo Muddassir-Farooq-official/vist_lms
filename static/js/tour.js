@@ -6,7 +6,12 @@
   let steps = [], i = 0, opts = {}, ring = null, card = null, keyHandler = null;
   const esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
 
-  function visible(el) { return !!(el && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden"); }
+  function visible(el) {
+    if (!(el && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden")) return false;
+    const r = el.getBoundingClientRect();                       // a closed phone menu sits off the screen: skip it
+    return r.right > 0 && r.left < window.innerWidth && r.width > 0;
+  }
+  const phone = function () { return window.innerWidth < 640; };
 
   function end() {
     if (ring) ring.remove();
@@ -27,8 +32,15 @@
     ring.style.left = (r.left - pad) + "px";
     ring.style.width = (r.width + pad * 2) + "px";
     ring.style.height = (r.height + pad * 2) + "px";
-    if (window.innerWidth < 640) { card.style.top = ""; card.style.left = ""; card.classList.add("vt-bottom"); return; }
-    card.classList.remove("vt-bottom");
+    if (phone()) {
+      // the card goes to the half of the screen the highlighted part is NOT in, so it never covers it
+      const low = r.top + r.height / 2 > window.innerHeight / 2;
+      card.style.top = ""; card.style.left = "";
+      card.classList.toggle("vt-top", low);
+      card.classList.toggle("vt-bottom", !low);
+      return;
+    }
+    card.classList.remove("vt-bottom", "vt-top");
     const cw = card.offsetWidth, ch = card.offsetHeight, gap = 14;
     let top = r.bottom + gap;
     if (top + ch > window.innerHeight - 8) top = Math.max(8, r.top - ch - gap);
@@ -48,14 +60,19 @@
       const el = typeof s.el === "string" ? document.querySelector(s.el) : s.el;
       if (!visible(el)) { show(i + (dir || 1), dir || 1); return; }
       s.target = el;
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.scrollIntoView({ block: phone() ? "nearest" : "center", behavior: "smooth" });
+      let more = s.list || [];
+      if (typeof s.more === "function") { try { more = more.concat(s.more() || []); } catch (e) { /* keep going */ } }
       card.innerHTML = '<div class="vt-count">' + (i + 1) + " / " + steps.length + '</div><h3 class="vt-title" id="vt-title">' + esc(s.title) + "</h3>" +
         '<p class="vt-text">' + esc(s.text) + "</p>" +
-        (s.list && s.list.length ? '<ul class="vt-list">' + s.list.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
-        '<div class="vt-actions"><button type="button" class="link-btn vt-skip">Skip tour</button><span class="vt-spacer"></span>' +
+        (more.length ? '<ul class="vt-list">' + more.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
+        (opts.onAutoChange ? '<label class="vt-auto"><input type="checkbox"' + (opts.auto ? " checked" : "") + "> Start tours by themselves on new pages</label>" : "") +
+        '<div class="vt-actions"><button type="button" class="link-btn vt-skip">' + (i === steps.length - 1 ? "Close" : "Skip tour") + '</button><span class="vt-spacer"></span>' +
         (i > 0 ? '<button type="button" class="role-btn secondary-btn vt-back">Back</button>' : "") +
         '<button type="button" class="role-btn vt-next">' + (i === steps.length - 1 ? "Finish" : "Next") + "</button></div>";
       card.querySelector(".vt-skip").onclick = end;
+      const auto = card.querySelector(".vt-auto input");
+      if (auto) auto.onchange = function () { opts.auto = auto.checked; opts.onAutoChange(auto.checked); };
       card.querySelector(".vt-next").onclick = function () { show(i + 1, 1); };
       const back = card.querySelector(".vt-back");
       if (back) back.onclick = function () { show(i - 1, -1); };

@@ -266,6 +266,7 @@
     addSlotSubmit.disabled = true;
     addSlotError.hidden = true;
     addSlotSuccess.hidden = true;
+    document.getElementById("add-slot-clash").hidden = true;
 
     const result = await VA.fetchJson("/api/v1/academics/offerings/" + OFFERING_ID + "/timetable-slots", {
       method: "POST",
@@ -283,6 +284,16 @@
     if (!result.ok) {
       addSlotError.textContent = extractErrorMessage(result.body, "Could not add this slot.");
       addSlotError.hidden = false;
+      // every clash, and the free periods to use instead (one click fills the form)
+      if (window.VistClash && window.VistClash.show(document.getElementById("add-slot-clash"), result.body, function (s) {
+        document.getElementById("ts-day").value = s.day_of_week;
+        tsPeriodSelect.value = s.period_id;
+        document.getElementById("ts-room").value = s.room;
+        addSlotError.hidden = true;
+        document.getElementById("add-slot-clash").hidden = true;
+        addSlotSubmit.focus();
+        VA.toast("Filled in " + s.label + ". Press Add to save it.");
+      })) addSlotError.textContent = "This time clashes. See why, and the free times, below.";
       // the same course of another batch is already there: offer to make them one class
       if (window.VistCombine) window.VistCombine.offer(result.body, { onDone: function () { window.location.reload(); } });
       return;
@@ -339,7 +350,18 @@
         period_id: document.getElementById("sc-period").value, room: document.getElementById("sc-room").value.trim() }),
     });
     btn.disabled = false;
-    if (!r.ok) { err.textContent = extractErrorMessage(r.body, "Could not change this slot."); err.hidden = false; return; }
+    if (!r.ok) {
+      err.textContent = extractErrorMessage(r.body, "Could not change this slot."); err.hidden = false;
+      if (window.VistClash && window.VistClash.show(document.getElementById("sc-clash"), r.body, function (s) {
+        document.getElementById("sc-day").value = s.day_of_week;
+        document.getElementById("sc-period").value = s.period_id;
+        document.getElementById("sc-room").value = s.room;
+        err.hidden = true; document.getElementById("sc-clash").hidden = true;
+        document.getElementById("sc-save").focus();
+      })) err.textContent = "This time clashes. See why, and the free times, below.";
+      return;
+    }
+    document.getElementById("sc-clash").hidden = true;
     scDialog.close();
     VA.toast("Slot changed: " + r.body.sessions_generated + " class(es) created from " + r.body.from_date + "; " + r.body.removed + " upcoming class(es) removed" +
       (r.body.kept_cancelled ? ", " + r.body.kept_cancelled + " kept as cancelled (they had a topic or files)" : "") + ".");

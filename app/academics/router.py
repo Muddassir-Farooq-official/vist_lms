@@ -1699,6 +1699,13 @@ async def timetable_book_pdf(
                     headers={"Content-Disposition": f'attachment; filename="timetables-{"classes" if by == "class" else "teachers"}-{term}.pdf"'})
 
 
+@router.get("/timetable/clashes", summary="Check the timetable: every clash (room, teacher, students), why, and free periods to move to")
+async def timetable_clashes(term_label: str | None = None,
+                            current_user: CurrentUser = Depends(require_any_permission(Permissions.TIMETABLE_MANAGE, Permissions.ENROLLMENT_MANAGE)),
+                            db=Depends(get_db)) -> dict:
+    return await TimetableService(db).clash_report(term_label=term_label)
+
+
 @router.get(
     "/timetable-slots", response_model=list[InstituteTimetableSlotOut],
     summary="Every recurring timetable slot in the institute, in one list — admin only",

@@ -68,8 +68,8 @@
       const key = t.getAttribute("data-tab");
       const panel = document.querySelector('[data-tab-panel="' + key + '"]');
       const hint = panel && panel.querySelector(".panel-hint, .content-subtitle, p");
-      out.push({ el: t, title: clean(t.textContent), text: (e.tabs && e.tabs[key]) || (hint ? clean(hint.textContent).slice(0, 260) : "Open this tab."),
-                 before: function () { t.click(); } });
+      out.push({ el: t, title: clean(t.textContent), text: (e.tabs && e.tabs[key]) || (hint ? clean(hint.textContent).slice(0, 400) : "Open this tab."),
+                 before: function () { t.click(); }, more: function () { return whatYouCanDo(panel); } });
     });
     if (tabs.length) out.push({ el: tabs[0], title: "Back to the start", text: "You can open any tab at any time. The page remembers the one you were on.", before: function () { tabs[0].click(); } });
 
@@ -85,13 +85,44 @@
     return out;
   }
 
+  // "In this tab you can: Add student, Export, ..." -- the visible buttons of a tab, read when the tab is open
+  function whatYouCanDo(panel) {
+    if (!panel) return [];
+    const words = [];
+    panel.querySelectorAll("button, a.role-btn").forEach(function (b) {
+      const w = clean(b.textContent);
+      if (visible(b) && w && w.length <= 40 && !/^[\d\s.,]+$/.test(w) && words.indexOf(w) === -1 && !b.closest("table, dialog")) words.push(w);
+    });
+    return words.length ? ["In this tab you can: " + words.slice(0, 8).join(", ") + "."] : [];
+  }
+
+  // The choice (tours on or off) and the pages already seen are kept on the account, so every device agrees.
+  let prefs = null;
+  async function loadPrefs() {
+    if (prefs) return prefs;
+    const r = await VA.fetchJson("/api/v1/onboarding/tours", { quiet: true });
+    prefs = r.ok && r.body ? r.body : { pref: "off", seen: [] };
+    return prefs;
+  }
+  function savePrefs(body) {
+    if (prefs) {
+      if (body.pref) prefs.pref = body.pref;
+      if (body.seen && prefs.seen.indexOf(body.seen) === -1) prefs.seen.push(body.seen);
+    }
+    return VA.fetchJson("/api/v1/onboarding/tours", { method: "POST", quiet: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+
   async function tour() {
     const own = document.getElementById("tw-tour-btn");        // a page with its own tour (the Timetable wizard)
     if (own) { own.click(); return; }
     if (!window.VistTour) await load("/static/js/tour.js");
-    window.VistTour.start(await steps(), { onEnd: function () { store.set(seenKey(), "1"); } });
+    const p = await loadPrefs();
+    window.VistTour.start(await steps(), {
+      onEnd: function () { savePrefs({ seen: path }); },
+      auto: p.pref === "on",
+      onAutoChange: function (on) { savePrefs({ pref: on ? "on" : "off" }); }
+    });
   }
-  function seenKey() { return "vist.tour.seen:" + (me && me.id) + ":" + path; }
 
   function tourButton() {
     const bar = document.querySelector(".content-topbar-right");
@@ -104,11 +135,34 @@
     bar.insertBefore(b, bar.firstChild);
   }
 
-  function autoTour() {
+  async function autoTour() {
     if (document.getElementById("tw-tour-btn")) return;            // that page starts its own
     if (path === "/dashboard/admin/welcome") return;                 // the first-run wizard explains itself
-    if (!params.get("tour") && store.get(seenKey())) return;
-    setTimeout(tour, 1500);        // after the page has drawn and any message that opens with it (the tour waits for it to close)
+    if (params.get("tour")) { setTimeout(tour, 1000); return; }      // "Show me how" links
+    const p = await loadPrefs();
+    if (p.pref === "off" || p.seen.indexOf(path) !== -1) return;
+    if (p.pref === "on") { setTimeout(tour, 1500); return; }        // after the page has drawn (the tour waits for any open message)
+    askOnce();
+  }
+
+  // Not asked yet: a small card, once for the account (not once per device or per sign-in).
+  function askOnce() {
+    if (document.getElementById("vg-ask")) return;
+    const box = document.createElement("div");
+    box.id = "vg-ask";
+    box.className = "vg-ask";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Guided tours");
+    box.innerHTML = '<strong>Take a quick tour of this page?</strong><p>A short guide shows what each part of a page is for. ' +
+      "Choose once: we remember it on every device. You can change it any time from the Tour button.</p>" +
+      '<div class="vg-ask-actions"><button type="button" class="role-btn small-btn" data-yes>Yes, show tours</button>' +
+      '<button type="button" class="role-btn secondary-btn small-btn" data-no>No thanks</button></div>';
+    document.body.appendChild(box);
+    box.querySelector("[data-yes]").addEventListener("click", function () { box.remove(); savePrefs({ pref: "on" }); tour(); });
+    box.querySelector("[data-no]").addEventListener("click", function () {
+      box.remove(); savePrefs({ pref: "off" });
+      VA.toast("Tours will not start by themselves. Press Tour on any page when you want one.");
+    });
   }
 
   // ------------------------------------------------------------------ what to do now

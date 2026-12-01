@@ -213,8 +213,12 @@
       { el: "#ss-table, #ss-show", title: "4. Classes & labs", text: "How many classes a week each section gets (its credit hours by default), whether it is a double lab period, and its home room.", before: function () { go("sections"); } },
       { el: "#tt-teachers", title: "5. Free times", text: "Mark the periods a teacher cannot teach, such as visiting faculty. Teachers can mark their own too.", before: function () { go("teachers"); } },
       { el: "#st-generate", title: "6. Make & publish", text: "Generate a draft, check it by class, teacher or room, move anything by hand, then Publish it from a date. Teachers, students and parents can be told.", before: function () { go("draft"); } },
+      { el: '[data-tab="clashes"]', title: "Check clashes", text: "Checks the whole running timetable for a room, teacher or class of students in two places at once, says why, and offers free times to move a class to.", before: function () { go("choose"); } },
       { el: "#tw-tour-btn", title: "That's it", text: "Take this tour again any time from here. The Help & manual page has the full guide.", before: function () { go("choose"); } }
-    ], { onEnd: function () { store.set(TOUR, "1"); } });
+    ], { onEnd: function () {
+      store.set(TOUR, "1");
+      VA.fetchJson("/api/v1/onboarding/tours", { method: "POST", quiet: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seen: location.pathname }) });
+    } });
   }
   $("tw-tour-btn").addEventListener("click", tour);
 
@@ -223,5 +227,12 @@
     if (document.querySelector("dialog[open]")) { if (tries < 120) setTimeout(function () { tourWhenFree(tries + 1); }, 500); return; }
     tour();
   }
-  loadTerms().then(function () { if (!store.get(TOUR)) setTimeout(function () { tourWhenFree(0); }, 800); });
+  // starts by itself only for someone who chose tours (kept on the account, the same on every device), once
+  loadTerms().then(async function () {
+    if (store.get(TOUR)) return;
+    const r = await VA.fetchJson("/api/v1/onboarding/tours", { quiet: true });
+    const p = r.ok && r.body ? r.body : { pref: "off", seen: [] };
+    if (p.pref !== "on" || (p.seen || []).indexOf(location.pathname) !== -1) return;
+    setTimeout(function () { tourWhenFree(0); }, 800);
+  });
 })();

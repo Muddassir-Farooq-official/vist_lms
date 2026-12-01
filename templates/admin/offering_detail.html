@@ -110,6 +110,7 @@
     <div class="form-actions two-span"><button type="submit" class="role-btn" id="add-slot-submit">Add Slot</button></div>
   </form>
   <p id="add-slot-error" class="dash-alert error" hidden></p>
+  <div id="add-slot-clash" class="clash-help" hidden></div>
   <dialog id="slot-change-dialog" class="modal" aria-labelledby="sc-title"><div class="modal-body">
     <h2 id="sc-title">Change this slot</h2>
     <p class="cc-meta" id="sc-current"></p>
@@ -121,6 +122,7 @@
     <div class="form-field"><label for="sc-room">Room</label><input type="text" id="sc-room" list="room-options" class="text-input" maxlength="50" /></div>
     <p class="dash-alert" id="sc-preview" hidden></p>
     <p class="dash-alert error" id="sc-error" role="alert" hidden></p>
+    <div id="sc-clash" class="clash-help" hidden></div>
     <div class="form-actions"><button type="button" class="role-btn" id="sc-save">Apply the change</button></div>
     <button type="button" class="back-link modal-close-btn" id="sc-close">Cancel</button>
   </div></dialog>
@@ -176,6 +178,7 @@
 {% block extra_scripts %}
 <script src="/static/js/teacher-picker.js"></script>
 <script src="/static/js/combine-offer.js"></script>
+<script src="/static/js/clash-help.js"></script>
 <script src="/static/js/admin-offering-detail.js" data-offering-id="{{ offering_id }}"></script>
 <script src="/static/js/combined-class.js" data-offering-id="{{ offering_id }}"></script>
 {% endblock %}
