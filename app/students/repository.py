@@ -57,11 +57,16 @@ class StudentRepository:
             # Exact-match first-class fields (roll number, CNIC) go through
             # index lookups; free-text name search assumes pg_trgm index in
             # production (see migration) rather than a blind LIKE '%x%'.
+            q = query.strip()
+            digits = "".join(ch for ch in q if ch.isdigit())
+            # a CNIC typed with or without dashes, a mobile typed as 03xx or +92 3xx, a roll number in any capitals
+            cnic_q = f"{digits[:5]}-{digits[5:12]}-{digits[12]}" if len(digits) == 13 and not any(c.isalpha() for c in q) else q
+            phone_q = ("0" + digits[2:]) if digits.startswith("92") and len(digits) == 12 else (digits if len(digits) == 11 else q)
             matches = [
                 name_search_condition(Student.first_name, Student.last_name, query),
-                Student.roll_number == query,
-                Student.cnic == query,
-                Student.contact_no == query,
+                func.upper(Student.roll_number) == q.upper(),
+                Student.cnic == cnic_q,
+                Student.contact_no.in_({q, phone_q, "+92" + phone_q[1:] if phone_q.startswith("0") else phone_q}),
                 func.upper(Student.reg_number) == " ".join(query.split()).upper(),     # university Reg No
             ]
             if guardians:

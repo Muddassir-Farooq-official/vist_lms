@@ -19,6 +19,7 @@ from app.fees.scholarship_service import OPENING_CODE
 from app.notifications.models import NotificationCategory
 from app.notifications.service import create_notification
 from app.students.models import Student, StudentStatus
+from app.core.csvtext import decode_csv
 
 STRUCTURE_NAME = "Previous dues (carried forward)"
 MAX_AMOUNT = Decimal("10000000")
@@ -150,7 +151,7 @@ class OpeningBalanceService:
     async def check_csv(self, content: bytes) -> list[dict]:
         """Read and check every row without saving anything. Columns: roll_number, amount, due_date, note (optional)."""
         try:
-            text = content.decode("utf-8-sig")
+            text = decode_csv(content)
         except UnicodeDecodeError:
             raise BusinessRuleViolationError("The file is not a text (CSV) file. Save it as CSV (UTF-8) and try again.")
         reader = csv.DictReader(io.StringIO(text))

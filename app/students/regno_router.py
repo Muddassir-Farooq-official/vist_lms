@@ -25,6 +25,7 @@ from app.core.database import get_db
 from app.core.dependencies import require_any_permission, require_permission
 from app.core.exceptions import ValidationAppError
 from app.students.models import Student, StudentStatus
+from app.core.csvtext import decode_csv
 
 router = APIRouter(prefix="/students", tags=["students"])
 regno_access = require_any_permission(Permissions.STUDENT_UPDATE, Permissions.RESULT_APPROVE)
@@ -182,7 +183,7 @@ async def import_reg_numbers(file: UploadFile, dry_run: bool = True, current_use
     if len(raw) > 2_000_000:
         raise ValidationAppError("The file is too big (at most 2 MB).")
     try:
-        text = raw.decode("utf-8-sig")
+        text = decode_csv(raw)
     except UnicodeDecodeError:
         raise ValidationAppError("Save the file as CSV UTF-8.")
     reader = csv.DictReader(io.StringIO(text))

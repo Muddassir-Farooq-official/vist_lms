@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.academics.models import AssessmentType, Enrollment, EnrollmentStatus, OfferingAssessment, ResultSheet, ResultSheetStatus, StudentMark
 from app.core.exceptions import AppError, BusinessRuleViolationError, ValidationAppError
+from app.core.csvtext import decode_csv
 
 FIXED = ["roll_number", "student_name"]
 
@@ -65,7 +66,7 @@ class MarksSheetService:
             raise BusinessRuleViolationError("These marks are submitted or published, so they cannot be uploaded. "
                                              "Published marks are corrected one at a time, with a reason.")
         try:
-            text = raw.decode("utf-8-sig")
+            text = decode_csv(raw)
         except UnicodeDecodeError:
             raise ValidationAppError("Save the file as CSV UTF-8.") from None
         reader = csv.reader(io.StringIO(text))

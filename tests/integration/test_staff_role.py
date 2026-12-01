@@ -34,7 +34,8 @@ async def test_a_staff_member_has_their_own_things_only(app_client, admin_user, 
     _eid, username = await _create_staff(app_client, db_session, cnic="73001-0000001-1")
     me = (await app_client.get("/api/v1/auth/me")).json()
     assert "STAFF" in me["roles"]
-    assert set(me["permissions"]) == {"application.submit", "task.use", "purchase.request", "complaint.submit"}
+    assert set(me["permissions"]) == {"application.submit", "task.use", "purchase.request", "complaint.submit",
+                                       "program.view", "course.view"}                      # the program/course lists (1.85)
 
     # Their own things work.
     for path in ("/api/v1/tasks/summary", "/api/v1/tasks/inbox", "/api/v1/applications/mine", "/api/v1/applications/types", "/api/v1/purchases/mine",
