@@ -10,6 +10,7 @@
   <button class="portal-tab" data-tab="people" role="tab" aria-selected="false"><span>People</span></button>
   <button class="portal-tab" data-tab="approvals" role="tab" aria-selected="false"><span>Approvals</span></button>
   <button class="portal-tab" data-tab="who" role="tab" aria-selected="false"><span>Who can&hellip;</span></button>
+  <button class="portal-tab" data-tab="requests" role="tab" aria-selected="false"><span>Requests <b class="ac-count" id="ac-req-count" hidden></b></span></button>
   <button class="portal-tab" data-tab="waiting" role="tab" aria-selected="false"><span>To confirm <b class="ac-count" id="ac-wait-count" hidden></b></span></button>
   <button class="portal-tab" data-tab="history" role="tab" aria-selected="false"><span>History</span></button>
 </div>
@@ -62,6 +63,14 @@
   <select id="ac-who-code" class="select-input" aria-label="Right"></select>
   <p class="cc-meta" id="ac-who-sum"></p>
   <div class="table-scroll"><table class="dash-table"><thead><tr><th>Person</th><th>Department</th><th>Has it?</th><th>Through</th></tr></thead><tbody id="ac-who"></tbody></table></div>
+</section>
+
+<!-- ============================================================ requests -->
+<section data-tab-panel="requests" class="sh-card" hidden>
+  <h2 class="panel-title">Staff asking for access</h2>
+  <p class="panel-hint">When staff open a page they cannot use, they can ask for it here. Choose how much (View, Edit, or Approve too) and for how long, then Give. They are told either way.</p>
+  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Asked</th><th>Page</th><th>Why</th><th>Give</th><th>For</th><th></th></tr></thead><tbody id="ac-requests"></tbody></table></div>
+  <p class="empty-state" id="ac-requests-empty" hidden>Nobody is asking for access.</p>
 </section>
 
 <!-- ============================================================ waiting -->

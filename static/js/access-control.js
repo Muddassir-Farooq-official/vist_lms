@@ -8,7 +8,7 @@
   const API = "/api/v1/access";
   const $ = function (id) { return document.getElementById(id); };
   const esc = function (v) { return VA.escapeHtml(v == null ? "" : String(v)); };
-  let data = null, role = null, draft = null, person = null, personRoles = null, ovDraft = null, onConfirm = null, scopeChoices = null;
+  let data = null, templates = [], role = null, draft = null, person = null, personRoles = null, ovDraft = null, onConfirm = null, scopeChoices = null;
 
   function msg(text, tone) {
     const el = $("ac-msg");
@@ -65,10 +65,17 @@
     fillWho();
     const again = keepRole && data.roles.find(function (x) { return x.id === keepRole; });
     if (again) openRole(again.id);
-    const copy = $("ac-new-copy");
-    copy.innerHTML = '<option value="">Nothing (choose rights next)</option>' + data.roles.filter(function (x) { return !x.locked; })
-      .map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>"; }).join("");
+    fillCopy();
     loadWaiting();
+    loadRequests();
+  }
+  function fillCopy() {
+    if (!data) return;
+    const copy = $("ac-new-copy");
+    copy.innerHTML = '<option value="">Nothing (choose rights next)</option>' +
+      (templates.length ? '<optgroup label="Ready-made roles">' + templates.map(function (t) { return '<option value="tpl:' + esc(t.key) + '">' + esc(t.name) + "</option>"; }).join("") + "</optgroup>" : "") +
+      '<optgroup label="Copy a role">' + data.roles.filter(function (x) { return !x.locked; })
+      .map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>"; }).join("") + "</optgroup>";
   }
 
   function drawRoles() {
@@ -300,6 +307,15 @@
     });
   }
 
+  // ready-made roles (Fee clerk, Admission desk, Receptionist): picking one fills the name and what it is for
+  VA.fetchJson(API + "/templates", { quiet: true }).then(function (r) { if (r.ok) { templates = r.body; fillCopy(); } });
+  function templateOf(v) { return v && v.indexOf("tpl:") === 0 ? templates.find(function (t) { return "tpl:" + t.key === v; }) : null; }
+  $("ac-new-copy").addEventListener("change", function () {
+    const t = templateOf(this.value);
+    if (!t) return;
+    if (!$("ac-new-name").value.trim()) $("ac-new-name").value = t.name;
+    if (!$("ac-new-about").value.trim()) $("ac-new-about").value = t.description;
+  });
   $("ac-new-role").addEventListener("click", function () {
     $("ac-new-form").reset();
     $("ac-new-err").hidden = true;
@@ -308,7 +324,9 @@
   });
   $("ac-new-form").addEventListener("submit", async function (e) {
     e.preventDefault();
-    const body = { name: $("ac-new-name").value.trim(), description: $("ac-new-about").value.trim() || null, copy_from: $("ac-new-copy").value || null, rights: [] };
+    const t = templateOf($("ac-new-copy").value);
+    const body = { name: $("ac-new-name").value.trim(), description: $("ac-new-about").value.trim() || null, copy_from: t ? null : ($("ac-new-copy").value || null),
+      rights: t ? t.rights : [] };
     const r = await VA.fetchJson(API + "/roles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) { $("ac-new-err").textContent = errOf(r, "Could not make the role."); $("ac-new-err").hidden = false; return; }
     $("ac-new-dialog").close();
@@ -620,6 +638,49 @@
     if (!r.ok) { msg(errOf(r, "Could not decide."), "error"); return; }
     msg(ok ? "Confirmed: the change is in effect." : "Rejected.", "ok");
     load(role && role.id);
+    loadHistory();
+  });
+
+  // ------------------------------------------------------------------ staff asking for access
+  function plusDays(n) { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+  async function loadRequests() {
+    const r = await VA.fetchJson(API + "/requests", { quiet: true });
+    if (!r.ok) return;
+    $("ac-req-count").textContent = r.body.length;
+    $("ac-req-count").hidden = !r.body.length;
+    $("ac-requests-empty").hidden = r.body.length > 0;
+    $("ac-requests").innerHTML = r.body.map(function (q) {
+      const lv = function (k, words) { return '<option value="' + k + '" title="' + esc(q.levels[k].join(", ")) + '">' + words + "</option>"; };
+      return '<tr data-req="' + esc(q.id) + '"><td>' + esc(VA.formatDateTime(q.at)) + "<br><strong>" + esc(q.name || "") + "</strong></td><td>" + esc(q.page) +
+        "<br><small>" + esc(q.module) + "</small></td><td>" + esc(q.reason || "") + "</td>" +
+        '<td><select class="select-input small-input" data-level aria-label="How much">' + lv("view", "View only") + lv("edit", "View and edit") +
+        (q.has_approve ? lv("approve", "Edit and approve") : "") + "</select></td>" +
+        '<td><select class="select-input small-input" data-for aria-label="For how long"><option value="">For good</option><option value="7">7 days</option>' +
+        '<option value="30">30 days</option><option value="date">Until a date…</option></select> <input type="date" class="text-input small-input" data-until hidden aria-label="Until"></td>' +
+        '<td class="nowrap"><button type="button" class="role-btn small-btn" data-give>Give</button> <button type="button" class="role-btn secondary-btn small-btn" data-refuse>Refuse</button></td></tr>';
+    }).join("");
+  }
+  $("ac-requests").addEventListener("change", function (e) {
+    const sel = e.target.closest("[data-for]");
+    if (sel) sel.parentElement.querySelector("[data-until]").hidden = sel.value !== "date";
+  });
+  $("ac-requests").addEventListener("click", async function (e) {
+    const give = e.target.closest("[data-give]"), refuse = e.target.closest("[data-refuse]");
+    if (!give && !refuse) return;
+    const tr = e.target.closest("[data-req]");
+    const body = { approve: !!give, level: tr.querySelector("[data-level]").value, until: null, note: null };
+    if (refuse) {
+      body.note = await VA.promptText("Why is it refused? (they are told)", "");
+      if (!body.note) return;
+    } else {
+      const f = tr.querySelector("[data-for]").value;
+      body.until = f === "date" ? (tr.querySelector("[data-until]").value || null) : f ? plusDays(Number(f)) : null;
+      if (f === "date" && !body.until) { msg("Choose the date it ends.", "error"); return; }
+    }
+    const r = await VA.fetchJson(API + "/requests/" + tr.getAttribute("data-req") + "/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) { msg(errOf(r, "Could not decide."), "error"); return; }
+    msg(give ? "Given: it works for them now." : "Refused; they are told.", "ok");
+    loadRequests();
     loadHistory();
   });
 

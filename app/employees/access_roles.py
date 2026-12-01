@@ -68,7 +68,7 @@ class AccessRoleService:
         wanted.discard(main or "")
         current = set(await self._codes(employee.user_id))
         target = wanted | ({main} if main else set())
-        to_add, to_remove = target - current, (current - target) - {Roles.STUDENT}
+        to_add, to_remove = target - current, (current - target) - {Roles.STUDENT, Roles.PARENT, Roles.ALUMNUS}
 
         if Roles.ADMIN in to_remove:
             if employee.user_id == actor_user_id:

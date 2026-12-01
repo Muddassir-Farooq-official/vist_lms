@@ -4521,3 +4521,9 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 .pc-items { margin: 0; padding-left: 16px; font-size: 0.86rem; text-align: left; }
 #pc-body td, [data-tab-panel="clearance"] th { text-align: left; }
 .pc-items small { color: var(--text-secondary); }
+
+/* Asking an administrator for a page (1.82) */
+.ask-access { flex-basis: 100%; max-width: 420px; margin: 8px auto 0; display: grid; gap: 8px; text-align: left; }
+.ask-access p { margin: 0; }
+.ask-access textarea { width: 100%; }
+.ask-access .ask-msg:empty { display: none; }

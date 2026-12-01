@@ -86,10 +86,11 @@ window.VIST_TOURS = {
       people: "One staff member: their extra roles (built-in or your own), single rights given or taken away (until a date if you like; taken away wins over every role), and Limit to: only some programs and/or departments.",
       approvals: "Who approves each kind of request: attendance after the window, leave, results, refunds, fines, fee waivers, timetables. Add a rule to say no approval is needed, or who approves (a role, one person, the head of the department, the course's teacher), optionally only for one role and from an amount. Try it shows who would decide.",
       who: "Pick a right to see everyone who can do it, and whether it comes from a role or their own right. Good for checking who can reverse payments or publish results.",
+      requests: "Staff who opened a page they cannot use and asked for it. Choose View only, View and edit, or Edit and approve, and for how long (for good, 7 or 30 days, or until a date), then Give. Refuse with a reason. They are told either way.",
       waiting: "Changes saved before one administrator became final can still be confirmed or rejected here.",
       history: "Every access change: who, when, what. Undo puts it back as it was."
     },
-    buttons: { "New role": "Make your own role. Give it a name, start from nothing or copy a role, then choose its rights.",
+    buttons: { "New role": "Make your own role. Give it a name, start from nothing, a ready-made role (Fee clerk, Admission desk, Receptionist) or a copy of a role, then adjust its rights.",
                "Check and save": "Shows exactly what will change, and for whom, before anything is saved." },
     steps: [{ el: "#ac-roles", title: "Built-in and your own roles", text: "The Administrator role always has everything and cannot be changed, so nobody can lock the institute out. A built-in role you changed shows 'changed'; Back to the standard undoes it." }]
   },

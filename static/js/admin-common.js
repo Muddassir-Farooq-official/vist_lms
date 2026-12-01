@@ -648,6 +648,28 @@ window.VistAdmin = (function () {
     });
   }
 
+  // Staff who open an administration page they cannot use can ask an administrator for it (Access control -> Requests).
+  function offerToAsk(holder, me) {
+    const roles = me.roles || [];
+    if (window.location.pathname.indexOf("/dashboard/admin/") !== 0 || !pageRights().length) return;
+    if (!roles.length || roles.every(function (r) { return ["STUDENT", "PARENT", "ALUMNUS"].indexOf(r) !== -1; })) return;
+    const box = document.createElement("div");
+    box.className = "ask-access";
+    box.innerHTML = '<p>Need this page for your work? Ask an administrator.</p>' +
+      '<textarea class="text-input" rows="2" maxlength="500" placeholder="What do you need it for?" aria-label="What do you need it for"></textarea>' +
+      '<div><button type="button" class="role-btn small-btn">Ask for access</button> <a class="secondary-btn role-btn small-btn" href="/">Back to my portal</a></div><p class="ask-msg" role="status"></p>';
+    holder.appendChild(box);
+    const say = box.querySelector(".ask-msg");
+    box.querySelector("button").addEventListener("click", async function () {
+      const reason = box.querySelector("textarea").value.trim();
+      if (reason.length < 5) { say.textContent = "Say what you need it for (a few words)."; return; }
+      const r = await fetchJson("/api/v1/access/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ page: window.location.pathname, reason: reason }) });
+      say.textContent = r.ok ? r.body.message : ((r.body && r.body.error && r.body.error.message) || "Could not send.");
+      if (r.ok) this.disabled = true;
+    });
+  }
+
   async function requireAdminSession() {
     const authGate = document.getElementById("auth-gate");
 
@@ -696,6 +718,7 @@ window.VistAdmin = (function () {
       if (authGate) {
         authGate.textContent =
           'This account ("' + (me.body.username || "unknown") + '") does not have access to this area.';
+        offerToAsk(authGate, me.body);
       }
       return null;
     }

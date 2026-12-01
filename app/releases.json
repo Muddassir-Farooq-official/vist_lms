@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.82.0",
+    "date": "2026-12-01",
+    "title": "Access control made easier",
+    "summary": "Ready-made roles, staff asking for the pages they need, and leavers' extra access removed automatically.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Access control → New role → Start from: ready-made Fee clerk, Admission desk and Receptionist roles. Pick one, adjust the ticks, save."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Access control → Requests: staff asking for a page. Give View only, View and edit, or Edit and approve, for good or for 7 days, 30 days or until a date; or refuse with a reason."
+      },
+      {
+        "kind": "new",
+        "for": "Staff",
+        "text": "Opened an administration page you cannot use? Press Ask for access and say why; you are told when an administrator decides."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Leavers: the day after their last working day, their extra roles and own rights are removed automatically, and you are told. Their account and records stay."
+      }
+    ]
+  },
+  {
     "version": "1.81.0",
     "date": "2026-12-01",
     "title": "One administrator is final, and custom roles that work",
