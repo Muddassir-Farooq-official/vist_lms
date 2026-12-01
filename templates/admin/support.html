@@ -1,0 +1,52 @@
+{% extends "admin/_base.html" %}
+{% block title %}Support{% endblock %}
+{% block page_title %}Support{% endblock %}
+{% block page_subtitle %}<div class="content-subtitle">Report a problem to your portal provider and follow their answers here. You get a notification when they reply.</div>{% endblock %}
+
+{% block content %}
+<section class="panel dash-panel">
+  <div class="dash-panel-head"><h2>Your reports</h2><button type="button" class="role-btn" id="sp-new">Report a problem</button></div>
+  <div id="sp-list"></div>
+  <p class="empty-state" id="sp-empty" hidden>No reports yet. Something not working? Press <b>Report a problem</b>.</p>
+</section>
+
+<dialog id="sp-modal" class="modal modal-wide" aria-labelledby="sp-title"><form class="modal-body" id="sp-form" novalidate>
+  <h2 id="sp-title">Report a problem</h2>
+  <div class="form-grid">
+    <div class="form-field"><label for="sp-subject">In a few words</label><input id="sp-subject" class="text-input" maxlength="160" placeholder="e.g. The fee receipt does not print" /></div>
+    <div class="form-field"><label for="sp-message">What happened? What did you expect?</label>
+      <textarea id="sp-message" class="text-input" rows="5" maxlength="4000" placeholder="Which page, which student or class, what you pressed, and what you saw."></textarea></div>
+    <div class="form-field"><label for="sp-page">Which page (optional)</label><input id="sp-page" class="text-input" maxlength="300" /></div>
+    <div class="form-field"><span class="field-label">Screenshot (optional)</span>
+      <p class="panel-hint">Press <b>PrtScn</b> (or Windows + Shift + S), then click here and press <b>Ctrl + V</b>. Or choose a picture.</p>
+      <div class="sp-paste" id="sp-paste" tabindex="0">Click here, then Ctrl + V</div>
+      <input type="file" id="sp-file" accept="image/png,image/jpeg,image/webp" />
+      <img id="sp-shot" alt="" hidden />
+    </div>
+  </div>
+  <p class="form-error" id="sp-err" hidden></p>
+  <div class="modal-actions"><button type="button" class="ghost-btn" id="sp-cancel">Cancel</button><button type="submit" class="role-btn">Send</button></div>
+</form></dialog>
+
+<dialog id="sp-view" class="modal modal-wide" aria-labelledby="sv-title"><div class="modal-body">
+  <h2 id="sv-title"></h2>
+  <div id="sv-body"></div>
+  <form id="sv-form"><div class="form-field"><label for="sv-text">Add to it</label><textarea id="sv-text" class="text-input" rows="3" maxlength="4000"></textarea></div>
+    <p class="form-error" id="sv-err" hidden></p>
+    <div class="modal-actions"><button type="button" class="ghost-btn" id="sv-close">Close</button><button type="button" class="ghost-btn" id="sv-solved">It is solved</button><button type="submit" class="role-btn">Send</button></div></form>
+</div></dialog>
+<style>
+.sp-item { border: 1px solid var(--border, #e4e7ec); border-radius: 10px; padding: 12px 14px; margin: 8px 0; cursor: pointer; }
+.sp-item small { display: block; color: var(--muted, #667085); }
+.sp-paste { border: 2px dashed var(--border, #d0d5dd); border-radius: 10px; padding: 14px; text-align: center; color: var(--muted, #667085); margin: 6px 0; }
+#sp-shot, .sv-shot { max-width: 100%; max-height: 320px; border: 1px solid var(--border, #e4e7ec); border-radius: 8px; margin-top: 8px; }
+.sv-msg { border-left: 3px solid #98a2b3; padding: 6px 10px; margin: 10px 0; white-space: pre-wrap; }
+.sv-msg.provider { border-left-color: #12b76a; background: #f6fef9; }
+.sp-pill { font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eceef2; margin-left: 6px; }
+.sp-pill.OPEN { background: #fff4d6; color: #8a5a00; } .sp-pill.ANSWERED { background: #e3f4ec; color: #1f6f54; }
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/support.js"></script>
+{% endblock %}

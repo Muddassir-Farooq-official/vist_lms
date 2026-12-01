@@ -52,6 +52,12 @@ CREATE TABLE IF NOT EXISTS payments (
   institute_id INTEGER NOT NULL, received_on TEXT NOT NULL, amount TEXT NOT NULL, method TEXT NOT NULL, reference TEXT,
   note TEXT, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tickets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, institute_id INTEGER NOT NULL REFERENCES institutes(id) ON DELETE CASCADE,
+  remote_id TEXT NOT NULL, number INTEGER NOT NULL, subject TEXT NOT NULL, status TEXT NOT NULL, page TEXT, browser TEXT,
+  screenshot TEXT, messages TEXT NOT NULL, remote_updated_at TEXT, created_at TEXT, synced_at TEXT NOT NULL,
+  UNIQUE (institute_id, remote_id)
+);
 CREATE TABLE IF NOT EXISTS customers (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, contact_person TEXT, phone TEXT, email TEXT, address TEXT,
   notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL

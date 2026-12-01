@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.79.0",
+    "date": "2026-11-30",
+    "title": "Report a problem to your portal provider",
+    "summary": "Administrators can report a problem to their portal provider from System → Support, with a screenshot, and follow the answer there.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "System → Support → Report a problem: say what happened, paste a screenshot (Ctrl + V), and send it to your portal provider. Their answer appears on the same page, and you get a notification when they reply."
+      }
+    ]
+  },
+  {
     "version": "1.78.0",
     "date": "2026-11-29",
     "title": "Backups and the server are looked after by your provider",

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Support</h1><p class="muted" id="sp-sub">Problems your institutes' administrators reported (their Support page). You are alerted for each new one.</p></div>
+  <div class="actions"><label class="check"><input type="checkbox" id="sp-open" checked /> Open only</label><button type="button" class="ghost" id="sp-reload">Check now</button></div>
+</section>
+<div class="two">
+  <section class="card"><ul class="list" id="sp-list"></ul></section>
+  <section class="card" id="sp-one"><p class="muted">Pick a ticket.</p></section>
+</div>
+{% endblock %}

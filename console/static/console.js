@@ -640,6 +640,40 @@
     drawDocs();
   }
 
+  // ================================================================ support
+  if (page === "support") {
+    const TST = { OPEN: ["bad", "Waiting for you"], ANSWERED: ["warn", "Answered"], CLOSED: ["ok", "Solved"] };
+    let sel = null;
+    async function drawTickets(refresh) {
+      const r = await api("GET", "/api/support?refresh=" + (refresh ? "1" : "") + "&open_only=" + ($("#sp-open").checked ? "1" : ""));
+      $("#sp-sub").textContent = r.waiting + " waiting for your answer.";
+      $("#sp-list").innerHTML = r.items.map(function (t) {
+        const x = TST[t.status] || ["none", t.status], last = t.messages[t.messages.length - 1] || {};
+        return '<li class="link" data-t="' + t.id + '"><b>#' + t.number + " " + esc(t.subject) + '</b> <span class="pill ' + x[0] + '">' + x[1] + "</span>" +
+          "<small>" + esc(t.institute) + " · " + esc(ago(t.remote_updated_at)) + " · " + esc((last.text || "").slice(0, 90)) + "</small></li>";
+      }).join("") || '<li class="muted">No tickets.</li>';
+    }
+    async function drawOne(id) {
+      const t = await api("GET", "/api/support/" + id); sel = t;
+      $("#sp-one").innerHTML = "<h2>#" + t.number + " " + esc(t.subject) + "</h2><p class=\"muted small\">" + esc(t.institute) + (t.page ? " · page: " + esc(t.page) : "") + (t.browser ? " · " + esc(t.browser.slice(0, 80)) : "") + "</p>" +
+        t.messages.map(function (m) { return '<div class="tk-msg ' + esc(m.from) + '"><b>' + esc(m.from === "provider" ? "You" : m.by) + "</b> <small>" + esc(ago(m.at)) + "</small><br>" + esc(m.text) + "</div>"; }).join("") +
+        (t.screenshot && /^data:image\/(png|jpeg|webp);base64,/.test(t.screenshot) ? '<img class="tk-shot" alt="Screenshot" src="' + esc(t.screenshot) + '">' : "") +
+        '<form id="tk-form" class="stack"><label>Your answer<textarea name="text" rows="4" maxlength="4000" required></textarea></label>' +
+        '<label class="check"><input type="checkbox" name="close" /> Mark it solved</label><p class="alert bad" id="tk-err" hidden></p>' +
+        '<div class="row-end"><button type="submit" class="primary">Send to the institute</button></div></form>';
+      $("#tk-form").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        try { await api("POST", "/api/support/" + sel.id + "/reply", formData(e.target)); toast("Sent. Their administrators are notified."); await drawOne(sel.id); drawTickets(false); }
+        catch (err) { $("#tk-err").textContent = err.message; $("#tk-err").hidden = false; }
+      });
+    }
+    $("#sp-list").addEventListener("click", function (e) { const li = e.target.closest("[data-t]"); if (li) drawOne(li.getAttribute("data-t")); });
+    $("#sp-open").addEventListener("change", function () { drawTickets(false); });
+    $("#sp-reload").addEventListener("click", function () { drawTickets(true); });
+    drawTickets(true);
+    setInterval(function () { drawTickets(true); }, 60000);
+  }
+
   // ================================================================ updates
   const UST = { UPDATED: ["ok", "Updated"], UPDATING: ["warn", "Updating"], ROLLED_BACK: ["warn", "Put back"], FAILED: ["bad", "Failed"] };
   function uPill(s) { const x = UST[s] || ["none", s || "—"]; return '<span class="pill ' + x[0] + '">' + esc(x[1]) + "</span>"; }

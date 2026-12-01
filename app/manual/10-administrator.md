@@ -242,6 +242,16 @@ These are under **Settings → More tools** (and the menu's search), not in the 
 - **Sign-in codes**: anyone given money or control rights here (not only administrators) must use two-step sign-in, while Settings → Sign-in security has it switched on. They are signed out when given such a right, and their next sign-in asks them to set it up.
 - **History**: every change with who and when; **Undo** puts it back.
 
+### Support: reporting a problem
+
+**System → Support → Report a problem** sends a problem straight to your portal provider:
+
+1. Say in a few words what is wrong, then what happened and what you expected (which page, which student or class, what you pressed).
+2. Optional but very helpful: a screenshot. Press **PrtScn** (or **Windows + Shift + S**), click the dashed box and press **Ctrl + V**, or choose a picture.
+3. **Send**. Your provider is told at once.
+
+The answer appears on the same page, and you get a notification. You can add to a report (for example "still not working"), or press **It is solved**. Only administrators can report problems; staff tell their administrator.
+
 ### Backups and the server
 
 Your portal provider looks after the server for you: the nightly backups (encrypted, off the server, with a restore test every month), the server's disk, memory and HTTPS certificate, and updates. They are told straight away if anything goes wrong. To get a complete copy of your data, ask your provider: they can prepare one for you at any time.
