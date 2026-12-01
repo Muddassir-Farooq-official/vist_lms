@@ -161,6 +161,8 @@ Press **Publish…**, choose the date the new timetable starts (next Monday by d
 
 **Timetable safety checks**: a teacher's **Free times** (periods they cannot teach) block a class placed by hand, as they do for the smart timetable. Some things are allowed but usually avoided: the course twice in one day, the teacher over their classes-a-day limit, or a lab section in a room that is not a lab. For these you are asked for a reason, which is kept on record. **Check clashes** lists them under *To check*. **Changing a section's dates** (on the section or in Courses) first shows how many classes will be added (from today on) and removed. Classes already held, or with a topic, files or a cover, are never removed. New dates or a new section letter that would clash are refused, with the reason. **Giving a class to a substitute** who is not free then (their own class, another cover, exam duty or leave) needs a note.
 
+**Ending leave early**: on Staff attendance → Leave, approved leave that has not ended has **End early…**. Choose the first day back and say why: from that day they are expected at work, their proposed substitutes are withdrawn, and the leave counts only the days before (from the first day, it is cancelled). They are told.
+
 **What is free** (a tab on the Timetable): tick the term(s) and press **Show**. Each period shows how many rooms and teachers are free. Click it to see which rooms (with seats) and which teachers (least busy first; teachers who marked that period unavailable are left out) are free, e.g. to find a cover teacher or a room for an extra class. Choose **a class's free periods** to see one class's free periods in the week.
 
 Not used in School mode: a school's subjects are not counted in credit hours.

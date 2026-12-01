@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.87.0",
+    "date": "2026-12-01",
+    "title": "Module audit 3: attendance and staff leave",
+    "summary": "Class attendance, substitutes and staff attendance checked; approved leave can now be ended early.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Staff attendance → Leave: End early… on approved leave (back early, or approved by mistake). From the day you choose they are expected at work again, their proposed substitutes are withdrawn, the leave counts only the days before, and they are told. From the first day, the whole leave is cancelled."
+      }
+    ]
+  },
+  {
     "version": "1.86.0",
     "date": "2026-12-01",
     "title": "Module audit 2: programs, courses and the calendar",

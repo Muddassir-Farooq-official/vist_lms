@@ -32,9 +32,12 @@
           : x.kind === "SICK" ? '<div class="cc-meta">No medical note</div>' : "") + "</td><td>" + esc(left) + "</td><td>" + esc(STATUS[x.status] || x.status) + (x.decision_note ? "<div class=\"cc-meta\">" + esc(x.decision_note) + "</div>" : "") +
         "</td><td>" + (x.status === "REQUESTED" ? '<button type="button" class="role-btn small-btn" data-ok="' + esc(x.id) + '">Approve</button> ' +
           '<button type="button" class="secondary-btn small-btn" data-other="' + esc(x.id) + '">Approve as…</button> ' +
-          '<button type="button" class="danger-btn small-btn" data-no="' + esc(x.id) + '">Refuse</button>' : "") + "</td></tr>";
+          '<button type="button" class="danger-btn small-btn" data-no="' + esc(x.id) + '">Refuse</button>'
+          : x.status === "APPROVED" && x.last_day >= todayIso() ? '<button type="button" class="secondary-btn small-btn" data-end="' + esc(x.id) + '">End early…</button>' : "") + "</td></tr>";
     }).join("");
   }
+
+  function todayIso() { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
 
   // "Approve as...": a small dialog with a dropdown of the kinds (e.g. casual beyond the allowance -> unpaid).
   function pickKind(x) {
@@ -63,7 +66,22 @@
     load();
   }
   $("lv-body").addEventListener("click", async function (e) {
-    const ok = e.target.closest("[data-ok]"), other = e.target.closest("[data-other]"), no = e.target.closest("[data-no]");
+    const ok = e.target.closest("[data-ok]"), other = e.target.closest("[data-other]"), no = e.target.closest("[data-no]"), end = e.target.closest("[data-end]");
+    if (end) {
+      // back early, or approved by mistake: from a day on they are expected at work again
+      const x = rows.find(function (r) { return r.id === end.getAttribute("data-end"); });
+      const from = await VA.ask({ title: "End " + x.employee_name + "'s leave early", intro: "From this day on they are expected at work; their proposed substitutes are withdrawn.",
+        label: "First day back at work", input: "date", value: todayIso(), ok: "Next" });
+      if (!from) return;
+      const why = await VA.ask({ title: "Why?", label: "Reason (the person is told)", input: "textarea", min: 5, ok: "End leave" });
+      if (why == null) return;
+      const r = await VA.fetchJson("/api/v1/staff-attendance/leave/" + x.id + "/end", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from_day: from, reason: why }) });
+      if (!r.ok) { VA.toast(message(r.body, "Could not end the leave."), "error"); return; }
+      VA.toast(r.body.status === "CANCELLED" ? "Leave cancelled." : "Leave now ends on " + day(r.body.last_day) + ".");
+      load();
+      return;
+    }
     if (ok) {
       const x = rows.find(function (r) { return r.id === ok.getAttribute("data-ok"); });
       if (await VA.confirm("Approve " + (KIND[x.kind] || "").toLowerCase() + " leave for " + x.employee_name + ", " + x.days + " working day(s)?", "Approve")) decide(x.id, { approve: true });
