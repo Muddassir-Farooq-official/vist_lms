@@ -32,7 +32,7 @@
       if (canManage) {
         const b = document.createElement("button"); b.type = "button"; b.className = "role-btn small-btn secondary-btn"; b.textContent = "Remove";
         b.addEventListener("click", async function () {
-          if (!(await VA.confirm("Remove “" + e.title + "” from the calendar? Classes already cancelled and staff days already excused stay as they are."))) return;
+          if (!(await VA.confirm("Remove “" + e.title + "” from the calendar? " + (e.kind === "HOLIDAY" ? "From today on, the classes it cancelled come back and staff are expected at work on those days. Past days stay as they were." : "")))) return;
           const x = await VA.fetchJson("/api/v1/calendar/" + e.id, { method: "DELETE" });
           if (!x.ok) return VA.toast((x.body && x.body.error && x.body.error.message) || "Could not remove it.", "error");
           VA.toast("Removed."); load();

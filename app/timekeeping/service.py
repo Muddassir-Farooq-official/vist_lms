@@ -282,6 +282,17 @@ class TimekeepingService:
         await self.audit.log(actor_user_id=actor_id, action="timekeeping.holiday", entity_type="staff_attendance", entity_id=None, metadata={"day": str(day), "reason": reason, "employees": count})
         return count
 
+    async def unholiday(self, day: date, reason: str) -> int:
+        """A holiday removed from the calendar: the day is a working day again for everyone it excused (nobody else's
+        excuse, e.g. approved leave, is touched)."""
+        rows = (await self.session.execute(select(StaffAttendance).where(
+            StaffAttendance.work_date == day, StaffAttendance.excused.is_(True), StaffAttendance.excuse_reason == reason[:200]))).scalars().all()
+        for row in rows:
+            row.excused, row.excuse_reason = False, None
+            self._recompute(row)
+        await self.session.flush()
+        return len(rows)
+
     async def excuse_range(self, employee_id: uuid.UUID, first: date, last: date, reason: str, *, actor_id: uuid.UUID) -> int:
         """Approved leave: every day from `first` to `last` is excused for this employee (no absence, no late marks). Marks already made are kept."""
         emp = await self._employee(employee_id)

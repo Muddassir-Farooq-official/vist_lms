@@ -127,10 +127,13 @@ class ClassResultService:
             raise ResourceNotFoundError("Program not found.")
         if program.total_semesters and semester >= program.total_semesters:
             raise BusinessRuleViolationError(f"Semester {semester} is the last of {program.code}: these students finish the program; there is no next semester.")
+        from app.students.models import StudentStatus
+
         moved, skipped = [], []
         for sid in student_ids:
             st = await self.session.get(Student, sid)
-            if st is None or st.program_id != program_id or st.current_semester != semester:
+            # only students studying now move up: suspended, dropped and graduated students stay where they are
+            if st is None or st.program_id != program_id or st.current_semester != semester or st.status != StudentStatus.ACTIVE:
                 skipped.append(str(sid))
                 continue
             st.current_semester = semester + 1

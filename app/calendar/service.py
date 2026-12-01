@@ -99,13 +99,40 @@ class CalendarService:
             await create_notification(self.session, user_id=uid, category=NotificationCategory.ANNOUNCEMENT, title=f"{e.kind.title()}: {e.title}",
                                       message=when + (f". {e.details}" if e.details else ""), link=None)
 
-    async def delete(self, event_id: uuid.UUID, *, actor_id: uuid.UUID) -> None:
+    async def delete(self, event_id: uuid.UUID, *, actor_id: uuid.UUID) -> dict:
         e = await self.session.get(CalendarEvent, event_id)
         if e is None:
             raise ResourceNotFoundError("Calendar entry not found.")
         before = _out(e)
+        restored = await self._undo_holiday(e) if e.kind == "HOLIDAY" else {}
         await self.session.delete(e)
         await self.session.flush()
         await self.audit.log(actor_user_id=actor_id, action="calendar.event_removed", entity_type="calendar_event", entity_id=event_id,
-                             before={k: str(v) for k, v in before.items()},
-                             metadata={"note": "Classes already cancelled and staff days already excused stay as they are; restore them one by one if needed."})
+                             before={k: str(v) for k, v in before.items()}, metadata=restored or None)
+        return restored
+
+    async def _undo_holiday(self, e: CalendarEvent) -> dict:
+        """A holiday taken off the calendar: from today on, the classes it cancelled are back on and the staff days it
+        excused are working days again -- unless another holiday still covers that day. Past days stay as they were."""
+        from app.academics.models import ClassSession, ClassSessionStatus
+        from app.core.clock import institute_today
+
+        reason = f"Holiday: {e.title}"
+        out = {"classes_restored": 0, "staff_days_restored": 0}
+        d = max(e.start_date, institute_today())
+        while d <= e.end_date:
+            others = (await self.session.execute(select(CalendarEvent).where(
+                CalendarEvent.id != e.id, CalendarEvent.kind == "HOLIDAY", CalendarEvent.start_date <= d, CalendarEvent.end_date >= d))).scalars().all()
+            if e.for_students and not any(o.for_students for o in others):
+                for cs in (await self.session.execute(select(ClassSession).where(
+                        ClassSession.session_date == d, ClassSession.status == ClassSessionStatus.CANCELLED,
+                        ClassSession.cancelled_reason == reason))).scalars():
+                    cs.status, cs.cancelled_reason = ClassSessionStatus.SCHEDULED, None
+                    out["classes_restored"] += 1
+            if e.for_staff and not any(o.for_staff for o in others):
+                from app.timekeeping.service import TimekeepingService
+
+                out["staff_days_restored"] += await TimekeepingService(self.session).unholiday(d, reason)
+            d += timedelta(days=1)
+        await self.session.flush()
+        return out

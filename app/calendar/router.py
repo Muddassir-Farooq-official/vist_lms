@@ -48,6 +48,6 @@ async def add(payload: EventIn, current_user: CurrentUser = Depends(manage), db=
     return await CalendarService(db).create(data, actor_id=current_user.id)
 
 
-@router.delete("/{event_id}", status_code=204, summary="Remove a calendar entry (cancelled classes and excused staff days stay as they are)")
+@router.delete("/{event_id}", status_code=204, summary="Remove a calendar entry (a holiday: its classes and staff working days from today on come back)")
 async def remove(event_id: uuid.UUID, current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> None:
     await CalendarService(db).delete(event_id, actor_id=current_user.id)
