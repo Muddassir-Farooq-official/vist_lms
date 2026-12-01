@@ -116,7 +116,7 @@ fi
 console="not set up on this server"
 if [ "$MODE" = all ] && [ -f "${LMS_CONSOLE_DIR:-/opt/lms-console}/console.env" ]; then
   if [ "$(id -u)" = "0" ] && bash scripts/server/sites.sh console-restart >/dev/null 2>&1; then console="OK"
-  else console="did not restart (run: sudo bash scripts/server/sites.sh console-restart)"; fi
+  else console="restarts by itself within a minute (the server's every-minute job)"; fi
 fi
 [ "$MODE" = all ] && bash scripts/server/rollout.sh cleanup >/dev/null 2>&1 || true
 

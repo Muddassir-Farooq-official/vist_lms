@@ -203,6 +203,7 @@ def summary(db: DB, inst: dict) -> dict:
             "modules_on": len(mods) if mods is not None else len(ALL), "modules_total": len(ALL),
             "expires_on": inst.get("expires_on"), "read_only": bool(inst.get("read_only")),
             "licence_state": lic.get("state"), "licence_synced": _synced(db, inst, lic),
+            "setup": d.get("setup"),
             "problems": [{"kind": k, "message": m} for k, m in problems_for(inst, snap)]}
 
 

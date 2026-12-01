@@ -15,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
 from app.licence.catalog import ALL
-from console import alerts, auth, billing, control, documents, service, support, updates
+from console import alerts, auth, billing, control, documents, linking, service, support, updates
 from console.config import ConsoleSettings
 from console.db import DB, now
 
@@ -625,6 +625,19 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
             return await support.reply(db, tid, body.text.strip(), body.close)
         except service.InstituteError as e:
             raise HTTPException(502, f"The institute did not answer: {e}") from e
+    # ------------------------------------------------------------------ API: add from this server
+    @app.get("/api/server-portals")
+    async def server_portals() -> dict:
+        added = await linking.pickup(db)
+        return {"ready": (updates.folder() / "portals.txt").is_file(), "portals": linking.portals(db), "added": added}
+
+    @app.post("/api/server-portals/{name}/link")
+    async def link_portal(name: str) -> dict:
+        try:
+            rid = linking.ask(db, name)
+        except updates.UpdateError as e:
+            raise HTTPException(422, str(e)) from e
+        return {"id": rid}
 
     # ------------------------------------------------------------------ API: control of one institute
     async def via(fn, *a, **kw):

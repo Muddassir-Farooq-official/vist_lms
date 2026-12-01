@@ -125,6 +125,12 @@ async def round_once(db: DB, public_url: str = "") -> dict:
     """Read every institute, update the open problems and send what is new or resolved."""
     sent, opened, closed = 0, 0, 0
     seen: set[str] = set()
+    try:
+        from console import linking
+
+        await linking.pickup(db)                              # institutes the server handed over ("Add from this server")
+    except Exception as e:                                   # noqa: BLE001 - never stop the health checks
+        db.log("link.failed", f"{type(e).__name__}: {e}"[:300])
     for inst in db.all("SELECT * FROM institutes ORDER BY name"):
         snap = await service.refresh(db, inst)
         for kind, msg in service.problems_for(inst, snap):
