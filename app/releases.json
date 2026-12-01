@@ -9,6 +9,16 @@
         "kind": "new",
         "for": "Administrators",
         "text": "Staff attendance → Leave: End early… on approved leave (back early, or approved by mistake). From the day you choose they are expected at work again, their proposed substitutes are withdrawn, the leave counts only the days before, and they are told. From the first day, the whole leave is cancelled."
+      },
+      {
+        "kind": "fixed",
+        "for": "Staff given a custom role",
+        "text": "Someone whose work is a custom role (e.g. Admission officer) now lands on the administration pages they were given when they sign in — they used to see an empty staff portal or \"no portal for your role\". View as opens those pages too."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Choosing a teacher who is busy at a section's times now names the class in the way with readable times (\"PHY101 (Fall 2026, section A) on Tuesday 11:00 AM–12:00 PM\"), lists teachers who are free at all the section's times with a Choose button each, and says the class can also be moved first."
       }
     ]
   },

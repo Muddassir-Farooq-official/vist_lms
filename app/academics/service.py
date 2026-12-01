@@ -1866,16 +1866,42 @@ class TimetableService:
         """Before (re)assigning a teacher to an offering that already has
         timetable slots: none of those slots may overlap the teacher's other
         classes."""
+        clashes = await self._teacher_clashes(offering, teacher_id)
+        if not clashes:
+            return
+        from app.employees.models import Employee
+
+        e = await self.session.get(Employee, teacher_id)
+        who = f"{e.first_name} {e.last_name}".strip() if e else "That teacher"
+        # who IS free at every one of this section's times (teachers, least busy first is the list above the box)
+        free = []
+        from app.timetabling.workload import WorkloadService
+
+        for t in await WorkloadService(self.session).teachers():
+            if t.id == teacher_id or t.id == offering.assigned_teacher_id:
+                continue
+            if not await self._teacher_clashes(offering, t.id):
+                free.append({"id": str(t.id), "name": f"{t.first_name} {t.last_name}".strip()})
+            if len(free) >= 5:
+                break
+        msg = f"{who} already teaches " + "; and ".join(c["text"] for c in clashes) + "."
+        msg += (" Free at this section's times: " + ", ".join(f["name"] for f in free[:3]) + "." if free
+                else " No other teacher is free at all of this section's times.")
+        msg += " Or first move this section's class to another time (its Timetable: Change)."
+        raise BusinessRuleViolationError(msg, details={"clashes": clashes, "free_teachers": free})
+
+    async def _teacher_clashes(self, offering: CourseOffering, teacher_id: uuid.UUID) -> list[dict]:
+        """This section's weekly classes that `teacher_id` cannot take: they teach another class then."""
         from app.academics.combined import same_group
 
+        out = []
         for slot in await self.slot_repo.list_for_offering(offering.id):
             for other_slot, other in await self._live_neighbours(offering, slot.day_of_week, slot.start_time, slot.end_time, slot.id):
                 if other.id != offering.id and not same_group(offering, other) and other.assigned_teacher_id == teacher_id:
-                    raise BusinessRuleViolationError(
-                        f"That teacher already teaches on {slot.day_of_week.value} "
-                        f"{other_slot.start_time}\u2013{other_slot.end_time}; it clashes with this offering's "
-                        f"{slot.start_time}\u2013{slot.end_time} slot."
-                    )
+                    when = f"{slot.day_of_week.value.title()} {_hm(other_slot.start_time)}\u2013{_hm(other_slot.end_time)}"
+                    out.append({"when": when, "with": await self._what(other),
+                                "text": f"{await self._what(other)} on {when}, the same time as this section's class"})
+        return out
 
     async def student_clash(
         self, student_id: uuid.UUID, offering: CourseOffering, ignore_enrollment_id: uuid.UUID | None = None

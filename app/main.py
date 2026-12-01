@@ -1034,7 +1034,7 @@ async def health_ready() -> JSONResponse:
 
 
 @app.get("/", include_in_schema=False)
-async def landing_page(request: Request, reauth: int = 0):
+async def landing_page(request: Request, reauth: int = 0, db=Depends(get_db)):
     """The one sign-in page for every role. Someone who already has a valid
     session is sent straight to their portal instead of being shown the form
     again. `?reauth=1` is used when a portal has just rejected the session, so
@@ -1045,6 +1045,15 @@ async def landing_page(request: Request, reauth: int = 0):
             try:
                 claims = decode_access_token(token)
                 destination = home_for_roles(claims.get("roles", []), bool(claims.get("must_change_password")))
+                if destination is None or destination == "/dashboard/staff":
+                    # a custom role's person (no portal of their own): the administration pages they were given
+                    import uuid as _uuid
+
+                    from app.access.resolve import effective
+                    from app.auth.redirects import admin_home_for
+
+                    _r, _p, extra = await effective(db, _uuid.UUID(str(claims["sub"])))
+                    destination = admin_home_for(extra) or destination
                 if destination:
                     return RedirectResponse(destination, status_code=302)
             except Exception:  # expired / tampered token -> just show the form

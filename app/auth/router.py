@@ -105,8 +105,17 @@ async def _signed_in(db, response: Response, service: AuthService, user, tokens,
         permissions=list(perms),
         must_change_password=user.must_change_password,
         email_verification_required=must_verify,
-        redirect_to=home_for_roles(roles, user.must_change_password, must_verify),
+        redirect_to=await _landing(db, user, roles, must_verify),
     )
+
+
+async def _landing(db, user, roles, must_verify: bool) -> str | None:
+    """Where to go after signing in: their portal, or the administration pages their custom role gives them."""
+    from app.access.resolve import effective
+    from app.auth.redirects import home_with_extra
+
+    _r, _p, extra = await effective(db, user.id)
+    return home_with_extra(roles, extra, user.must_change_password, must_verify)
 
 
 class _TwoFactorCodeIn(BaseModel):
@@ -335,7 +344,9 @@ async def verify_email_code(payload: _CodeIn, request: Request,
 
     _no_viewer(current_user)
     out = await EmailVerificationService(db).verify(current_user.id, payload.code, ip=client_ip(request))
-    out["redirect_to"] = home_for_roles(current_user.roles, current_user.must_change_password) or "/"
+    from app.auth.redirects import home_with_extra
+
+    out["redirect_to"] = home_with_extra(current_user.roles, current_user.extra_permissions, current_user.must_change_password) or "/"
     return out
 
 

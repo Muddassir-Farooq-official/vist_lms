@@ -280,10 +280,9 @@ class WorkloadService:
             lo, hi, _own = ranges[t.id]
             clash = None
             if my_slots and t.id != o.assigned_teacher_id:
-                try:
-                    await tt.assert_teacher_free_for_offering(o, t.id)
-                except BusinessRuleViolationError as e:
-                    clash = e.message
+                busy = await tt._teacher_clashes(o, t.id)          # short words for the list: "Teaches PHY101 (...) on Tuesday 11:00 AM-12:00 PM"
+                if busy:
+                    clash = "Teaches " + "; ".join(f"{c['with']} on {c['when']}" for c in busy[:2]) + " (same time)"
                 if clash is None and t.id in avail:
                     blocked = set(avail[t.id].blocked or [])
                     if any(f"{s.day_of_week.value}|{s.period_id}" in blocked for s in my_slots):
