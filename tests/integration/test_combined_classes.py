@@ -14,11 +14,16 @@ from app.attendance.models import AttendanceRecord
 from app.core.config import settings
 from app.employees.models import Employee
 from tests.integration.test_announcements import _staff
-from tests.integration.test_attendance_and_grading import (SLOT_DAY_OF_WEEK, TERM_END, TERM_START, _create_and_activate_student,
-                                                         _get_or_create_period, _login, _login_admin)
+from tests.integration.test_attendance_and_grading import (_create_and_activate_student, _get_or_create_period, _login,
+                                                         _login_admin)
 
 pytestmark = pytest.mark.asyncio
 A = "/api/v1/academics"
+# A term still running (classes of an ended semester no longer clash with anything): started a week ago, 9 weeks long.
+_DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
+TERM_START = date.today() - timedelta(days=7)
+TERM_END = TERM_START + timedelta(weeks=9)
+SLOT_DAY_OF_WEEK = _DAYS[TERM_START.weekday()]
 
 
 @pytest.fixture(autouse=True)

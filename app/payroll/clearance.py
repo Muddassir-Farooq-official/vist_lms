@@ -159,6 +159,11 @@ class ClearanceService:
             end = left_on
         now = now or institute_now()
         today = now.date()
+        hired = getattr(emp, "hire_date", None)
+        if hired is not None and hired > end:                  # not working here yet that month: nothing can hold it
+            return {"month": month, "month_label": month_label(month), "teacher": bool(teacher), "clear": True, "excused": None, "items": []}
+        if hired is not None and hired > start:                # joined during the month: counted from their first day
+            start = hired
         if left_on is not None and left_on < start:
             return {"month": month, "month_label": month_label(month), "teacher": bool(teacher), "clear": True, "excused": None,
                     "items": [], "left_on": left_on}
@@ -273,7 +278,17 @@ class ClearanceService:
             r = await self.check(emp, run.month, teacher=cur["teacher"])
             out["held"].append({"month": run.month, "month_label": month_label(run.month), "reason": slip.held_reason,
                                 "items": r["items"], "now_clear": r["clear"] or bool(r["excused"])})
-        out["show"] = bool(out["held"]) or (bool(cur["items"]) and not cur["excused"] and today.day >= out["warn_from_day"])
+        # Last month, while its payroll is not made yet (the 1st until the accounts office runs it): this is when it matters
+        # most, so it is shown every day, whatever the warn-from day.
+        out["previous"] = None
+        prev = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+        made = (await self.session.execute(select(PayrollRun.id).where(PayrollRun.month == prev, PayrollRun.status != PayrollStatus.CANCELLED)
+                                           .limit(1))).scalar_one_or_none()
+        if made is None:
+            p = await self.check(emp, prev, teacher=cur["teacher"])
+            if p["items"] and not p["excused"]:
+                out["previous"] = p
+        out["show"] = bool(out["held"]) or bool(out["previous"]) or (bool(cur["items"]) and not cur["excused"] and today.day >= out["warn_from_day"])
         return out
 
 

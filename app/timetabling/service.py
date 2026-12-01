@@ -205,6 +205,8 @@ class SmartTimetableService:
             other = others.get(s.course_offering_id)
             if other is None or not any(self.tt._ranges_overlap(other, ld) for ld in leads):
                 continue
+            if await self.tt._term_ended(other):           # an ended semester no longer holds rooms or teachers
+                continue
             day = s.day_of_week.value
             if day not in per_day:
                 continue

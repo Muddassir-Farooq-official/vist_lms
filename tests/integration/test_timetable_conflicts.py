@@ -12,7 +12,8 @@ pytestmark = pytest.mark.asyncio
 ADMIN = {"username": "admin_test", "password": "AdminPass123!"}
 
 _DAY_NAMES = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
-TERM_START = date(2026, 1, 5)
+# A term that is still running (an ended semester's classes no longer clash with anything): a Monday a week ahead.
+TERM_START = date.today() + timedelta(days=7 + (7 - date.today().weekday()) % 7)
 TERM_END = TERM_START + timedelta(weeks=9)
 SLOT_DAY_OF_WEEK = _DAY_NAMES[TERM_START.weekday()]
 OTHER_DAY_OF_WEEK = _DAY_NAMES[(TERM_START.weekday() + 1) % 7]
@@ -403,3 +404,38 @@ class TestPerSessionOverride:
             f"/api/v1/attendance/sessions/{session_id}/mark", json={"present_student_ids": [], "late_note": "test"}
         )
         assert mark_resp.status_code == 422
+
+class TestEndedSemesters:
+    """A semester that has ended (its end date is past, or its term is closed on the Terms page) no longer holds its
+    rooms or teachers: the next semester's classes may use them."""
+
+    async def test_an_ended_semester_does_not_clash(self, app_client, admin_user, db_session):
+        from app.academics.models import CourseOffering
+        from app.academics.terms import AcademicTerm, TermStatus
+
+        await _login_admin(app_client)
+        teacher = await _create_teacher(app_client, db_session, code="ENDED-T", cnic="70001-0000099-1")
+        _c, live = await _create_offering(app_client, code="LIVE1", teacher_id=teacher)
+        _c, old = await _create_offering(app_client, code="OLD1", teacher_id=teacher)
+        assert (await _create_slot(app_client, old, room="Hall 9")).status_code == 201
+        clash = await _create_slot(app_client, live, room="Hall 9")
+        assert clash.status_code == 422                                           # both running: the room is taken
+        # the old one's semester ended last month: the room and the teacher are free again
+        o = await db_session.get(CourseOffering, __import__("uuid").UUID(old))
+        o.term_label, o.term_start_date, o.term_end_date = "Spring 2026", date.today() - timedelta(days=150), date.today() - timedelta(days=30)
+        await db_session.commit()
+        assert (await _create_slot(app_client, live, room="Hall 9")).status_code == 201
+
+    async def test_a_closed_term_does_not_clash(self, app_client, admin_user, db_session):
+        from app.academics.models import CourseOffering
+        from app.academics.terms import AcademicTerm, TermStatus
+
+        await _login_admin(app_client)
+        _c, live = await _create_offering(app_client, code="LIVE2")
+        _c, old = await _create_offering(app_client, code="OLD2")
+        o = await db_session.get(CourseOffering, __import__("uuid").UUID(old))
+        o.term_label = "Closed term"
+        db_session.add(AcademicTerm(label="Closed term", status=TermStatus.CLOSED))
+        await db_session.commit()
+        assert (await _create_slot(app_client, old, room="Hall 8")).status_code == 201
+        assert (await _create_slot(app_client, live, room="Hall 8")).status_code == 201       # dates still running, but closed

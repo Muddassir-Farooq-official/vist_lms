@@ -1274,6 +1274,7 @@ class TimetableService:
         self._links_memo: dict = {}
         self._enrolled_memo: dict = {}
         self._day_memo: dict = {}
+        self._ended_memo: dict = {}
         self._offering_memo: dict = {}
         self._batch_memo: dict = {}
         self.audit = AuditService(session)
@@ -1324,8 +1325,27 @@ class TimetableService:
             other = await self._offering(slot.course_offering_id)
             if other is None or not self._ranges_overlap(offering, other):
                 continue
+            if other.id != offering.id and await self._term_ended(other):
+                continue                                   # a semester that has ended no longer holds its rooms or teachers
             out.append((slot, other))
         return out
+
+    async def _term_ended(self, offering: CourseOffering) -> bool:
+        """Has this offering's semester ended? Its end date is past, or its term is closed (Terms page)."""
+        from app.core.clock import institute_today
+
+        if offering.term_end_date is not None and offering.term_end_date < institute_today():
+            return True
+        key = (offering.term_label or "").strip().lower()
+        if key not in self._ended_memo:
+            from sqlalchemy import func, select
+
+            from app.academics.terms import AcademicTerm, TermStatus
+
+            term = (await self.session.execute(select(AcademicTerm).where(func.lower(AcademicTerm.label) == key))).scalars().first()
+            self._ended_memo[key] = term is not None and (term.status == TermStatus.CLOSED or (
+                term.end_date is not None and term.end_date < institute_today()))
+        return self._ended_memo[key]
 
     async def _term_batch(self, label: str):
         """Which batch (program, semester) a term is for: the program/semester set on the registered term, else the

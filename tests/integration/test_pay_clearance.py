@@ -229,3 +229,30 @@ async def test_someone_who_left_without_notice_is_not_paid_so_nothing_is_held(ap
     await db_session.commit()
     a = _row((await app_client.get(f"{PR}/clearance", params={"month": str(PREV)})).json(), team, "a")
     assert a["status"] == "NOT_CLEAR" and a.get("not_paid") is None, a
+
+
+async def test_last_month_is_shown_before_the_payroll_is_made(app_client, admin_user, db_session, monkeypatch):
+    """From the 1st until the accounts office makes last month's payroll, the dialog shows last month's open items every
+    day (whatever the warn-from day); once the payroll is made, its holds take over. Someone hired after that month is not asked."""
+    from app.employees.models import Employee
+
+    monkeypatch.setattr(settings, "pay_clearance_on", 1)
+    monkeypatch.setattr(settings, "pay_clearance_warn_from_day", 31)          # the current month would never show
+    team, _ids = await _setup(app_client, db_session, admin_user)
+    await _as(app_client, team, "a")
+    me = (await app_client.get(f"{PR}/clearance/me")).json()
+    assert me["show"] and me["previous"]["month"] == str(PREV) and not me["held"]
+    assert {i["key"] for i in me["previous"]["items"]} >= {"ATTENDANCE", "TOPICS"}
+    # the payroll for last month is made: from now on it is "held", not "previous"
+    await _as(app_client, team, "officer")
+    assert (await app_client.post(f"{PR}/runs", json={"month": str(PREV)})).status_code in (200, 201)
+    await _as(app_client, team, "a")
+    me = (await app_client.get(f"{PR}/clearance/me")).json()
+    assert me["previous"] is None and me["held"] and me["show"]
+    # hired after last month: nothing of it is theirs
+    emp = await db_session.get(Employee, uuid.UUID(team["b"]["id"]))
+    emp.hire_date = THIS + timedelta(days=1)
+    await db_session.commit()
+    from app.payroll.clearance import ClearanceService
+    r = await ClearanceService(db_session).check(emp, PREV)
+    assert r["clear"] and r["items"] == []
