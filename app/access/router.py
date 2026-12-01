@@ -220,3 +220,51 @@ async def my_pages(current_user: CurrentUser = Depends(get_current_user)) -> dic
     if "ADMIN" in current_user.roles:
         return {"all": True, "pages": []}
     return {"all": False, "pages": sorted(p for p, rights in catalog.page_rights().items() if held & set(rights))}
+
+
+# ---------------------------------------------------------------------- 1.82: ready-made roles, asking for access
+@router.get("/templates", summary="Ready-made roles to start from (Fee clerk, Admission desk, Receptionist)")
+async def role_templates(current_user: CurrentUser = Depends(admin)) -> list[dict]:
+    from app.access.ease import templates
+
+    return templates()
+
+
+class AskIn(BaseModel):
+    page: str = Field(min_length=5, max_length=200)          # the /dashboard/admin/... address they opened
+    reason: str = Field(min_length=5, max_length=500)
+
+
+@router.post("/ask", status_code=201, summary="Ask an administrator for a page of the administration's portal (staff)")
+async def ask_for_access(body: AskIn, current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    from app.access.ease import request_access
+
+    return await request_access(db, current_user, path=body.page, reason=body.reason)
+
+
+@router.get("/ask/mine", summary="My requests for access, newest first")
+async def my_access_requests(current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> list[dict]:
+    from app.access.ease import my_requests
+
+    return await my_requests(db, uuid.UUID(str(current_user.id)))
+
+
+@router.get("/requests", summary="Staff asking for access, waiting for an administrator")
+async def access_requests(current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> list[dict]:
+    from app.access.ease import requests_waiting
+
+    return await requests_waiting(db)
+
+
+class RequestDecideIn(BaseModel):
+    approve: bool
+    level: str | None = Field(default="view", pattern="^(view|edit|approve)$")
+    until: date | None = None                                  # empty = for good
+    note: str | None = Field(default=None, max_length=300)
+
+
+@router.post("/requests/{request_id}/decide", summary="Give the access asked for (View / Edit / Approve, until a date or for good) or refuse it")
+async def decide_access_request(request_id: uuid.UUID, body: RequestDecideIn, current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
+    from app.access.ease import decide_request
+
+    return await decide_request(db, request_id, approve=body.approve, level=body.level, until=body.until, note=body.note, actor_id=current_user.id)

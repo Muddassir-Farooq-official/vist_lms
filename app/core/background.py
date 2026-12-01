@@ -91,6 +91,10 @@ async def send_due(session: AsyncSession, *, time_budget: float = 20) -> dict:
 
     async with session.begin_nested():
         await end_date_round(session)                                    # access given until a date: 2 days' notice, once; never raises
+    from app.access.ease import leaver_round
+
+    async with session.begin_nested():
+        await leaver_round(session)                                      # after a leaver's last day: extra roles and own rights removed; never raises
     from app.reports.morning import morning_round
 
     await morning_round(session)                                         # from 8 AM Mon-Sat: the administrators' morning summary; never raises

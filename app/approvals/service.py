@@ -29,10 +29,11 @@ LABELS = {
     "CLASS_REQUEST": "Make-up or extra class",
     "PAYMENT_MOVE": "Move a payment to the right fee",
     "ACCESS_CHANGE": "Access change",
+    "ACCESS_REQUEST": "Access asked for",
     "TIMETABLE_PUBLISH": "Publish a timetable",
 }
 # Confirmed on Settings -> Access control by another administrator, not on the Approvals page.
-HIDDEN_KINDS = ("ACCESS_CHANGE",)
+HIDDEN_KINDS = ("ACCESS_CHANGE", "ACCESS_REQUEST")   # ACCESS_REQUEST: staff asking for a page (app/access/ease.py)
 EXECUTORS: dict[str, Callable[[AsyncSession, ApprovalRequest, uuid.UUID], Awaitable[dict]]] = {}
 
 
