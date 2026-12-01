@@ -94,7 +94,8 @@ async def test_combining_shares_the_teacher_the_timetable_and_the_marks_scheme(a
     # a new slot on one section is made on the other too; removing it on the other removes both
     p11 = await _get_or_create_period(app_client, "11:00:00", "12:00:00")
     assert (await app_client.post(f"{A}/offerings/{oa}/timetable-slots",
-                                  json={"day_of_week": SLOT_DAY_OF_WEEK, "period_id": p11, "room": "Hall 1"})).status_code == 201
+                                  json={"day_of_week": SLOT_DAY_OF_WEEK, "period_id": p11, "room": "Hall 1",
+                                        "override_reason": "Second class that day on purpose"})).status_code == 201
     b_slots = (await db_session.execute(select(TimetableSlot).where(TimetableSlot.course_offering_id == uuid.UUID(ob)))).scalars().all()
     assert len(b_slots) == 2
     eleven = next(s for s in b_slots if s.start_time.hour == 11)

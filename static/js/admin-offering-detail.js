@@ -134,6 +134,23 @@
     termDatesSuccess.hidden = true;
     termDatesSaveBtn.disabled = true;
 
+    // what the new dates do to the classes, before saving (classes already held are never touched)
+    const dates = { term_start_date: termStartInput.value || null, term_end_date: termEndInput.value || null };
+    if (dates.term_start_date && dates.term_end_date && (dates.term_start_date !== termDates.start || dates.term_end_date !== termDates.end)) {
+      const pv = await VA.fetchJson("/api/v1/academics/offerings/" + OFFERING_ID + "/dates-preview", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dates) });
+      if (!pv.ok) {
+        termDatesSaveBtn.disabled = false;
+        termDatesError.textContent = extractErrorMessage(pv.body, "These dates cannot be used.");
+        termDatesError.hidden = false;
+        return;
+      }
+      if ((pv.body.added || pv.body.removed || pv.body.kept_cancelled) && !(await VA.confirm(
+        "With these dates: " + pv.body.added + " class(es) will be added (from today on), " + pv.body.removed + " removed" +
+        (pv.body.kept_cancelled ? ", " + pv.body.kept_cancelled + " cancelled but kept (they have a topic, files or a cover)" : "") +
+        ". Classes already held stay as they are. Save?", "Save dates"))) { termDatesSaveBtn.disabled = false; return; }
+    }
+
     const result = await VA.fetchJson("/api/v1/academics/offerings/" + OFFERING_ID, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -151,6 +168,8 @@
       return;
     }
     termDatesSuccess.hidden = false;
+    termDates = { start: termStartInput.value || null, end: termEndInput.value || null };
+    loadClassSessions();
   });
 
   syllabusUploadBtn.addEventListener("click", async function () {
@@ -268,16 +287,21 @@
     addSlotSuccess.hidden = true;
     document.getElementById("add-slot-clash").hidden = true;
 
-    const result = await VA.fetchJson("/api/v1/academics/offerings/" + OFFERING_ID + "/timetable-slots", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        day_of_week: document.getElementById("ts-day").value,
-        room: document.getElementById("ts-room").value.trim(),
-        period_id: tsPeriodSelect.value,
-        starts_from: document.getElementById("ts-from-field").hidden ? null : (document.getElementById("ts-from").value || null),
-      }),
-    });
+    const slotBody = {
+      day_of_week: document.getElementById("ts-day").value,
+      room: document.getElementById("ts-room").value.trim(),
+      period_id: tsPeriodSelect.value,
+      starts_from: document.getElementById("ts-from-field").hidden ? null : (document.getElementById("ts-from").value || null),
+    };
+    const post = function () {
+      return VA.fetchJson("/api/v1/academics/offerings/" + OFFERING_ID + "/timetable-slots", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(slotBody) });
+    };
+    let result = await post();
+    if (!result.ok && window.VistClash) {
+      const why = await window.VistClash.reasonFor(result.body);      // a warning they may override with a reason
+      if (why) { slotBody.override_reason = why; result = await post(); }
+    }
 
     addSlotSubmit.disabled = false;
 
@@ -344,11 +368,17 @@
     const err = document.getElementById("sc-error"), btn = this;
     err.hidden = true;
     btn.disabled = true;
-    const r = await VA.fetchJson("/api/v1/academics/timetable-slots/" + scSlot.id + "/change", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ from_date: document.getElementById("sc-from").value, day_of_week: document.getElementById("sc-day").value,
-        period_id: document.getElementById("sc-period").value, room: document.getElementById("sc-room").value.trim() }),
-    });
+    const chBody = { from_date: document.getElementById("sc-from").value, day_of_week: document.getElementById("sc-day").value,
+      period_id: document.getElementById("sc-period").value, room: document.getElementById("sc-room").value.trim() };
+    const send = function () {
+      return VA.fetchJson("/api/v1/academics/timetable-slots/" + scSlot.id + "/change", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(chBody) });
+    };
+    let r = await send();
+    if (!r.ok && window.VistClash) {
+      const why = await window.VistClash.reasonFor(r.body);
+      if (why) { chBody.override_reason = why; r = await send(); }
+    }
     btn.disabled = false;
     if (!r.ok) {
       err.textContent = extractErrorMessage(r.body, "Could not change this slot."); err.hidden = false;

@@ -201,6 +201,15 @@
     const body = { section_label: $("eo-section").value.trim(), capacity: cap === "" ? null : parseInt(cap, 10),
       term_start_date: $("eo-start").value || null, term_end_date: $("eo-end").value || null, is_open_for_enrollment: $("eo-open").checked };
     $("eo-submit").disabled = true;
+    if (body.term_start_date && body.term_end_date && (body.term_start_date !== editingOffering.term_start_date || body.term_end_date !== editingOffering.term_end_date)) {
+      const pv = await VA.fetchJson("/api/v1/academics/offerings/" + editingOffering.id + "/dates-preview", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ term_start_date: body.term_start_date, term_end_date: body.term_end_date }) });
+      if (!pv.ok) { $("eo-submit").disabled = false; $("eo-error").textContent = extractErrorMessage(pv.body, "These dates cannot be used."); $("eo-error").hidden = false; return; }
+      if ((pv.body.added || pv.body.removed || pv.body.kept_cancelled) && !(await VA.confirm("With these dates: " + pv.body.added + " class(es) added (from today on), " +
+        pv.body.removed + " removed" + (pv.body.kept_cancelled ? ", " + pv.body.kept_cancelled + " cancelled but kept" : "") + ". Classes already held stay. Save?", "Save"))) {
+        $("eo-submit").disabled = false; return;
+      }
+    }
     const r = await VA.fetchJson("/api/v1/academics/offerings/" + editingOffering.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     $("eo-submit").disabled = false;
     if (!r.ok) { $("eo-error").textContent = extractErrorMessage(r.body, "Could not save."); $("eo-error").hidden = false; return; }

@@ -5,7 +5,7 @@
   "use strict";
   const VA = window.VistAdmin;
   const esc = function (v) { return VA.escapeHtml(v == null ? "" : String(v)); };
-  const WORD = { room: "Room taken", teacher: "Teacher busy", students: "Students busy", enrolled: "Enrolled students busy" };
+  const WORD = { room: "Room taken", teacher: "Teacher busy", students: "Students busy", enrolled: "Enrolled students busy", unavailable: "Teacher unavailable", limit: "Over a limit", sameday: "Twice in a day", lab: "Not a lab" };
 
   function show(holder, body, onPick) {
     const d = body && body.error && body.error.details;
@@ -30,5 +30,15 @@
     return true;
   }
 
-  window.VistClash = { show: show };
+  // A warning that may be overridden (the course twice in a day, the teacher's daily limit, a lab outside a lab):
+  // ask for the reason. Resolves to the reason, or null when it was not a warning or they cancelled.
+  async function reasonFor(body) {
+    const d = body && body.error && body.error.details;
+    if (!d || !d.needs_reason) return null;
+    const text = (d.warnings || []).map(function (w) { return w.message; }).join(" ");
+    const why = await VA.ask({ title: "Place it anyway?", intro: text, label: "Why (kept on record)", ok: "Place anyway", min: 5 });
+    return why ? String(why).trim() : null;
+  }
+
+  window.VistClash = { show: show, reasonFor: reasonFor };
 })();

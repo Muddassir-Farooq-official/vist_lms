@@ -216,6 +216,7 @@ class TimetableSlotCreateRequest(BaseModel):
     room: str = Field(min_length=1, max_length=50)
     # Added in the middle of a term: classes only from this day on (empty = the whole term, as before).
     starts_from: date | None = None
+    override_reason: str | None = Field(default=None, max_length=300)   # why to place it despite a warning (twice a day, limit, not a lab)
 
 
 class TimetableSlotChangeRequest(BaseModel):
@@ -223,6 +224,7 @@ class TimetableSlotChangeRequest(BaseModel):
     period_id: uuid.UUID
     day_of_week: DayOfWeek
     room: str = Field(min_length=1, max_length=50)
+    override_reason: str | None = Field(default=None, max_length=300)
 
 
 class TimetableSlotOut(BaseModel):
