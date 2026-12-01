@@ -4,7 +4,8 @@ Each module has three levels (View, Edit, Approve) plus "Advanced" for single ri
 includes View. Approve is separate (a principal may approve without editing). Some rights only make sense for the person
 themselves (a student's own fees, a teacher's own assignments, anyone's own requests): they come with the built-in
 roles and are not handed out here (OWN_USE). Two rights stay with Administrator only and are never handed out
-(LOCKED). Money and control rights need a second administrator to confirm (SENSITIVE).
+(LOCKED). Money and control rights (SENSITIVE) are marked, noted in the activity log when given, and need the
+sign-in code (two-step) of whoever holds them.
 """
 from __future__ import annotations
 
@@ -27,9 +28,9 @@ MODULES: list[dict] = [
      "pages": ["timetable"]},
     {"key": "attendance", "label": "Attendance & classes", "about": "Class attendance, locking it, correction requests, substitute teachers, teacher progress and course feedback.",
      "view": [P.ATTENDANCE_VIEW, P.ACADEMIC_OVERSIGHT], "edit": [P.ATTENDANCE_MARK, P.ATTENDANCE_LOCK],
-     "approve": [P.ATTENDANCE_CORRECTION_DECIDE], "pages": ["attendance", "progress", "substitutes", "feedback"]},
+     "approve": [P.ATTENDANCE_CORRECTION_DECIDE], "support": [P.STUDENT_LOOKUP], "pages": ["attendance", "progress", "substitutes", "feedback"]},
     {"key": "exams", "label": "Exams & results", "about": "Datesheets, seating, marks, result approval and publishing.",
-     "view": [], "support": [P.PROGRAM_VIEW, P.COURSE_VIEW, P.ENROLLMENT_VIEW],
+     "view": [], "support": [P.PROGRAM_VIEW, P.COURSE_VIEW, P.ENROLLMENT_VIEW, P.STUDENT_LOOKUP],
      "edit": [P.EXAM_SCHEDULE_MANAGE, P.MARKS_ENTER, P.RESULT_HISTORY_IMPORT],
      "approve": [P.RESULT_APPROVE, P.MARKS_PUBLISH],
      "pages": ["results", "result-sheets", "datesheets", "seating", "paper-files", "supplementary", "obe"]},
@@ -55,7 +56,7 @@ MODULES: list[dict] = [
     {"key": "library", "label": "Library", "about": "Catalogue, issue and return.",
      "view": [P.LIBRARY_VIEW], "edit": [P.LIBRARY_ISSUE, P.LIBRARY_MANAGE], "approve": [], "pages": ["library"]},
     {"key": "hostel", "label": "Hostel & transport", "about": "Rooms, boarders, buses and routes.",
-     "view": [P.HOSTEL_VIEW], "edit": [P.HOSTEL_MANAGE, P.TRANSPORT_MANAGE], "approve": [], "pages": ["hostel", "transport"]},
+     "view": [P.HOSTEL_VIEW], "edit": [P.HOSTEL_MANAGE, P.TRANSPORT_MANAGE], "approve": [], "support": [P.STUDENT_LOOKUP], "pages": ["hostel", "transport"]},
     {"key": "store", "label": "Store & assets", "about": "Stock, issuing items, fixed assets.",
      "view": [P.INVENTORY_VIEW, P.ASSET_VIEW], "edit": [P.INVENTORY_MANAGE, P.INVENTORY_ADJUST, P.ASSET_MANAGE], "approve": [P.ASSET_APPROVE],
      "pages": ["inventory", "assets"]},
@@ -84,7 +85,7 @@ LOCKED = frozenset({P.ROLE_MANAGE, P.VIEW_AS})
 OWN_USE = frozenset({P.APPLICATION_SUBMIT, P.ENROLLMENT_SELF, P.ASSIGNMENT_SUBMIT, P.ASSIGNMENT_MANAGE, P.ALUMNI_SELF, P.COMPLAINT_SUBMIT,
                      P.TASK_USE, P.LIBRARY_REQUEST, P.FINE_REQUEST, P.PURCHASE_REQUEST, P.PARENT_VIEW, P.STUDENT_VIEW})
 
-# Money and control: giving these (to a role or a person) needs a second administrator to confirm.
+# Money and control: marked on Access control, noted in the activity log when given, two-step sign-in for holders.
 SENSITIVE = frozenset({
     P.PAYMENT_REVERSE, P.FEE_REFUND_APPROVE, P.FINE_WAIVE, P.CHARGES_APPROVE, P.SCHOLARSHIP_MANAGE, P.OPENING_BALANCE_ADD, P.FEE_MANAGE,
     P.ACCOUNT_APPROVE, P.ACCOUNT_RECORD, P.APPROVALS_DECIDE, P.PAYROLL_MANAGE, P.PAYROLL_APPROVE, P.SALARY_MANAGE, P.BONUS_MANAGE,

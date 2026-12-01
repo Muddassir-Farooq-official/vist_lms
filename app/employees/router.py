@@ -872,7 +872,6 @@ async def set_access_roles(employee_id: uuid.UUID, payload: AccessRolesIn,
     from app.access.service import AccessService
     from app.employees.access_roles import AccessRoleService
 
-    # through Access control's rules: kept in its history (undo), and giving the Administrator role or money rights
-    # waits for a second administrator
+    # through Access control's rules: kept in its history (undo); works at once
     result = await AccessService(db).set_person_roles(employee_id, payload.extra_roles, actor_id=current_user.id)
     return {**await AccessRoleService(db).get(employee_id), **{k: v for k, v in result.items() if k != "done"}, "saved": result.get("done", True)}

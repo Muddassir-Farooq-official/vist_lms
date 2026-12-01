@@ -2,7 +2,7 @@
 {% block allowed_roles %}ADMIN{% endblock %}
 {% block title %}Access control{% endblock %}
 {% block page_title %}Access control{% endblock %}
-{% block page_subtitle %}<div class="content-subtitle">Who can do what. Change what each role can do, make your own roles, and give or take single rights for one person (until a date if you like). Money and control rights wait for a second administrator. Every change is kept and can be undone.</div>{% endblock %}
+{% block page_subtitle %}<div class="content-subtitle">Who can do what. Change what each role can do, make your own roles, and give or take single rights for one person (until a date if you like). Changes work as soon as you save them. Every change is kept and can be undone.</div>{% endblock %}
 
 {% block content %}
 <div class="portal-tabs" role="tablist" data-auto-tabs>
@@ -66,8 +66,8 @@
 
 <!-- ============================================================ waiting -->
 <section data-tab-panel="waiting" class="sh-card" hidden>
-  <h2 class="panel-title">Waiting for a second administrator</h2>
-  <p class="panel-hint">Giving money or control rights, or the Administrator role, is saved here until another administrator confirms it. The one who asked cannot confirm their own change.</p>
+  <h2 class="panel-title">Older changes still waiting</h2>
+  <p class="panel-hint">Changes now work as soon as an administrator saves them. Changes saved before that, still waiting here, can be confirmed or rejected by any administrator.</p>
   <div class="table-scroll"><table class="dash-table"><thead><tr><th>Asked</th><th>Change</th><th>Gives</th><th></th></tr></thead><tbody id="ac-waiting"></tbody></table></div>
   <p class="empty-state" id="ac-waiting-empty" hidden>Nothing is waiting.</p>
 </section>

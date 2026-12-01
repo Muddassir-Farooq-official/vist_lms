@@ -70,7 +70,7 @@ async def test_withdrawal_refund_full_cycle(app_client, admin_user, db_session):
     assert acct["summary"]["remaining"] == 0
 
 
-async def test_overpayment_refund_and_requester_cannot_approve_own(app_client, admin_user, db_session):
+async def test_overpayment_refund_and_one_administrator_decides_their_own_request(app_client, admin_user, db_session):
     sid, _user, aid, acc = await _setup(app_client, db_session, "78001-0000002-2", total=10000, n=2, paid=10000)
     await _login_admin(app_client)
     # a scholarship after payment cannot add credit (it only reduces unpaid instalments), so there is nothing to refund
@@ -79,16 +79,7 @@ async def test_overpayment_refund_and_requester_cannot_approve_own(app_client, a
     wo = await app_client.post(F, json={"fee_assignment_id": aid, "kind": "OVERPAYMENT", "amount": 100, "write_off": 100, "reason": "Overpayment with write-off"})
     assert wo.status_code == 422 and "Withdrawal" in wo.text
     own = (await app_client.post(F, json={"fee_assignment_id": aid, "kind": "WITHDRAWAL", "amount": 2000, "write_off": 2000, "reason": "Admin raised it"})).json()
-    selfie = await app_client.post(f"{F}/{own['id']}/decision", json={"approve": True})
-    assert selfie.status_code == 403 and "cannot approve" in selfie.text
-    # another administrator rejects it, with a reason
-    from tests.integration.test_exam_controller import _exam_user
-
-    user2, pw2 = await _exam_user(app_client, db_session)
-    await _login_admin(app_client)
-    emp = (await app_client.get("/api/v1/employees", params={"q": user2})).json()["items"][0]["id"]
-    assert (await app_client.put(f"/api/v1/employees/{emp}/access-roles", json={"extra_roles": ["ADMIN"]})).status_code == 200
-    await _login(app_client, user2, pw2)
+    # one approval is final: the administrator who asked decides it (here: rejects, with a reason)
     assert (await app_client.post(f"{F}/{own['id']}/decision", json={"approve": False})).status_code == 422     # reason needed
     rej = await app_client.post(f"{F}/{own['id']}/decision", json={"approve": False, "note": "Not covered by policy"})
     assert rej.json()["status"] == "REJECTED"

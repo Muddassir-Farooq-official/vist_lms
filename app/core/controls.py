@@ -28,17 +28,7 @@ async def ensure_another_admin(session: AsyncSession, user_id: uuid.UUID) -> Non
 
 
 async def four_eyes(session: AsyncSession, actor_id, made_by: Iterable, permission: str, message: str) -> bool:
-    """Whoever did the work should not approve it.
-
-    Returns False when the actor did not do the work. If the actor did, another active person holding `permission`
-    must decide instead (raises `message`); when the actor is the ONLY such person, they may proceed and True is
-    returned so the caller can record that it was a sole-approver decision (work must never get stuck).
-    """
-    if actor_id is None or str(actor_id) not in {str(m) for m in made_by if m is not None}:
-        return False
-    from app.access.resolve import users_with_permission
-
-    others = len(await users_with_permission(session, permission, exclude=actor_id))
-    if others:
-        raise BusinessRuleViolationError(message)
-    return True
+    """One approval is final (owner decision, 1.81): whoever holds the right decides, even on work they did themselves;
+    nobody waits for a second administrator. Returns True when the actor also did the work, so the caller records that
+    in the activity log (who prepared it and who approved it stay visible)."""
+    return actor_id is not None and str(actor_id) in {str(m) for m in made_by if m is not None}

@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.fees.batch_terms import shown_term
 from app.core.clock import institute_today
-from app.core.exceptions import AuthorizationError, BusinessRuleViolationError, ResourceNotFoundError, ValidationAppError
+from app.core.exceptions import BusinessRuleViolationError, ResourceNotFoundError, ValidationAppError
 from app.fees.assignment_service import FeeStatusCalculator, lock_assignment, validate_paid_on
 from app.fees.models import AssignmentStatus, FeeAssignment, FeeLedgerEntry, FeeStructure, LedgerEntryType
 from app.fees.refund_models import FeeRefund, RefundKind, RefundStatus
@@ -116,8 +116,6 @@ class RefundService:
         r = await self._get(refund_id)
         if r.status != RefundStatus.REQUESTED:
             raise BusinessRuleViolationError("This refund has already been decided.")
-        if r.requested_by == actor_id and not by_rule:
-            raise AuthorizationError("The person who requested a refund cannot approve or reject it. Ask another administrator.")
         if not approve:
             if not (note or "").strip():
                 raise ValidationAppError("Say why the refund is rejected.")

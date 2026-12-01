@@ -184,7 +184,7 @@ async def list_scholarships(student_id: uuid.UUID | None = None, status: Scholar
     return await ScholarshipService(db).listing(student_id=student_id, status=status)
 
 
-@router.post("/scholarships", status_code=201, summary="Give a scholarship or discount (the accounts office proposes; another administrator approves)")
+@router.post("/scholarships", status_code=201, summary="Give a scholarship or discount (an administrator's is final; the accounts office proposes and an administrator approves)")
 async def grant_scholarship(payload: ScholarshipIn, current_user: CurrentUser = Depends(require_any_permission(Permissions.SCHOLARSHIP_MANAGE, Permissions.SCHOLARSHIP_PROPOSE)),
                             db=Depends(get_db)) -> dict:
     from fastapi.responses import JSONResponse
@@ -225,7 +225,7 @@ class ScholarshipEditIn(BaseModel):
     note: str = Field(min_length=5, max_length=500)
 
 
-@router.patch("/scholarships/{scholarship_id}", summary="Change a running scholarship (a change that gives more needs another administrator's approval)")
+@router.patch("/scholarships/{scholarship_id}", summary="Change a running scholarship (a change that gives more, asked by someone who cannot decide, waits for an administrator)")
 async def edit_scholarship(scholarship_id: uuid.UUID, payload: ScholarshipEditIn,
                            current_user: CurrentUser = Depends(require_any_permission(Permissions.SCHOLARSHIP_MANAGE, Permissions.SCHOLARSHIP_PROPOSE)),
                            db=Depends(get_db)) -> dict:
@@ -323,7 +323,7 @@ async def cancel_opening_balance(ledger_entry_id: uuid.UUID, payload: CancelOpen
 
     entry = await db.get(FeeLedgerEntry, ledger_entry_id)
     if entry is not None and entry.entry_type == LedgerEntryType.DEBIT:
-        # Writing off previous dues needs a second administrator (owner decision 10).
+        # Writing off previous dues: an administrator's is final; anyone else's waits for one (approval rules may say otherwise).
         req = await gate(db, kind="PREVIOUS_DUES_CANCEL", actor_id=current_user.id, target_id=entry.id, amount=float(entry.amount), reason=payload.reason,
                          payload={"ledger_entry_id": entry.id, "reason": payload.reason},
                          summary=f"Write off previous dues of Rs. {float(entry.amount):,.0f} ({entry.description or 'previous dues'})"[:300])

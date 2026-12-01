@@ -125,8 +125,8 @@ UI: dict[str, dict] = {
     "pay_clearance_results_lookback_days": {"section": "Pay clearance", "sub": "What must be done", "label": "Results: only terms that ended in the last",
                                             "control": "number", "after": "days"},
     # ---------------------------------------------------------------- purchases
-    "purchase_second_approval_above": {"section": "Purchases", "label": "A second administrator approves purchases above", "control": "optional",
-                                       "before": "Rs.", "off": "Never needed", "on": "Above an amount"},
+    "purchase_second_approval_above": {"section": "Purchases", "label": "Flag in the activity log when one person asks for and approves a purchase above", "control": "optional",
+                                       "before": "Rs.", "off": "Never", "on": "Above an amount"},
     "purchase_over_estimate_percent": {"section": "Purchases", "label": "Re-approve when the price is more than the estimate by",
                                        "control": "number", "after": "%"},
     # ---------------------------------------------------------------- sms

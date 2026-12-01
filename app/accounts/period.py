@@ -47,8 +47,8 @@ async def ensure_open(session: AsyncSession, day: date | datetime | None, what: 
 
 
 async def set_closed_through(session: AsyncSession, day: date | None, *, actor_id: uuid.UUID, reason: str | None, approved: bool = False):
-    """Close the books up to `day`. Reopening (moving the date back, or clearing it) needs a second administrator
-    (owner decision 10): unless `approved`, it returns the approval request instead of changing anything."""
+    """Close the books up to `day`. Reopening (moving the date back, or clearing it) goes through approvals: an
+    administrator's is final at once; anyone else gets the approval request back instead of a change."""
     from app.audit.service import AuditService
     from app.core.clock import institute_today
     from app.policy.models import PolicySetting

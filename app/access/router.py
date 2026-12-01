@@ -82,7 +82,7 @@ async def delete_role(role_id: uuid.UUID, current_user: CurrentUser = Depends(ad
     return await AccessService(db).delete_role(role_id, actor_id=current_user.id)
 
 
-@router.put("/roles/{role_id}/rights", summary="Set what a role can do (money/control rights wait for a second administrator)")
+@router.put("/roles/{role_id}/rights", summary="Set what a role can do (works at once; money/control rights are noted in the activity log)")
 async def set_role_rights(role_id: uuid.UUID, body: RightsIn, current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
     return await AccessService(db).set_role_rights(role_id, body.rights, actor_id=current_user.id)
 
@@ -128,12 +128,12 @@ async def undo(change_id: uuid.UUID, current_user: CurrentUser = Depends(admin),
     return await AccessService(db).undo(change_id, actor_id=current_user.id)
 
 
-@router.get("/waiting", summary="Access changes waiting for a second administrator")
+@router.get("/waiting", summary="Access changes saved before 1.81 that still wait for confirmation")
 async def waiting(current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> list[dict]:
     return await AccessService(db).waiting()
 
 
-@router.post("/waiting/{request_id}/decide", summary="Confirm or reject another administrator's access change")
+@router.post("/waiting/{request_id}/decide", summary="Confirm or reject an access change still waiting (any administrator)")
 async def decide(request_id: uuid.UUID, body: DecideIn, current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
     return await AccessService(db).decide(request_id, approve=body.approve, note=body.note, actor_id=current_user.id)
 
@@ -181,7 +181,7 @@ async def approval_rules(current_user: CurrentUser = Depends(admin), db=Depends(
     return await AccessService(db).rules_overview()
 
 
-@router.put("/approval-rules/{action}", summary="Set the rules for one kind of action (rules for money wait for a second administrator)")
+@router.put("/approval-rules/{action}", summary="Set the rules for one kind of action (works at once)")
 async def set_approval_rules(action: str, body: RulesIn, current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
     return await AccessService(db).set_rules(action, [r.model_dump() for r in body.rules], actor_id=current_user.id)
 

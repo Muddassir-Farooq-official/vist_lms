@@ -23,7 +23,7 @@
         (x.decided_by ? esc(x.decided_by) + "<br><small>" + esc(VA.formatDateTime(x.decided_at)) + (x.decision_note ? " · " + esc(x.decision_note) : "") + "</small>" : "") + '</td><td class="row-actions"></td>';
       const cell = tr.querySelector(".row-actions");
       const own = me && String(x.requested_by_id) === String(me.id);
-      if (x.status === "REQUESTED" && canDecide && !own) {
+      if (x.status === "REQUESTED" && canDecide) {
         cell.appendChild(btn("Approve", "", async function () {
           if (!(await VA.confirm("Approve and carry it out now?\n" + x.summary, "Approve"))) return;
           const res = await post("/api/v1/approvals/" + x.id + "/decide", { approve: true });
@@ -44,7 +44,6 @@
           if (!res.ok) return say(errText(res), true);
           load();
         }));
-        if (canDecide) cell.insertAdjacentHTML("beforeend", "<small>Another administrator decides this one.</small>");
       }
       tb.appendChild(tr);
     });

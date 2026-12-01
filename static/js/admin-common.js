@@ -661,6 +661,10 @@ window.VistAdmin = (function () {
           window.location.replace(loginRedirectPath());
         } else {
           cacheMe(res.body);
+          // Rights changed since sign-in (Access control): draw the page again with what they hold now, so a new role
+          // shows its pages and menu at once instead of after the remembered copy expires.
+          const key = function (m) { return JSON.stringify([m.roles, m.permissions, m.extra_permissions, m.admin_home]); };
+          if (key(res.body) !== key(cached)) window.location.reload();
         }
       });
       return cached;

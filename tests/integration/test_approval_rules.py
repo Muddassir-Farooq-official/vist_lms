@@ -154,19 +154,14 @@ async def test_office_changing_past_attendance_goes_to_the_course_teacher(app_cl
     assert any(x["status"] == "PRESENT" for x in (marks["records"] if isinstance(marks, dict) else marks))
 
 
-async def test_rules_about_money_wait_for_a_second_administrator_and_can_be_undone(app_client, admin_user, db_session):
-    second = await _person(app_client, db_session, "RLJ", "TEACHER", "35202-8200010-0")
-    await app_client.put(f"/api/v1/employees/{second['emp']}/access-roles", json={"extra_roles": ["ADMIN"]})
+async def test_rules_about_money_work_at_once_and_can_be_undone(app_client, admin_user, db_session):
+    from tests.integration.test_fees import _login_admin
+
+    await _login_admin(app_client)
     r = await _rules(app_client, "REFUND", [{"requester_role": "ACCOUNTS_OFFICER", "mode": "NONE"}])
-    assert r["waiting"] is True
-    refund = next(a for a in (await app_client.get(f"{A}/approval-rules")).json()["actions"] if a["key"] == "REFUND")
-    assert refund["rules"] == []                                                       # nothing changed yet
-    waiting = (await app_client.get(f"{A}/waiting")).json()
-    await _login(app_client, second["username"], second["pw"])
-    assert (await app_client.post(f"{A}/waiting/{waiting[0]['id']}/decide", json={"approve": True})).status_code == 200
+    assert r["done"] is True and not r.get("waiting")                                  # one administrator is final
     refund = next(a for a in (await app_client.get(f"{A}/approval-rules")).json()["actions"] if a["key"] == "REFUND")
     assert refund["rules"][0]["mode"] == "NONE"
-    # a non-money action goes ahead at once; undo puts it back
     await _rules(app_client, "STAFF_LEAVE", [{"mode": "NONE"}])
     change = next(h for h in (await app_client.get(f"{A}/history")).json() if h["kind"] == "APPROVAL_RULES" and "Staff leave" in h["summary"])
     assert (await app_client.post(f"{A}/history/{change['id']}/undo")).json()["done"] is True

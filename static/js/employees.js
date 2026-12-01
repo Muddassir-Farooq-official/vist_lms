@@ -476,7 +476,7 @@
     if (r && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); openEmployeeModal(r.getAttribute("data-open")); }
   });
 
-  // ---- extra access roles (teacher + exam controller, second administrator, ...)
+  // ---- extra access roles (teacher + exam controller, another administrator, ...)
   const ROLE_NAMES = { ADMIN: "Administrator", PRINCIPAL: "Principal / Director (view only)", HOD: "Head of Department / Coordinator", TEACHER: "Teacher", EXAM_CONTROLLER: "Exam Controller", ACCOUNTS_OFFICER: "Accounts Officer",
     LIBRARIAN: "Librarian", SECURITY_GUARD: "Security Guard", HOSTEL_WARDEN: "Hostel Warden", STAFF: "General Staff" };
   async function loadAccessRoles(employeeId) {
@@ -502,7 +502,7 @@
     const r = await VA.fetchJson("/api/v1/employees/" + box.dataset.employeeId + "/access-roles", {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ extra_roles: extra }),
     });
-    msgEl.textContent = r.ok ? (r.body && r.body.waiting ? "Saved for a second administrator to confirm (Access control → To confirm)." : "Access saved.")
+    msgEl.textContent = r.ok ? ("Access saved.")
       : ((r.body && r.body.error && r.body.error.message) || "Could not save.");
     msgEl.hidden = false;
     if (r.ok) loadAccessRoles(box.dataset.employeeId);

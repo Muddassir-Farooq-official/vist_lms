@@ -173,7 +173,7 @@ async def test_a_mistaken_activation_can_be_undone_until_someone_pays(app_client
     assert blocked.status_code == 422 and "cannot be undone" in blocked.text
 
 
-async def test_an_administrators_own_large_expense_waits_for_another_administrator(app_client, admin_user, db_session):
+async def test_an_administrators_own_large_expense_is_approved_by_them_one_approval_is_final(app_client, admin_user, db_session):
     from app.auth.models import Role, User, UserRole
     from app.core.security import hash_password
 
@@ -188,6 +188,4 @@ async def test_an_administrators_own_large_expense_waits_for_another_administrat
     big = (await _spend(app_client, cat["id"], amount=str(int(settings.expense_approval_limit) + 1000))).json()
     assert big["status"] == "PENDING_APPROVAL"
     own = await app_client.post(f"{A}/expenses/{big['id']}/approve")
-    assert own.status_code == 422 and "another administrator" in own.text
-    await app_client.post("/api/v1/auth/login", json={"username": "admin_two", "password": "AdminTwo#2026x"})
-    assert (await app_client.post(f"{A}/expenses/{big['id']}/approve")).json()["status"] == "APPROVED"
+    assert own.status_code == 200 and own.json()["status"] == "APPROVED"

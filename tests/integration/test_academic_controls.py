@@ -68,19 +68,19 @@ async def test_approved_leave_is_not_counted_against_attendance(app_client, admi
     assert (await svc.compute_percentage(sid, uuid.UUID(offering)))["leave_count"] >= 1
 
 
-async def test_whoever_submits_marks_does_not_approve_them(app_client, admin_user, db_session):
+async def test_one_approval_of_marks_is_final_even_by_whoever_submitted_them(app_client, admin_user, db_session):
     offering, _students = await _setup_offering_with_enrolled_students(app_client, code="SOD", n_students=1, cnic_base=8600)
     sheet = ResultSheet(course_offering_id=uuid.UUID(offering), status=ResultSheetStatus.SUBMITTED, submitted_by=admin_user.id)
     db_session.add(sheet)
     await db_session.commit()
-    # the only person who can approve results: allowed, so work never gets stuck (the approval is recorded as such)
+    # one approval is final (1.81): whoever may approve results does, and the activity log says they also submitted them
     from app.auth.permissions import Permissions
     from app.core.controls import four_eyes
 
     assert await four_eyes(db_session, admin_user.id, [admin_user.id], Permissions.RESULT_APPROVE, "x") is True
     assert await four_eyes(db_session, admin_user.id, [None], Permissions.RESULT_APPROVE, "x") is False
 
-    # once the exam office exists, the person who submitted must leave approval to them
+    # even with an exam office there: no second approver is needed
     from tests.integration.test_announcements import _staff
 
     await _login_admin(app_client)
@@ -88,8 +88,7 @@ async def test_whoever_submits_marks_does_not_approve_them(app_client, admin_use
     offering2, _ = await _setup_offering_with_enrolled_students(app_client, code="SOE", n_students=1, cnic_base=8650)
     db_session.add(ResultSheet(course_offering_id=uuid.UUID(offering2), status=ResultSheetStatus.SUBMITTED, submitted_by=admin_user.id))
     await db_session.commit()
-    with pytest.raises(BusinessRuleViolationError, match="another approver"):
-        await ResultSheetService(db_session).approve(uuid.UUID(offering2), actor_id=admin_user.id)
+    assert await four_eyes(db_session, admin_user.id, [admin_user.id], Permissions.RESULT_APPROVE, "x") is True   # no error: final
 
 
 async def test_courses_without_submitted_marks_are_listed_for_the_exam_office(app_client, admin_user):

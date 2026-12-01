@@ -182,7 +182,7 @@
 
     resolveFineModal.close();
     pendingResolve = null;
-    if (result.body && result.body.pending_approval) VA.toast(result.body.message);   // another administrator approves the waiver
+    if (result.body && result.body.pending_approval) VA.toast(result.body.message);   // someone without the right asked: an administrator approves the waiver
     loadFines();
   });
 

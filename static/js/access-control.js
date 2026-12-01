@@ -1,6 +1,6 @@
 // Settings -> Access control (/dashboard/admin/access, API /api/v1/access). Roles: what each role can do, by module
 // (None / View / Edit, plus Approve) or right by right (Advanced). People: a staff member's extra roles and their own
-// rights (given or taken away, optionally until a date). To confirm: another administrator's money/control changes.
+// rights (given or taken away, optionally until a date). To confirm: changes saved before 1.81, when a second administrator confirmed them.
 // History: every change, with Undo. Every save shows what changes first. The server enforces every rule again.
 (function () {
   "use strict";
@@ -20,10 +20,10 @@
   function errOf(r, fallback) { return (r.body && r.body.error && r.body.error.message) || fallback; }
   function label(code) { return (data && data.labels[code]) || code; }
   function isSensitive(code) { return data && data.sensitive.indexOf(code) !== -1; }
-  function tag(code) { return isSensitive(code) ? ' <span class="ac-tag" title="Giving this needs a second administrator">2nd admin</span>' : ""; }
+  function tag(code) { return isSensitive(code) ? ' <span class="ac-tag" title="A money or control right: giving it is noted in the activity log">money</span>' : ""; }
   function done(r, what) {
     if (!r.ok) { msg(errOf(r, "Could not save."), "error"); return false; }
-    if (r.body && r.body.waiting) { msg(what + " saved. It gives money or control rights, so another administrator must confirm it (To confirm tab).", "ok"); return true; }
+    if (r.body && r.body.waiting) { msg(what + " saved.", "ok"); return true; }
     msg(r.body && r.body.changed === false ? "Nothing changed." : what + " saved.", "ok");
     return true;
   }
@@ -52,7 +52,7 @@
     if (d.lost.length) h += '<h3 class="ac-h3">Will no longer be able to</h3><ul class="ac-diff lose">' + list(d.lost, "&minus;") + "</ul>";
     if (d.pages_gained && d.pages_gained.length) h += '<p class="panel-hint">New pages in their menu: ' + esc(d.pages_gained.join(", ")) + "</p>";
     if (d.pages_lost && d.pages_lost.length) h += '<p class="panel-hint">Pages they lose: ' + esc(d.pages_lost.join(", ")) + "</p>";
-    if (d.gained.some(function (x) { return x.sensitive; })) h += '<p class="dash-alert">Money or control rights: this waits for another administrator to confirm (if there is one).</p>';
+    if (d.gained.some(function (x) { return x.sensitive; })) h += '<p class="dash-alert">Money or control rights: they work as soon as you save (noted in the activity log).</p>';
     return h;
   }
 
@@ -220,7 +220,7 @@
   function bulkDone(s) {
     if (!s.ok) { msg(errOf(s, "Could not save."), "error"); return; }
     const b = s.body, bad = b.results.filter(function (x) { return !x.ok; });
-    msg((b.done ? b.done + " saved. " : "") + (b.waiting ? b.waiting + " waiting for a second administrator. " : "") +
+    msg((b.done ? b.done + " saved. " : "") + (b.waiting ? b.waiting + " waiting. " : "") +
       (bad.length ? "Not changed: " + bad.map(function (x) { return x.name + " (" + x.message + ")"; }).join("; ") : ""), bad.length ? "error" : "ok");
     load(role.id);
     loadHistory();
@@ -366,7 +366,7 @@
         "</strong> (change it on Employees). Extra roles:</p><div class=\"ac-rights\">" +
         personRoles.grantable.map(function (c) {
           return '<label><input type="checkbox" data-xrole="' + esc(c) + '"' + (personRoles.extra_roles.indexOf(c) !== -1 ? " checked" : "") + "> " + esc((personRoles.names && personRoles.names[c]) || c) +
-            (c === "ADMIN" ? ' <span class="ac-tag" title="Needs a second administrator">2nd admin</span>' : "") + "</label>";
+            "</label>";
         }).join("") + '</div><div class="ac-save"><button type="button" class="role-btn" id="ac-save-roles">Check and save roles</button></div>';
     }
     if (!p.is_admin) {
@@ -515,7 +515,7 @@
     $("ap-actions").innerHTML = Object.keys(groups).map(function (g) {
       return '<h3 class="ac-h3">' + esc(g) + "</h3>" + groups[g].map(function (a) {
         return '<div class="sh-card ap-card" data-action="' + a.key + '"><div class="ac-ed-head"><div><strong>' + esc(a.label) + '</strong><div class="muted ap-about">' + esc(a.about) +
-          '</div><div class="panel-hint">Without rules: ' + esc(a.default_text) + ".</div></div>" + (a.amount ? '<span class="ac-tag" title="Rules about money wait for a second administrator">2nd admin</span>' : "") + "</div>" +
+          '</div><div class="panel-hint">Without rules: ' + esc(a.default_text) + ".</div></div>" + "</div>" +
           '<div class="table-scroll"><table class="dash-table ap-rules"><thead><tr><th>When asked by</th>' + (a.amount ? "<th>From amount (Rs.)</th>" : "") +
           "<th>Then</th><th></th></tr></thead><tbody>" + a.rules.map(function (r, i) { return ruleRow(a, r, i); }).join("") + "</tbody></table></div>" +
           (a.rules.length ? "" : '<p class="muted ap-none">No rules: works as the system does now.</p>') +

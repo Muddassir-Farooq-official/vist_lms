@@ -212,7 +212,7 @@ class Settings(BaseSettings):
     one_bill_allowed_ips: str = ""                   # comma-separated; empty = any address (the username/password still apply)
     one_bill_convenience_fixed: float = 0.0          # Rs. added to every 1Bill payment (Settings -> Fees)
     one_bill_convenience_percent: float = 0.0        # % of the challan added to every 1Bill payment
-    purchase_second_approval_above: float = 50000.0  # purchase orders / payments above this need a second administrator (0 = never)
+    purchase_second_approval_above: float = 50000.0  # above this, one person asking for and approving a purchase is flagged in the activity log (0 = never)
     require_attendance_lock_before_publish: bool = True
     # End Semester only after every course with students has locked attendance and a published result
     # (otherwise students are closed out with no result at all). An administrator can still override with a reason.

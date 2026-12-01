@@ -1,4 +1,5 @@
-"""Second-person approval: ask, then another administrator approves (which carries the action out) or rejects.
+"""Approval requests: someone without the right asks, and ONE person who may decide approves (which carries the action
+out) or rejects. That decision is final; an administrator's own action goes ahead at once (1.81: no second administrator).
 
 Each kind of action registers how to carry it out (EXECUTORS). The services that own those actions call `gate()` before
 doing anything: it returns None when the action may go ahead now (nobody else can approve), or the stored request.
@@ -27,7 +28,7 @@ LABELS = {
     "SCHOLARSHIP_EDIT": "Change a scholarship or discount",
     "CLASS_REQUEST": "Make-up or extra class",
     "PAYMENT_MOVE": "Move a payment to the right fee",
-    "ACCESS_CHANGE": "Access change (second administrator)",
+    "ACCESS_CHANGE": "Access change",
     "TIMETABLE_PUBLISH": "Publish a timetable",
 }
 # Confirmed on Settings -> Access control by another administrator, not on the Approvals page.
@@ -73,6 +74,11 @@ async def gate(session: AsyncSession, *, kind: str, actor_id, target_id=None, pa
     if res.no_approval:
         await rules.log_no_approval(session, kind, actor_id=actor_id, entity_type="approval", entity_id=target_id, summary=summary)
         return None
+    if await _decides_alone(session, actor_id):
+        # one approval is final (1.81): an administrator's own action needs nobody else; it is in the activity log
+        await AuditService(session).log(actor_user_id=actor_id, action="approval.admin_final", entity_type="approval", entity_id=target_id,
+                                        metadata={"kind": kind, "summary": summary[:300]})
+        return None
     if res.default and await other_approvers(session, actor_id) == 0:
         await AuditService(session).log(actor_user_id=actor_id, action="approval.sole_approver", entity_type="approval", entity_id=target_id,
                                         metadata={"kind": kind, "summary": summary[:300]})
@@ -96,6 +102,17 @@ async def gate(session: AsyncSession, *, kind: str, actor_id, target_id=None, pa
     return r
 
 
+async def _decides_alone(session: AsyncSession, actor_id) -> bool:
+    """Someone who may decide approval requests (an Administrator, or anyone given "Decide approval requests") does
+    not ask anyone: what they do is final."""
+    from app.access.resolve import effective
+
+    if actor_id is None:
+        return False
+    _roles, rights, _extra = await effective(session, actor_id)
+    return Permissions.APPROVALS_DECIDE in rights
+
+
 async def _users_with_permission(session: AsyncSession, code: str, *, exclude=None) -> list:
     """Active users holding this permission (roles, custom roles and their own rights; optionally leaving one out)."""
     from app.access.resolve import users_with_permission
@@ -117,7 +134,7 @@ async def _notify_approvers(session: AsyncSession, r: ApprovalRequest, actor_id)
 
 def pending_response(r: ApprovalRequest) -> dict:
     return {"pending_approval": True, "approval_request_id": str(r.id), "kind": r.kind,
-            "message": f"Sent for approval: {r.summary}. Another administrator approves it on the Approvals page; nothing has changed yet."}
+            "message": f"Sent for approval: {r.summary}. An administrator approves it on the Approvals page; nothing has changed yet."}
 
 
 class ApprovalService:
@@ -160,22 +177,19 @@ class ApprovalService:
                                       default_ok=Permissions.APPROVALS_DECIDE in (user.permissions or []))
             sole = False
         elif r.kind in HIDDEN_KINDS:
-            # an access change is confirmed only by ANOTHER administrator (never the one who asked, even if alone now)
+            # an access change saved before 1.81 (when a second administrator confirmed it): any administrator settles it
             from app.access.resolve import effective
 
             _roles, rights, _extra = await effective(self.session, actor_id)
             if Permissions.ROLE_MANAGE not in rights:
                 raise BusinessRuleViolationError("Only an administrator can confirm an access change.")
-            if str(actor_id) == str(r.requested_by):
-                raise BusinessRuleViolationError("You asked for this change; another administrator must confirm it.")
-            sole = False
+            sole = str(actor_id) == str(r.requested_by)
         else:
             if user is not None and Permissions.APPROVALS_DECIDE not in (user.permissions or []):
                 from app.core.exceptions import AuthorizationError
 
                 raise AuthorizationError("Missing required permission: approvals.decide")
-            sole = await four_eyes(self.session, actor_id, [r.requested_by], Permissions.APPROVALS_DECIDE,
-                                   "You asked for this; another administrator must approve or reject it.")
+            sole = await four_eyes(self.session, actor_id, [r.requested_by], Permissions.APPROVALS_DECIDE, "")
         note = (note or "").strip() or None
         if not approve:
             if not note or len(note) < 3:
