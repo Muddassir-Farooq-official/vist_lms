@@ -55,11 +55,11 @@ def combine(roles: list[str], from_roles: set[str], overrides) -> tuple[list[str
         seeded |= set(ROLE_PERMISSION_SEED.get(r, ()))
     extra = set() if admin else rights - seeded
     if not admin:
-        rights |= implied(rights, extra)
+        rights |= implied(rights, extra, staff=bool(set(roles) - {Roles.STUDENT, Roles.PARENT, Roles.ALUMNUS}))
     return roles, sorted(rights), sorted(extra)
 
 
-def implied(rights: set[str], extra: set[str]) -> set[str]:
+def implied(rights: set[str], extra: set[str], staff: bool = False) -> set[str]:
     """What the pages of a given right also need to read, so a custom role works without the administrator having to
     know which lists each page loads: the programs and courses lists (every office page filters by them), each held
     module's "support" rights, and the student list itself for whoever may look any student up. Read-only, and they
@@ -68,7 +68,9 @@ def implied(rights: set[str], extra: set[str]) -> set[str]:
     from app.auth.permissions import Permissions as P
 
     out: set[str] = set()
-    if extra:
+    if extra or staff:
+        # every member of staff: the list of programs and courses (names and codes) that their pages filter by -- the
+        # accounts office's and exam department's filters were empty without it (1.85)
         out |= {P.PROGRAM_VIEW, P.COURSE_VIEW}
         for m in MODULES:
             if extra & (set(m["view"]) | set(m["edit"]) | set(m["approve"])):

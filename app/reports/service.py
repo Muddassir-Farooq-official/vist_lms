@@ -56,8 +56,9 @@ class ReportsService:
 
     async def _students_by_program(self, limit: int = 10) -> list[ProgramBreakdown]:
         stmt = (
+            # students enrolled now (active or suspended), not everyone who ever joined: graduated and dropped students are in the status bar
             select(Program.id, Program.code, Program.name, func.count(Student.id))
-            .outerjoin(Student, Student.program_id == Program.id)
+            .outerjoin(Student, (Student.program_id == Program.id) & (Student.status.in_((StudentStatus.ACTIVE, StudentStatus.SUSPENDED))))
             .group_by(Program.id, Program.code, Program.name)
             .order_by(func.count(Student.id).desc())
             .limit(limit)

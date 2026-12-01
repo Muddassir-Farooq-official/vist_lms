@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.85.0",
+    "date": "2026-12-01",
+    "title": "Module audit 1: students and dashboard",
+    "summary": "Every page of every portal was opened as each kind of user and checked; what was broken is fixed.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Accounts office, Exam department and other staff",
+        "text": "The program and course filters on their pages (fees, finance reports, results, datesheets, supplementary exams) were empty: the lists now load."
+      },
+      {
+        "kind": "fixed",
+        "for": "Everyone who searches students",
+        "text": "A student is found by CNIC typed without dashes, by mobile typed as +92…, and by roll number in small letters."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Dashboard: 'By program' now counts students enrolled now (active or suspended), not graduated and dropped students too."
+      }
+    ]
+  },
+  {
     "version": "1.84.0",
     "date": "2026-12-01",
     "title": "Timetable loopholes closed",
