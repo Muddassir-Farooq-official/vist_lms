@@ -1676,6 +1676,10 @@ window.VistAdmin = (function () {
         ? '<p class="payclear-ok">Your salary for <strong>' + escapeHtml(h.month_label) + "</strong> was held. You have now finished everything for that month, so the accounts office can pay it.</p>"
         : '<p class="payclear-held">Your salary for <strong>' + escapeHtml(h.month_label) + "</strong> is <strong>held</strong> until you complete:</p>" + list(h.items || []);
     });
+    const prev = r.body.previous;
+    if (prev && prev.items && prev.items.length) {
+      html += '<p class="payclear-held">Your salary for <strong>' + escapeHtml(prev.month_label) + "</strong> will be <strong>held</strong> when the payroll is made, unless you complete:</p>" + list(prev.items);
+    }
     const cur = r.body.current;
     if (cur && cur.items && cur.items.length && !cur.excused) {
       html += "<p>Your salary for <strong>" + escapeHtml(cur.month_label) + "</strong> can be held until you complete:</p>" + list(cur.items);
