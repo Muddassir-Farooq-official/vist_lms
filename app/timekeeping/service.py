@@ -19,6 +19,7 @@ from app.core.exceptions import BusinessRuleViolationError, ResourceNotFoundErro
 from app.employees.models import Employee, EmployeeStatus, JobRole
 from app.timekeeping import rules
 from app.timekeeping.models import StaffAttendance, StaffTiming
+from app.core.csvtext import decode_csv
 
 ACTIVE = (EmployeeStatus.ACTIVE, EmployeeStatus.ON_LEAVE)
 UNDO_MINUTES = 10
@@ -310,7 +311,7 @@ class TimekeepingService:
     async def import_csv(self, raw: bytes, *, dry_run: bool, actor_id: uuid.UUID) -> dict:
         """employee_code,date,check_in,check_out (times HH:MM, date YYYY-MM-DD) -- e.g. exported from a biometric machine."""
         try:
-            text = raw.decode("utf-8-sig")
+            text = decode_csv(raw)
         except UnicodeDecodeError:
             raise BusinessRuleViolationError("Save the file as CSV (UTF-8).") from None
         reader = csv.DictReader(io.StringIO(text))

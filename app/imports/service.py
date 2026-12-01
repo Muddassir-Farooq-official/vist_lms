@@ -144,6 +144,9 @@ class ImportService:
         except UnicodeDecodeError:
             await self._fail(job, "File encoding is invalid — expected UTF-8.")
             return job
+        except ValidationAppError as exc:                     # an Excel workbook instead of a CSV
+            await self._fail(job, exc.message)
+            return job
 
         from app.students.field_rules import required_set
 
@@ -210,7 +213,9 @@ class ImportService:
     # ------------------------------------------------------------------
     @staticmethod
     def _decode(file_bytes: bytes) -> str:
-        return file_bytes.decode("utf-8-sig")  # tolerates a BOM from Excel exports
+        from app.core.csvtext import decode_csv
+
+        return decode_csv(file_bytes)  # UTF-8 (with Excel's BOM) or Windows-1252 (Excel's plain "CSV")
 
     @staticmethod
     def _parse_csv(text: str, required=None) -> tuple[list[dict[str, str]], list[FieldError]]:

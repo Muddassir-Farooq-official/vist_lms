@@ -25,6 +25,7 @@ from app.payroll.service import PayrollService
 from app.programs.models import Program
 from app.purchasing.models import PurchaseOrder, PurchaseStatus
 from app.students.models import Student, StudentGuardian
+from app.core.csvtext import decode_csv
 
 BUCKETS = ("1-30", "31-60", "61-90", "90+")
 
@@ -165,7 +166,7 @@ class FinanceReportService:
     @staticmethod
     def _parse_statement(raw: bytes) -> list[dict]:
         try:
-            text = raw.decode("utf-8-sig")
+            text = decode_csv(raw)
         except UnicodeDecodeError:
             text = raw.decode("latin-1")
         reader = csv.DictReader(io.StringIO(text))

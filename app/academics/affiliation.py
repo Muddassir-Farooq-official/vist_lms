@@ -34,6 +34,7 @@ from app.academics.models import (
     StudentMark,
 )
 from app.core.exceptions import BusinessRuleViolationError, ResourceNotFoundError, ValidationAppError
+from app.core.csvtext import decode_csv
 
 UNIVERSITY_CAN_TAKE = ("MID", "FINAL", "PRACTICAL")
 MAX_ROWS = 20000
@@ -213,7 +214,7 @@ class UniversityResultImport:
         if len(raw) > 5_000_000:
             raise ValidationAppError("The file is too big (at most 5 MB).")
         try:
-            text = raw.decode("utf-8-sig")
+            text = decode_csv(raw)
         except UnicodeDecodeError:
             raise ValidationAppError("Save the file as CSV UTF-8.")
         reader = csv.DictReader(io.StringIO(text))

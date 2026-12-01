@@ -41,3 +41,24 @@ async def test_dashboard_by_program_counts_students_studying_now(app_client, adm
     dash = (await app_client.get("/api/v1/reports/admin-dashboard")).json()
     assert dash["student_status_counts"]["graduated"] == 1
     assert sum(p["student_count"] for p in dash["students_by_program"]) == 0
+
+
+def test_csv_from_excel_is_read_whichever_way_it_was_saved():
+    from app.core.csvtext import decode_csv
+    from app.core.exceptions import ValidationAppError
+
+    assert decode_csv("roll_number,name\n24001,Khán\n".encode("utf-8-sig")) == "roll_number,name\n24001,Khán\n"
+    assert decode_csv("roll_number,name\n24001,Khán\n".encode("cp1252")) == "roll_number,name\n24001,Khán\n"   # Excel's plain "CSV"
+    with pytest.raises(ValidationAppError, match="Excel workbook"):
+        decode_csv(b"PK\x03\x04 rest of an xlsx")
+
+
+async def test_reg_numbers_from_a_windows_csv_and_an_xlsx_by_mistake(app_client, admin_user, db_session):
+    await _login_admin(app_client)
+    r = await app_client.post("/api/v1/students", json=_student_payload(cnic="35202-1234569-3"))
+    roll = r.json()["roll_number"]
+    body = f"roll_number,name,reg_number\n{roll},Fee Payér,2024-UOS-123\n".encode("cp1252")
+    up = await app_client.post("/api/v1/students/reg-numbers/import", params={"dry_run": "false"}, files={"file": ("regs.csv", body, "text/csv")})
+    assert up.status_code == 200 and up.json().get("applied") == 1, up.text
+    bad = await app_client.post("/api/v1/students/reg-numbers/import", files={"file": ("regs.xlsx", b"PK\x03\x04xx", "application/octet-stream")})
+    assert bad.status_code == 422 and "Excel workbook" in bad.text

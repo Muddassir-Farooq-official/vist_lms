@@ -60,6 +60,7 @@ from app.employees.schemas import (
     TeachingSummary,
 )
 from app.employees.service import EmployeeService, JobRoleService
+from app.core.csvtext import decode_csv
 
 router = APIRouter(prefix="/employees", tags=["employees"])
 
@@ -278,7 +279,7 @@ async def import_employees(
     if len(raw) > settings.import_max_file_size_mb * 1024 * 1024:
         raise ValidationAppError("File is too large.")
     try:
-        text = raw.decode("utf-8-sig")
+        text = decode_csv(raw)
     except UnicodeDecodeError as exc:
         raise ValidationAppError("File must be UTF-8 encoded CSV.") from exc
 

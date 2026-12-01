@@ -19,6 +19,11 @@
         "kind": "fixed",
         "for": "Administrators",
         "text": "Dashboard: 'By program' now counts students enrolled now (active or suspended), not graduated and dropped students too."
+      },
+      {
+        "kind": "fixed",
+        "for": "Everyone who uploads a CSV",
+        "text": "A CSV saved from Excel as plain \"CSV (Comma delimited)\" is now read (it used to be refused as not UTF-8), and an Excel workbook (.xlsx) uploaded by mistake says how to save it as CSV."
       }
     ]
   },

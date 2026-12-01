@@ -38,6 +38,7 @@ from app.academics.models import (
 from app.audit.service import AuditService
 from app.core.clock import institute_today
 from app.students.models import Student
+from app.core.csvtext import decode_csv
 
 COLUMNS = ["roll_number", "term_label", "term_start_date", "course_code", "course_title", "credit_hours", "percentage", "letter_grade"]
 REQUIRED = ["roll_number", "term_label", "term_start_date", "course_code", "credit_hours"]
@@ -59,7 +60,7 @@ class HistoryImportService:
                 errors.append({"row": row, "field": field, "message": message})
 
         try:
-            text = raw.decode("utf-8-sig")
+            text = decode_csv(raw)
         except UnicodeDecodeError:
             return self._report(0, [{"row": 0, "field": "file", "message": "The file is not UTF-8 text. Save it from Excel as 'CSV UTF-8'."}], dry_run)
         reader = csv.DictReader(io.StringIO(text))
