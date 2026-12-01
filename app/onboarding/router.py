@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 
 from app.auth.permissions import Roles
 from app.auth.schemas import CurrentUser
@@ -37,3 +38,35 @@ async def me(current_user: CurrentUser = Depends(get_current_user), db=Depends(g
 @router.get("/page-help", summary="The manual's words for a page of a portal (for the guided tours)")
 async def help_for_page(portal: str, label: str, current_user: CurrentUser = Depends(get_current_user)) -> dict:
     return page_help(portal[:20], label[:80]) or {}
+
+
+# ---------------------------------------------------------------------- guided tours, remembered on the account (1.83)
+@router.get("/tours", summary="My guided-tour choice and the pages whose tour I have seen (same on every device)")
+async def my_tours(current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    from app.auth.models import User
+
+    u = await db.get(User, current_user.id)
+    if u is None or current_user.viewing_as_by:
+        return {"pref": "off", "seen": []}
+    return {"pref": u.tour_pref, "seen": list(u.tours_seen or [])}
+
+
+class ToursIn(BaseModel):
+    pref: str | None = Field(default=None, pattern="^(on|off)$")
+    seen: str | None = Field(default=None, max_length=200)          # a page address whose tour was finished or skipped
+
+
+@router.post("/tours", summary="Turn automatic tours on or off for me, or note a page's tour as seen")
+async def set_my_tours(body: ToursIn, current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    from app.auth.models import User
+
+    u = await db.get(User, current_user.id)
+    if u is None or current_user.viewing_as_by:
+        return {"pref": "off", "seen": []}
+    if body.pref:
+        u.tour_pref = body.pref
+    if body.seen and body.seen.startswith("/"):
+        seen = [p for p in (u.tours_seen or []) if p != body.seen]
+        u.tours_seen = (seen + [body.seen])[-300:]               # a new list, so the change is saved
+    await db.flush()
+    return {"pref": u.tour_pref, "seen": list(u.tours_seen or [])}

@@ -4348,7 +4348,9 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 
 .vt-ring { position: fixed; z-index: 9998; border-radius: 8px; box-shadow: 0 0 0 4px var(--blue-500), 0 0 0 9999px rgba(11, 22, 48, 0.55); pointer-events: none; transition: all 0.2s ease; }
 .vt-card { position: fixed; z-index: 9999; width: min(340px, calc(100vw - 24px)); background: var(--surface); color: var(--text-primary); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 16px 18px 14px; }
-.vt-card.vt-bottom { left: 12px !important; right: 12px; bottom: 12px; top: auto !important; width: auto; }
+.vt-card { max-height: min(70vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.vt-card.vt-bottom { left: 12px !important; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); top: auto !important; width: auto; max-height: 46vh; }
+.vt-card.vt-top { left: 12px !important; right: 12px; top: calc(12px + env(safe-area-inset-top)) !important; bottom: auto; width: auto; max-height: 46vh; }
 .vt-count { font-size: 0.74rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .vt-title { margin: 4px 0 6px; font-size: 1rem; }
 .vt-text { margin: 0 0 14px; font-size: 0.88rem; color: var(--text-secondary); line-height: 1.5; }
@@ -4527,3 +4529,18 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 .ask-access p { margin: 0; }
 .ask-access textarea { width: 100%; }
 .ask-access .ask-msg:empty { display: none; }
+
+/* Tours (1.83): the on/off choice inside every tour, the once-only question, and phones */
+.vt-auto { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 0.82rem; color: var(--text-secondary); }
+.vt-actions { position: sticky; bottom: -14px; background: var(--surface); padding-top: 6px; }
+@media (max-width: 640px) {
+  .vt-card { padding: 14px 14px 12px; }
+  .vt-text { font-size: 0.92rem; }
+  .vt-actions .role-btn { min-height: 42px; padding: 0 16px; }
+  .vt-actions .vt-skip { min-height: 42px; }
+}
+.vg-ask { position: fixed; z-index: 9990; right: 16px; bottom: 16px; width: min(360px, calc(100vw - 24px)); background: var(--surface); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 14px 16px; }
+.vg-ask p { margin: 6px 0 10px; font-size: 0.86rem; color: var(--text-secondary); line-height: 1.45; }
+.vg-ask-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 640px) { .vg-ask { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; } .vg-ask-actions .role-btn { flex: 1; min-height: 42px; } }
