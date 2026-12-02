@@ -1,5 +1,38 @@
 [
   {
+    "version": "1.89.0",
+    "date": "2026-12-02",
+    "title": "Committees: regular meetings, reminders, photos and a new design",
+    "summary": "Set a committee's regular meetings once; members are reminded and tick that they will come; photos kept with the minutes.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Committee chairs, secretaries and administrators",
+        "text": "Regular meetings: e.g. the 1st and 3rd Thursday of every month at 11:00 AM. Meetings for the next three months appear for every member; a date on a holiday or Sunday moves to the next working day."
+      },
+      {
+        "kind": "new",
+        "for": "Committee members",
+        "text": "Coming meetings tab: every meeting of your committees for three months. Tick “I have read the agenda and will come”."
+      },
+      {
+        "kind": "new",
+        "for": "Committee members",
+        "text": "Reminders on each of the three days before a meeting at 9 AM, 1 PM and 5 PM until you tick that you will come (the 9 AM one also by email when the institute sends email), and one on the day."
+      },
+      {
+        "kind": "new",
+        "for": "Committee chairs and secretaries",
+        "text": "Photos: take them with the phone camera or upload, up to 10 per meeting, kept with the minutes and printed in the minutes PDF; they lock when the minutes are final."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "Committees page redesigned with tabs (Coming meetings, Committees, My actions), works on phones; members and action owners are added by typing a name or employee code."
+      }
+    ]
+  },
+  {
     "version": "1.88.0",
     "date": "2026-12-02",
     "title": "Module audit 4: exams, and keeping the teacher you want",

@@ -10,6 +10,7 @@ import uuid
 from datetime import date, datetime, time
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, String, Text, Time, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -25,6 +26,9 @@ class Committee(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    # Regular meetings (1.89): {"weeks": [1, 3], "weekday": "THURSDAY", "time": "11:00", "place": "...", "agenda": "..."}
+    # -- "the 1st and 3rd Thursday of every month at 11:00". Meetings for the next 3 months are made from it.
+    schedule: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
 
 class CommitteeMember(Base):
@@ -53,6 +57,40 @@ class CommitteeMeeting(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     finalised_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     finalised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # made from the committee's regular schedule: the rule's date (it may have moved off a holiday to held_on)
+    planned_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class MeetingPhoto(Base):
+    """A photo kept with a meeting's record (taken on the phone or uploaded) -- chair or secretary, until final."""
+    __tablename__ = "committee_meeting_photos"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    meeting_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("committee_meetings.id", ondelete="CASCADE"), nullable=False, index=True)
+    storage_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    caption: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MeetingConfirmation(Base):
+    """A member ticked "I have read the agenda and will come"."""
+    __tablename__ = "committee_meeting_confirmations"
+
+    meeting_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("committee_meetings.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MeetingReminder(Base):
+    """Which reminder each member already got (slot e.g. "2026-12-04 AM"), so none is sent twice."""
+    __tablename__ = "committee_meeting_reminders"
+
+    meeting_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("committee_meetings.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    slot: Mapped[str] = mapped_column(String(16), primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class ActionItem(Base):
