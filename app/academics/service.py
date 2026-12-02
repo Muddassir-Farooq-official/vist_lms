@@ -1884,11 +1884,35 @@ class TimetableService:
                 free.append({"id": str(t.id), "name": f"{t.first_name} {t.last_name}".strip()})
             if len(free) >= 5:
                 break
+        # to keep THIS teacher: times this section's clashing class could move to, where the teacher, the students and
+        # the room are all free (the teacher is put on the section in memory only, never saved, to ask that question)
+        keep = []
+        from app.core.clock import institute_today
+
+        start = max(institute_today(), offering.term_start_date) if offering.term_start_date else institute_today()
+        with self.session.no_autoflush:
+            was = offering.assigned_teacher_id
+            offering.assigned_teacher_id = teacher_id
+            try:
+                for c in clashes:
+                    slot = c["slot"]
+                    if any(k["slot_id"] == str(slot.id) for k in keep):
+                        continue
+                    times = await self.suggest_free(offering, slot.room, day_of_week=slot.day_of_week, exclude_slot_id=slot.id, limit=3)
+                    keep.append({"slot_id": str(slot.id), "when": c["mine"], "from_date": str(start), "suggestions": times})
+            finally:
+                offering.assigned_teacher_id = was
+        for c in clashes:
+            c.pop("slot", None)
         msg = f"{who} already teaches " + "; and ".join(c["text"] for c in clashes) + "."
         msg += (" Free at this section's times: " + ", ".join(f["name"] for f in free[:3]) + "." if free
                 else " No other teacher is free at all of this section's times.")
-        msg += " Or first move this section's class to another time (its Timetable: Change)."
-        raise BusinessRuleViolationError(msg, details={"clashes": clashes, "free_teachers": free})
+        moves = [k for k in keep if k["suggestions"]]
+        if moves:
+            msg += f" To keep {who}, move this section's {moves[0]['when']} class to " + moves[0]["suggestions"][0]["label"] + " (or another free time below)."
+        else:
+            msg += " Or first move this section's class to another time (its Timetable: Change)."
+        raise BusinessRuleViolationError(msg, details={"clashes": clashes, "free_teachers": free, "keep_teacher": keep, "teacher_name": who})
 
     async def _teacher_clashes(self, offering: CourseOffering, teacher_id: uuid.UUID) -> list[dict]:
         """This section's weekly classes that `teacher_id` cannot take: they teach another class then."""
@@ -1899,7 +1923,8 @@ class TimetableService:
             for other_slot, other in await self._live_neighbours(offering, slot.day_of_week, slot.start_time, slot.end_time, slot.id):
                 if other.id != offering.id and not same_group(offering, other) and other.assigned_teacher_id == teacher_id:
                     when = f"{slot.day_of_week.value.title()} {_hm(other_slot.start_time)}\u2013{_hm(other_slot.end_time)}"
-                    out.append({"when": when, "with": await self._what(other),
+                    mine = f"{slot.day_of_week.value.title()} {_hm(slot.start_time)}"
+                    out.append({"when": when, "with": await self._what(other), "slot": slot, "mine": mine,
                                 "text": f"{await self._what(other)} on {when}, the same time as this section's class"})
         return out
 

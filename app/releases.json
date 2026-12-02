@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.88.0",
+    "date": "2026-12-02",
+    "title": "Module audit 4: exams, and keeping the teacher you want",
+    "summary": "Exams checked; a busy teacher can be kept by moving the class to a time they are free.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Choosing a teacher who is busy at a section's time now also offers to keep that teacher: free times when the teacher, the students and the room are all free. One press moves the section's class there (from today) and gives it to the teacher."
+      },
+      {
+        "kind": "fixed",
+        "for": "Exam office",
+        "text": "A paper can no longer be put on a day the calendar marks as a holiday for students."
+      },
+      {
+        "kind": "fixed",
+        "for": "Exam office",
+        "text": "A student sitting papers of two different datesheets at the same time (for example a midterm and a retake) is now shown as a clash, and blocks publishing like other clashes."
+      }
+    ]
+  },
+  {
     "version": "1.87.0",
     "date": "2026-12-01",
     "title": "Module audit 3: attendance and staff leave",
