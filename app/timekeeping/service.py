@@ -123,7 +123,7 @@ class TimekeepingService:
             raise BusinessRuleViolationError("Relaxation must be between 0 and 180 minutes.")
         return {"in_time": tin, "out_time": tout, "grace_in_minutes": gi, "grace_out_minutes": go, "working_days": rules.format_days(days)}
 
-    async def set_timing(self, scope: str, target_id: uuid.UUID | None, data: dict | None, *, actor_id: uuid.UUID) -> None:
+    async def set_timing(self, scope: str, target_id: uuid.UUID | None, data: dict | None, *, actor_id: uuid.UUID) -> int:
         """Set (or, with data=None, remove) the default, a job role's or an employee's timing."""
         if scope == "DEFAULT":
             row = await self._default_row()
@@ -152,8 +152,44 @@ class TimekeepingService:
                 for k, v in clean.items():
                     setattr(row, k, v)
         await self.session.flush()
+        changed = await self._reapply_relaxation(scope, target_id)
         await self.audit.log(actor_user_id=actor_id, action="timekeeping.timing_set" if data else "timekeeping.timing_removed", entity_type="staff_timing",
-                             entity_id=target_id, before=before, metadata={"scope": scope, "after": {k: str(v) for k, v in (data or {}).items()}})
+                             entity_id=target_id, before=before, metadata={"scope": scope, "after": {k: str(v) for k, v in (data or {}).items()},
+                                                                            "earlier_days_updated": changed})
+        return changed
+
+    async def _reapply_relaxation(self, scope: str, target_id: uuid.UUID | None) -> int:
+        """A new relaxation (arrival / leaving minutes) also counts for days already marked, so someone given relaxation is
+        not left counted late / early for earlier days. Only the relaxation is re-applied (the start and end times stay as
+        they were when marked), and never in a month whose payroll is approved or paid. Returns how many days changed."""
+        from app.payroll.models import PayrollRun, PayrollStatus
+
+        q = select(Employee)
+        if scope == "EMPLOYEE":
+            q = q.where(Employee.id == target_id)
+        elif scope == "JOB_ROLE":
+            q = q.where(Employee.job_role_id == target_id)
+        people = list((await self.session.execute(q)).scalars())
+        if not people:
+            return 0
+        locked = {m for (m,) in (await self.session.execute(select(PayrollRun.month).where(
+            PayrollRun.status.in_((PayrollStatus.APPROVED, PayrollStatus.PAID))))).all()}
+        start = (max(locked).replace(day=28) + timedelta(days=4)).replace(day=1) if locked else None
+        timing = await self.timings_for(people)
+        q = select(StaffAttendance).where(StaffAttendance.employee_id.in_([e.id for e in people]))
+        if start is not None:
+            q = q.where(StaffAttendance.work_date >= start)
+        changed = 0
+        for row in (await self.session.execute(q)).scalars():
+            t = timing[row.employee_id]
+            if row.work_date.replace(day=1) in locked or (row.grace_in_minutes == t.grace_in and row.grace_out_minutes == t.grace_out):
+                continue
+            row.grace_in_minutes, row.grace_out_minutes = t.grace_in, t.grace_out
+            self._recompute(row)
+            changed += 1
+        if changed:
+            await self.session.flush()
+        return changed
 
     # ------------------------------------------------------------------ the day's rows
     async def _employee(self, employee_id: uuid.UUID) -> Employee:
