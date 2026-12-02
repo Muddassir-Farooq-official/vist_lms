@@ -1,4 +1,23 @@
+<section class="sh-card" id="my-month" aria-labelledby="mm-h">
+  <div class="sec-head">
+    <div><h2 class="panel-title" id="mm-h">My month at a glance</h2>
+      <p class="panel-hint" id="mm-hint">Your attendance and what you can expect to be paid, worked out with the payroll rules.</p></div>
+    <div class="toolbar"><label for="ma-month">Month</label><input id="ma-month" class="text-input" type="month" />
+      <a class="role-btn secondary-btn small-btn" id="mm-print" target="_blank" rel="noopener" href="#">Print my month</a></div>
+  </div>
+  <div class="kpi-grid" id="mm-kpis"></div>
+  <p class="dash-alert" id="mm-note" hidden></p>
+  <div id="mm-pay" hidden>
+    <div class="pay-lines">
+      <div><h3 class="modal-subhead">Earnings</h3><div id="mm-earn" class="auth-list"></div></div>
+      <div><h3 class="modal-subhead">Deductions</h3><div id="mm-ded" class="auth-list"></div></div>
+    </div>
+    <div class="pay-net"><span id="mm-net-label">Expected after deductions</span><strong id="mm-net"></strong></div>
+  </div>
+</section>
+
 <section class="sh-card">
+  <h2 class="panel-title">My payslips</h2>
   <p class="panel-hint">Your salary slip for each month appears here once that month's salary has been paid.</p>
   <div id="ps-list" class="auth-list" aria-live="polite"></div>
   <p class="empty-state" id="ps-empty" hidden>No payslips yet. They appear here after each month's salary is paid.</p>
@@ -33,13 +52,11 @@
   <button id="pv-close" class="back-link modal-close-btn" type="button">Close</button></div></dialog>
 
 <section class="sh-card" id="my-att">
-  <h2 class="panel-title">My attendance</h2>
-  <p class="panel-hint">Your arrivals, leavings and late marks. Days covered by approved leave or a holiday show as excused.</p>
-  <div class="toolbar"><label for="ma-month">Month</label><input id="ma-month" class="text-input" type="month" /></div>
-  <div class="kpi-grid" id="ma-summary"></div>
+  <h2 class="panel-title">My attendance, day by day</h2>
+  <p class="panel-hint">Every day of the month with your timing. Absent days are in red, late arrivals and early leavings in amber. Days covered by approved leave or a holiday show as excused.</p>
   <div class="table-scroll">
     <table class="dash-table" id="ma-table">
-      <thead><tr><th>Day</th><th>In</th><th>Out</th><th>Late (min)</th><th>Early (min)</th><th>Note</th></tr></thead>
+      <thead><tr><th>Day</th><th>Timing</th><th>In</th><th>Out</th><th>Late (min)</th><th>Early (min)</th><th>Counts as</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>

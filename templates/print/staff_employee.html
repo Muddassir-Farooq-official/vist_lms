@@ -1,0 +1,46 @@
+{% extends "print/_staff_base.html" %}
+{% block title %}{{ name }} {{ month_label }}{% endblock %}
+{% block body %}
+<h2>{{ name }} &middot; {{ employee_code }}</h2>
+<p class="meta">{{ job_title }}{% if department %} &middot; {{ department }}{% endif %} &middot; Timing {{ timing.in_time }}&ndash;{{ timing.out_time }}, {{ timing.days_label }},
+  relaxation {{ timing.grace_in_minutes }} min on arrival / {{ timing.grace_out_minutes }} min on leaving &middot; <b>{{ month_label }}</b></p>
+<div class="cards">
+  <div class="card"><b>{{ summary.scheduled }}</b><span>Working days so far</span></div>
+  <div class="card good"><b>{{ summary.present }}</b><span>Present</span></div>
+  <div class="card {% if summary.absent %}bad{% endif %}"><b>{{ summary.absent }}</b><span>Absent</span></div>
+  <div class="card {% if summary.late %}warn{% endif %}"><b>{{ summary.late }}</b><span>Late ({{ late_minutes_total }} min)</span></div>
+  <div class="card {% if summary.early %}warn{% endif %}"><b>{{ summary.early }}</b><span>Left early ({{ early_minutes_total }} min)</span></div>
+  <div class="card"><b>{{ summary.excused }}</b><span>Excused</span></div>
+  {% if pay %}
+  <div class="card"><b>{{ pay.gross|money }}</b><span>Actual salary</span></div>
+  <div class="card good"><b>{{ pay.net|money }}</b><span>After deductions</span></div>
+  {% endif %}
+</div>
+<table>
+  <thead><tr><th>Date</th><th>Day</th><th>Expected</th><th>Arrived</th><th>Left</th><th class="n">Late (min)</th><th class="n">Early (min)</th><th>Counts as</th><th>Reason / note</th></tr></thead>
+  <tbody>
+  {% for d in calendar %}
+    <tr class="{{ d.status }}"><td>{{ d.work_date.strftime('%d %b') }}</td><td>{{ d.weekday }}</td>
+      <td>{% if d.expected_in %}{{ d.expected_in }}&ndash;{{ d.expected_out }}{% endif %}</td><td>{{ d.check_in or '' }}</td><td>{{ d.check_out or '' }}</td>
+      <td class="n">{{ d.late_minutes or '' }}</td><td class="n">{{ d.early_minutes or '' }}</td><td class="st">{{ status_text[d.status] }}</td>
+      <td>{{ d.excuse_reason or d.note or '' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if pay %}
+<h2 style="margin-top:14px">Pay for {{ month_label }}</h2>
+<p class="meta">{% if pay.source == 'ESTIMATE' %}<b>Estimate</b> worked out now with the payroll rules, from attendance so far; the final amount is on the payslip.{% else %}From the month's payroll ({{ pay.status_label }}{% if pay.run_reference %}, {{ pay.run_reference }}{% endif %}).{% endif %}
+  Basic {{ pay.base_salary|money }} &divide; {{ pay.working_days }} working days = {{ pay.day_rate|money }} a day.</p>
+{% if pay.held %}<p class="note bad">This payslip is held: {{ pay.held_reason or '' }}</p>{% endif %}
+<div class="two">
+  <table><thead><tr><th>Earnings</th><th class="n">Rs.</th></tr></thead><tbody>
+    {% for l in pay.earnings %}<tr><td>{{ l.label }}</td><td class="n">{{ '{:,.2f}'.format(l.amount) }}</td></tr>{% else %}<tr><td colspan="2" class="small">None</td></tr>{% endfor %}
+    <tr class="total"><td>Actual salary</td><td class="n">{{ '{:,.2f}'.format(pay.gross) }}</td></tr></tbody></table>
+  <table><thead><tr><th>Deductions</th><th class="n">Rs.</th></tr></thead><tbody>
+    {% for l in pay.deduction_lines %}<tr><td>{{ l.label }}</td><td class="n">{{ '{:,.2f}'.format(l.amount) }}</td></tr>{% else %}<tr><td colspan="2" class="small">None</td></tr>{% endfor %}
+    <tr class="total"><td>Total deductions</td><td class="n">{{ '{:,.2f}'.format(pay.deductions) }}</td></tr></tbody></table>
+</div>
+<p class="note"><b>After deductions: {{ pay.net|money }}</b>{% if pay.attendance_note %} &middot; {{ pay.attendance_note }}{% endif %}</p>
+{% endif %}
+<div class="sign"><div>Employee</div><div>HR / Accounts</div><div>Approved by</div></div>
+{% endblock %}

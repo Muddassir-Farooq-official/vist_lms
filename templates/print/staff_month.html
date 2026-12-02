@@ -1,0 +1,45 @@
+{% extends "print/_staff_base.html" %}
+{% block title %}Staff attendance {{ month_label }}{% endblock %}
+{% block orientation %}landscape{% endblock %}
+{% block body %}
+<h2>Staff attendance{% if with_pay %} and pay{% endif %}: {{ month_label }}</h2>
+<p class="meta">Working days counted up to {{ through.strftime('%d %b %Y') }}. Every {{ late_marks_per_day }} late arrivals / early leavings / days without a leaving mark cost one day's pay.
+{% if with_pay %}{% if pay_is_estimate %} <b>Pay is an estimate</b> worked out now with the payroll rules; the final amount is on the payslip.{% else %} Pay is from the month's payroll.{% endif %}{% endif %}</p>
+<div class="cards">
+  <div class="card"><b>{{ rows|length }}</b><span>Staff</span></div>
+  <div class="card good"><b>{{ totals.present }}</b><span>Days present</span></div>
+  <div class="card bad"><b>{{ totals.absent }}</b><span>Days absent</span></div>
+  <div class="card warn"><b>{{ totals.late }}</b><span>Late arrivals</span></div>
+  <div class="card warn"><b>{{ totals.early }}</b><span>Left early</span></div>
+  {% if with_pay %}
+  <div class="card"><b>{{ totals.gross|money }}</b><span>Actual salary</span></div>
+  <div class="card bad"><b>{{ totals.attendance_deduction|money }}</b><span>Cut for attendance</span></div>
+  <div class="card good"><b>{{ totals.net|money }}</b><span>After deductions</span></div>
+  {% endif %}
+</div>
+<table>
+  <thead><tr><th>#</th><th>Name</th><th>Job title</th><th>Timing</th><th class="n">Working</th><th class="n">Present</th><th class="n">Excused</th>
+    <th class="n">Absent</th><th class="n">Late</th><th class="n">Early</th><th class="n">No out</th>
+    {% if with_pay %}<th class="n">Basic</th><th class="n">Actual salary</th><th class="n">Attendance cut</th><th class="n">All deductions</th><th class="n">After deductions</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ loop.index }}</td><td><b>{{ r.name }}</b><div class="small">{{ r.employee_code }}</div></td><td>{{ r.job_title }}</td>
+      <td>{{ r.timing.in_time }}&ndash;{{ r.timing.out_time }}<div class="small">{{ r.timing.days_label }}</div></td>
+      <td class="n">{{ r.scheduled }}</td><td class="n">{{ r.present }}</td><td class="n">{{ r.excused or '' }}</td>
+      <td class="n {% if r.absent %}bad{% endif %}">{{ r.absent }}</td><td class="n {% if r.late %}warn{% endif %}">{{ r.late }}</td>
+      <td class="n {% if r.early %}warn{% endif %}">{{ r.early }}</td><td class="n">{{ r.missing_out or '' }}</td>
+      {% if with_pay %}{% if r.pay %}
+        <td class="n">{{ r.pay.base_salary|money }}</td><td class="n">{{ r.pay.gross|money }}</td>
+        <td class="n {% if r.pay.attendance_deduction %}bad{% endif %}">{{ r.pay.attendance_deduction|money }}</td>
+        <td class="n">{{ r.pay.deductions|money }}</td><td class="n"><b>{{ r.pay.net|money }}</b>{% if r.pay.held %}<div class="small bad">held</div>{% endif %}</td>
+      {% else %}<td class="n small" colspan="5">{{ r.pay_note }}</td>{% endif %}{% endif %}
+    </tr>
+  {% endfor %}
+  <tr class="total"><td colspan="4">Total</td><td class="n">{{ totals.scheduled }}</td><td class="n">{{ totals.present }}</td><td class="n">{{ totals.excused }}</td>
+    <td class="n">{{ totals.absent }}</td><td class="n">{{ totals.late }}</td><td class="n">{{ totals.early }}</td><td class="n">{{ totals.missing_out }}</td>
+    {% if with_pay %}<td></td><td class="n">{{ totals.gross|money }}</td><td class="n">{{ totals.attendance_deduction|money }}</td><td class="n">{{ totals.deductions|money }}</td><td class="n">{{ totals.net|money }}</td>{% endif %}</tr>
+  </tbody>
+</table>
+{% if with_pay %}<p class="small">Actual salary = basic salary plus allowances, bonuses and class covers for the month. Attendance cut = absent days (after casual leave), late marks and unpaid leave. All deductions also include tax, advances and security deposit.</p>{% endif %}
+<div class="sign"><div>Prepared by</div><div>Checked by (HR / Accounts)</div><div>Approved by</div></div>
+{% endblock %}

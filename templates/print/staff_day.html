@@ -1,0 +1,26 @@
+{% extends "print/_staff_base.html" %}
+{% block title %}Staff register {{ day_label }}{% endblock %}
+{% block body %}
+<h2>Staff attendance register: {{ day_label }}</h2>
+<div class="cards">
+  <div class="card"><b>{{ working }}</b><span>Due at work</span></div>
+  <div class="card good"><b>{{ present }}</b><span>Present</span></div>
+  <div class="card warn"><b>{{ counts.late }}</b><span>Late</span></div>
+  <div class="card"><b>{{ counts.EXCUSED }}</b><span>Excused</span></div>
+  <div class="card bad"><b>{{ counts.NOT_IN }}</b><span>Not in</span></div>
+</div>
+<table>
+  <thead><tr><th>#</th><th>Name</th><th>Job title</th><th>Timing</th><th>Arrived</th><th>Left</th><th class="n">Late (min)</th><th class="n">Early (min)</th><th>Status</th><th style="width:16%">Signature</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    {% set d = r.day or {} %}
+    {% set st = 'EXCUSED' if r.state == 'EXCUSED' else ('OFF' if not r.working_today and r.state == 'NOT_IN' else ('ABSENT' if r.state == 'NOT_IN' else ('LATE' if (d.late_minutes or 0) > 0 else 'PRESENT'))) %}
+    <tr class="{{ st }}"><td>{{ loop.index }}</td><td><b>{{ r.name }}</b><div class="small">{{ r.employee_code }}</div></td><td>{{ r.job_title }}</td>
+      <td>{{ r.timing.in_time }}&ndash;{{ r.timing.out_time }}</td><td>{{ d.check_in or '' }}</td><td>{{ d.check_out or '' }}</td>
+      <td class="n">{{ d.late_minutes or '' }}</td><td class="n">{{ d.early_minutes or '' }}</td>
+      <td class="st">{% if st == 'EXCUSED' %}Excused{% if d.excuse_reason %}: {{ d.excuse_reason }}{% endif %}{% elif st == 'OFF' %}Off day{% elif st == 'ABSENT' %}Not in{% elif st == 'LATE' %}Late{% else %}Present{% endif %}</td><td></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<div class="sign"><div>Marked by</div><div>Checked by</div></div>
+{% endblock %}

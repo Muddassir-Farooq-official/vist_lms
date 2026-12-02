@@ -24,28 +24,57 @@
   }
   $("pv-close").addEventListener("click", function () { $("pv-modal").close(); });
 
-  // ---- my own attendance (arrivals, leavings, late marks)
+  // ---- my month: attendance with highlights, and pay (an estimate until payroll is prepared) -- /api/v1/staff-attendance/me/pay
+  const ST = { PRESENT: ["On time", ""], LATE: ["Late", "row-warn"], EARLY: ["Left early", "row-warn"], NO_OUT: ["No leaving mark", "row-warn"], EXCUSED: ["Excused", ""],
+    ABSENT: ["Absent", "row-bad"], OFF: ["Off day", "row-muted"], NOT_YET: ["Not marked yet", ""], NOT_EMPLOYED: ["Not on staff yet", "row-muted"], NOT_RECORDED: ["Not recorded", "row-muted"] };
+  const kpi = function (label, value, cls, sub) {
+    return '<div class="kpi ' + (cls || "") + '"><div class="kpi-label">' + esc(label) + '</div><div class="kpi-value">' + esc(String(value)) + "</div>" + (sub ? '<div class="kpi-sub">' + esc(sub) + "</div>" : "") + "</div>";
+  };
   async function loadAttendance() {
     const m = $("ma-month").value;
-    const r = await VA.fetchJson("/api/v1/staff-attendance/me" + (m ? "?month=" + m + "-01" : ""));
+    const r = await VA.fetchJson("/api/v1/staff-attendance/me/pay" + (m ? "?month=" + m + "-01" : ""));
     const tb = $("ma-table").tBodies[0];
     if (!r.ok) {
-      if (r.status === 422) { $("my-att").hidden = true; return; }      // not a staff record (e.g. an admin-only sign-in)
-      tb.innerHTML = '<tr><td colspan="6">Could not load your attendance. <button type="button" class="link-btn" id="ma-retry">Try again</button></td></tr>';
+      if (r.status === 422) { $("my-att").hidden = true; $("my-month").hidden = true; return; }      // not a staff record (e.g. an admin-only sign-in)
+      tb.innerHTML = '<tr><td colspan="7">Could not load your attendance. <button type="button" class="link-btn" id="ma-retry">Try again</button></td></tr>';
       $("ma-retry").addEventListener("click", loadAttendance);
       return;
     }
-    const s = r.body.summary || {};
-    $("ma-summary").innerHTML = [["Working days", s.scheduled], ["Present", s.present], ["Excused", s.excused], ["Absent", (s.absent_dates || []).length],
-      ["Late", s.late], ["Left early", s.early], ["No leaving mark", s.missing_out]].map(function (x) {
-      return '<div class="kpi"><div class="kpi-label">' + esc(x[0]) + '</div><div class="kpi-value">' + esc(String(x[1] == null ? 0 : x[1])) + "</div></div>";
-    }).join("");
-    const days = (r.body.days || []).filter(Boolean);
+    const x = r.body, s = x.summary || {}, p = x.pay, t = x.timing || {};
+    $("mm-print").setAttribute("href", "/api/v1/staff-attendance/me/print" + (m ? "?month=" + m + "-01" : ""));
+    $("mm-hint").textContent = x.month_label + " · your timing " + t.in_time + "–" + t.out_time + ", " + t.days_label + " (relaxation " + t.grace_in_minutes + " min)." +
+      " Every " + x.late_marks_per_day + " late arrivals or early leavings cost one day's pay.";
+    $("mm-kpis").innerHTML = kpi("Working days", s.scheduled) + kpi("Present", s.present, "good", s.excused ? s.excused + " excused" : "") +
+      kpi("Absent", s.absent, s.absent ? "bad" : "", (s.absent_dates || []).map(function (d) { return day(d).replace(/,? \d{4}$/, ""); }).join(", ")) +
+      kpi("Late", s.late, s.late ? "warn" : "", x.late_minutes_total ? x.late_minutes_total + " min in all" : "") +
+      kpi("Left early", s.early, s.early ? "warn" : "", s.missing_out ? s.missing_out + " without leaving mark" : "") +
+      (p ? kpi("Actual salary", money(p.gross), "", "basic " + money(p.base_salary)) : "");
+    $("mm-pay").hidden = !p;
+    const note = $("mm-note");
+    note.hidden = true; note.className = "dash-alert";
+    if (p) {
+      $("mm-earn").innerHTML = rows(p.earnings, "");
+      $("mm-ded").innerHTML = p.deduction_lines.length ? p.deduction_lines.map(function (l) {
+        const att = ["ABSENT", "LATE", "LATE_ABSENT", "UNPAID", "UNPAID_LEAVE"].indexOf(l.source) !== -1;
+        return '<div class="auth-row"><span class="grow">' + esc(l.label) + '</span><span class="sched"><b' + (att ? ' class="bad"' : "") + ">\u2212" + money(l.amount) + "</b></span></div>";
+      }).join("") : '<p class="cc-meta">None</p>';
+      $("mm-net").textContent = money(p.net);
+      $("mm-net-label").textContent = p.source === "ESTIMATE" ? "Expected after deductions (so far)" : (p.status === "PAID" ? "Paid after deductions" : "After deductions");
+      note.hidden = false;
+      if (p.held) { note.className = "dash-alert error"; note.textContent = "Your payslip is held: " + (p.held_reason || "ask the accounts office") + "."; }
+      else if (p.source === "ESTIMATE") note.textContent = "This is an estimate from your attendance so far, worked out with the payroll rules. It changes as the month goes on; the final amount is on your payslip.";
+      else note.textContent = p.status_label + ". " + (p.status === "PAID" ? "Your payslip is below." : "It may still change until it is approved.");
+    } else {
+      note.hidden = false; note.textContent = "No salary is on record for you yet, so only your attendance is shown.";
+    }
+    const days = (x.calendar || []).filter(function (d) { return d.status !== "UPCOMING"; });
     $("ma-empty").hidden = days.length > 0;
     tb.innerHTML = days.map(function (d) {
-      const note = d.excused ? "Excused: " + (d.excuse_reason || "") : (!d.is_working_day ? "Off day" : (d.note || ""));
-      return "<tr><td>" + esc(day(d.work_date)) + "</td><td>" + esc(d.check_in || "\u2014") + "</td><td>" + esc(d.check_out || "\u2014") + "</td><td>" +
-        (d.late_minutes || "") + "</td><td>" + (d.early_minutes || "") + "</td><td>" + esc(note) + "</td></tr>";
+      const st = ST[d.status] || [d.status, ""];
+      const label = d.status === "EXCUSED" ? "Excused" + (d.excuse_reason ? ": " + d.excuse_reason : "") : st[0];
+      return '<tr class="' + st[1] + '"><td>' + esc(d.weekday + " " + day(d.work_date)) + "</td><td>" + esc(d.expected_in ? d.expected_in + "–" + d.expected_out : "") + "</td><td>" + esc(d.check_in || "\u2014") +
+        "</td><td>" + esc(d.check_out || "\u2014") + '</td><td class="num">' + (d.status !== "EXCUSED" && d.late_minutes ? d.late_minutes : "") + '</td><td class="num">' +
+        (d.status !== "EXCUSED" && d.early_minutes ? d.early_minutes : "") + "</td><td><b>" + esc(label) + "</b>" + (d.note && d.status !== "EXCUSED" ? "<small>" + esc(d.note) + "</small>" : "") + "</td></tr>";
     }).join("");
   }
   (function () {

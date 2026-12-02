@@ -102,6 +102,87 @@ async def employee_month(employee_id: uuid.UUID, month: date, current_user: Curr
     return await TimekeepingService(db).employee_month(employee_id, month)
 
 
+class PresentDayIn(BaseModel):
+    day: date
+    employee_ids: list[uuid.UUID] | None = Field(default=None, max_length=1000)
+    dry_run: bool = True
+
+
+class PresentRangeIn(BaseModel):
+    employee_id: uuid.UUID
+    first_day: date
+    last_day: date
+    dry_run: bool = True
+
+
+def _sees_pay(user: CurrentUser) -> bool:
+    return bool({Permissions.PAYROLL_VIEW, Permissions.PAYROLL_MANAGE, Permissions.PAYROLL_APPROVE} & set(user.permissions))
+
+
+def _month_or_now(month: date | None) -> date:
+    return (month or now_local().date()).replace(day=1)
+
+
+@router.post("/present/day", summary="Mark everyone (or the chosen people) present for one day at their own timing. Only EMPTY working days are "
+             "filled; nobody already marked, excused or off is touched. dry_run=true (the default) only counts")
+async def present_day(payload: PresentDayIn, current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> dict:
+    return await TimekeepingService(db).present_day(payload.day, payload.employee_ids, dry_run=payload.dry_run, actor_id=current_user.id)
+
+
+@router.post("/present/range", summary="Mark one person present on every EMPTY working day of a date range (at most 62 days, nothing in the "
+             "future). dry_run=true (the default) only counts")
+async def present_range(payload: PresentRangeIn, current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> dict:
+    return await TimekeepingService(db).present_range(payload.employee_id, payload.first_day, payload.last_day, dry_run=payload.dry_run, actor_id=current_user.id)
+
+
+@router.get("/month-pay", summary="Everyone's month with their pay: the month's payroll when prepared, otherwise an estimate with the payroll rules (payroll access)")
+async def month_with_pay(month: date, current_user: CurrentUser = Depends(report_perm), db=Depends(get_db)) -> dict:
+    from app.timekeeping.reports import month_data
+
+    return await month_data(db, month, with_pay=_sees_pay(current_user))
+
+
+@router.get("/me/pay", summary="My month day by day, with my salary and what is expected after deductions (an estimate until payroll is prepared)")
+async def my_pay(month: date | None = None, current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    from app.timekeeping.reports import my_data
+
+    return await my_data(db, current_user.id, _month_or_now(month))
+
+
+def _page(html: str) -> Response:
+    from app.timekeeping.reports import PRINT_CSP
+
+    return Response(content=html, media_type="text/html", headers={"Content-Security-Policy": PRINT_CSP, "Cache-Control": "no-store"})
+
+
+@router.get("/print/month", include_in_schema=True, summary="Printable month report for everyone (pay columns only for payroll access)")
+async def print_month(month: date | None = None, current_user: CurrentUser = Depends(report_perm), db=Depends(get_db)) -> Response:
+    from app.timekeeping.reports import month_data, render
+
+    return _page(render("print/staff_month.html", **await month_data(db, _month_or_now(month), with_pay=_sees_pay(current_user))))
+
+
+@router.get("/print/employee/{employee_id}", summary="Printable month for one person: every day with timings, then their pay (pay only for payroll access)")
+async def print_employee(employee_id: uuid.UUID, month: date | None = None, current_user: CurrentUser = Depends(report_perm), db=Depends(get_db)) -> Response:
+    from app.timekeeping.reports import employee_data, render
+
+    return _page(render("print/staff_employee.html", **await employee_data(db, employee_id, _month_or_now(month), with_pay=_sees_pay(current_user))))
+
+
+@router.get("/print/day", summary="Printable register for one day: everyone's timing, arrival and leaving, with space to sign")
+async def print_day(day: date | None = None, current_user: CurrentUser = Depends(report_perm), db=Depends(get_db)) -> Response:
+    from app.timekeeping.reports import day_data, render
+
+    return _page(render("print/staff_day.html", **await day_data(db, day or now_local().date())))
+
+
+@router.get("/me/print", summary="My own month to print: every day with timings, and my pay")
+async def print_me(month: date | None = None, current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> Response:
+    from app.timekeeping.reports import my_data, render
+
+    return _page(render("print/staff_employee.html", **await my_data(db, current_user.id, _month_or_now(month))))
+
+
 @router.get("/timings", summary="The default timing, each job role's, and each employee's own")
 async def timings(current_user: CurrentUser = Depends(report_perm), db=Depends(get_db)) -> dict:
     return await TimekeepingService(db).timings()

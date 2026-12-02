@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{% endblock %} &middot; {{ brand_name }}</title>
+<style>
+@page { size: A4 {% block orientation %}portrait{% endblock %}; margin: 12mm; }
+* { box-sizing: border-box; }
+body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 0; padding: 18px; font-size: 12px; }
+.bar { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 10px; }
+.bar button { font: inherit; font-weight: 700; padding: 8px 16px; border-radius: 8px; border: 1px solid #d4a400; background: #f5b400; color: #111; cursor: pointer; }
+.bar .ghost { background: #fff; border-color: #bbb; }
+header.doc { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 10px; }
+header.doc img { height: 52px; }
+header.doc h1 { margin: 0; font-size: 20px; color: #1e3a8a; }
+header.doc .sub { color: #555; font-size: 11px; }
+h2 { font-size: 16px; margin: 6px 0 2px; }
+.meta { color: #444; margin: 0 0 10px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin: 8px 0 12px; }
+.card { border: 1px solid #ccd; border-radius: 6px; padding: 6px 8px; }
+.card b { display: block; font-size: 16px; }
+.card span { color: #555; font-size: 10px; text-transform: uppercase; letter-spacing: .03em; }
+.card.bad { border-color: #e7a3a3; background: #fdeeee; } .card.bad b { color: #b42318; }
+.card.warn { border-color: #f1c27d; background: #fff6e6; } .card.warn b { color: #9a5b00; }
+.card.good { border-color: #9fd5b1; background: #ecf8f0; } .card.good b { color: #146c34; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #bbb; padding: 4px 5px; text-align: left; vertical-align: top; }
+th { background: #eef1f7; font-size: 10.5px; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+tr.ABSENT td { background: #fdeeee; } tr.ABSENT td.st { color: #b42318; font-weight: 700; }
+tr.LATE td.st, tr.EARLY td.st, tr.NO_OUT td.st { color: #9a5b00; font-weight: 700; } tr.LATE td, tr.EARLY td, tr.NO_OUT td { background: #fff8ec; }
+tr.EXCUSED td.st { color: #1d4ed8; } tr.OFF td, tr.NOT_EMPLOYED td, tr.UPCOMING td, tr.NOT_RECORDED td { color: #888; }
+tr.total td { font-weight: 700; background: #f4f6fb; }
+.bad { color: #b42318; } .warn { color: #9a5b00; } .good { color: #146c34; }
+.small { color: #555; font-size: 10.5px; }
+.note { border: 1px dashed #bbb; border-radius: 6px; padding: 6px 8px; margin: 8px 0; color: #444; }
+.sign { display: flex; gap: 40px; margin-top: 34px; }
+.sign div { flex: 1; border-top: 1px solid #333; padding-top: 4px; text-align: center; color: #444; }
+footer.doc { margin-top: 14px; color: #666; font-size: 10px; display: flex; justify-content: space-between; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media print { .bar { display: none; } body { padding: 0; } tr { break-inside: avoid; } }
+</style></head>
+<body>
+<div class="bar"><button type="button" data-print>Print / save as PDF</button><button type="button" class="ghost" data-close>Close</button></div>
+<header class="doc">
+  {% if logo_url %}<img src="{{ logo_url }}" alt="">{% endif %}
+  <div><h1>{{ brand_name }}</h1>{% for l in brand_lines %}<div class="sub">{{ l }}</div>{% endfor %}</div>
+</header>
+{% block body %}{% endblock %}
+<footer class="doc"><span>Printed {{ printed_at }}{% if footer %} &middot; {{ footer }}{% endif %}</span><span>Computer-generated</span></footer>
+<script src="/static/js/print-page.js"></script>
+</body></html>
