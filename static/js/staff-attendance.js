@@ -57,6 +57,7 @@
     const inCount = r.body.people.filter(function (x) { return x.state === "IN" || x.state === "OUT"; }).length;
     const late = r.body.people.filter(function (x) { return x.day && x.day.late_minutes > 0; }).length;
     $("sb-count").textContent = (isToday ? "Today, " + r.body.now + ": " : r.body.day + ": ") + inCount + " marked in, " + late + " late, " + r.body.people.length + " listed.";
+    syncPrint();
   }
   async function mark(x, action) {
     const r = await VA.fetchJson(API + "/mark", json("POST", { employee_id: x.employee_id, action: action }));
@@ -71,6 +72,28 @@
     if (!r.ok) return VA.toast(msg(r, "Could not take it back."), "error");
     VA.toast("Taken back."); loadBoard();
   }
+  function boardDay() { return ($("sb-day") && $("sb-day").value) || today || ymd(new Date()); }
+  function syncPrint() { if ($("sb-print")) $("sb-print").setAttribute("href", API + "/print/day?day=" + boardDay()); }
+  const SKIP = { recorded: "already marked or excused", off: "off that day", not_employed: "not on the staff that day", not_started: "their day has not started yet", future: "in the future" };
+  function skippedText(sk) {
+    return Object.keys(sk || {}).filter(function (k) { return sk[k]; }).map(function (k) { return sk[k] + " " + (SKIP[k] || k); }).join(", ");
+  }
+  async function markAll() {
+    const day = boardDay();
+    const pre = await VA.fetchJson(API + "/present/day", json("POST", { day: day, dry_run: true }));
+    if (!pre.ok) return VA.toast(msg(pre, "Could not check the day."), "error");
+    const b = pre.body, left = skippedText(b.skipped);
+    if (!b.marked) return VA.toast("Nobody to mark on " + day + (left ? " (" + left + ")." : "."));
+    const names = b.names.slice(0, 12).join(", ") + (b.names.length > 12 ? " and " + (b.names.length - 12) + " more" : "");
+    const ok = await VA.confirm("Mark " + b.marked + " " + (b.marked === 1 ? "person" : "people") + " present on " + day + " at their own timing: " + names + "." +
+      (left ? " Left as they are: " + left + "." : "") + " Late or absent marks already recorded are never changed. This is kept in the history.", "Mark them present");
+    if (!ok) return;
+    const r = await VA.fetchJson(API + "/present/day", json("POST", { day: day, dry_run: false }));
+    if (!r.ok) return VA.toast(msg(r, "Could not mark them."), "error");
+    VA.toast(r.body.marked + " marked present.");
+    loadBoard();
+  }
+  if ($("sb-all")) $("sb-all").addEventListener("click", markAll);
   if ($("sb-q")) {
     $("sb-q").addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(loadBoard, 300); });
     $("sb-state").addEventListener("change", loadBoard);
@@ -103,52 +126,104 @@
   }
 
   // ------------------------------------------------------------------ month
+  let payRows = {};
+  const money = function (v) { return VA.formatMoney ? VA.formatMoney(v) : "Rs. " + Math.round(Number(v || 0)).toLocaleString(); };
+  const kpi = function (label, value, cls, sub) {
+    return '<div class="kpi ' + (cls || "") + '"><div class="kpi-label">' + esc(label) + '</div><div class="kpi-value">' + esc(String(value)) + "</div>" + (sub ? '<div class="kpi-sub">' + esc(sub) + "</div>" : "") + "</div>";
+  };
   async function loadMonth() {
     if (!$("sm-body") || !$("sm-month").value) return;
-    const r = await VA.fetchJson(API + "/month?month=" + $("sm-month").value + "-01");
+    const m = $("sm-month").value + "-01";
+    $("sm-print").setAttribute("href", API + "/print/month?month=" + m);
+    const r = await VA.fetchJson(API + "/month-pay?month=" + m);
     if (!r.ok) return VA.toast(msg(r, "Could not load the month."), "error");
+    const data = r.body, t = data.totals, pay = data.with_pay;
+    payRows = {};
+    document.querySelectorAll("[data-pay-col]").forEach(function (el) { el.hidden = !pay; });
+    $("sm-kpis").innerHTML = kpi("Staff", data.rows.length) + kpi("Days present", t.present, "good") + kpi("Days absent", t.absent, t.absent ? "bad" : "") +
+      kpi("Late arrivals", t.late, t.late ? "warn" : "") + (pay ? kpi("Actual salary", money(t.gross), "", t.paid_people + " paid staff") +
+      kpi("After deductions", money(t.net), "good", money(t.attendance_deduction) + " cut for attendance") : kpi("Left early", t.early, t.early ? "warn" : ""));
+    $("sm-pay-note").hidden = !pay;
+    $("sm-pay-note").textContent = pay ? (data.pay_is_estimate ? "Pay is an estimate worked out now with the payroll rules, from attendance so far. The final amount is on the payslip." : "Pay is from this month's payroll.") : "";
     const tb = $("sm-body");
     tb.innerHTML = "";
-    r.body.forEach(function (x) {
+    data.rows.forEach(function (x) {
+      const p = x.pay;
+      payRows[x.employee_id] = p;
       const tr = document.createElement("tr");
-      tr.innerHTML = "<td><strong>" + esc(x.name) + "</strong><small>" + esc(x.employee_code + " · " + x.job_title + (x.is_teacher ? " (teacher)" : "")) + "</small></td>" +
+      if (x.absent) tr.className = "row-bad"; else if (x.late || x.early) tr.className = "row-warn";
+      tr.innerHTML = "<td><strong>" + esc(x.name) + "</strong><small>" + esc(x.employee_code + " · " + x.job_title) + "</small></td>" +
+        "<td>" + esc(x.timing.in_time + "–" + x.timing.out_time) + "<small>" + esc(x.timing.days_label) + "</small></td>" +
         '<td class="num">' + x.scheduled + '</td><td class="num">' + x.present + (x.excused ? "<small>" + x.excused + " excused</small>" : "") + '</td><td class="num ' + (x.absent ? "bad" : "") + '">' + x.absent +
-        '</td><td class="num">' + x.late + '</td><td class="num">' + x.early + '</td><td class="num">' + x.missing_out + (x.recorded ? "" : "<small>nothing recorded</small>") + '</td><td class="row-actions"></td>';
+        '</td><td class="num ' + (x.late ? "warn" : "") + '">' + x.late + '</td><td class="num ' + (x.early ? "warn" : "") + '">' + x.early + '</td><td class="num">' + x.missing_out + "</td>" +
+        (pay ? (p ? '<td class="num">' + money(p.gross) + (p.source === "ESTIMATE" ? "<small>estimate</small>" : "<small>" + esc(p.status_label) + "</small>") + '</td><td class="num ' + (p.attendance_deduction ? "bad" : "") + '">' +
+          money(p.attendance_deduction) + '</td><td class="num"><b>' + money(p.net) + "</b>" + (p.held ? '<small class="bad">held</small>' : "") + "</td>"
+          : '<td class="num" colspan="3"><small>' + esc(x.pay_note || "no salary on record") + "</small></td>") : "") + '<td class="row-actions"></td>';
       const b = document.createElement("button"); b.type = "button"; b.className = "role-btn small-btn secondary-btn"; b.textContent = "Days";
-      b.addEventListener("click", function () { openEmployeeMonth({ id: x.employee_id, month: $("sm-month").value + "-01" }); });
-      tr.querySelector(".row-actions").appendChild(b);
+      b.addEventListener("click", function () { openEmployeeMonth({ id: x.employee_id, month: m }); });
+      const pr = document.createElement("a"); pr.className = "role-btn small-btn secondary-btn"; pr.textContent = "Print"; pr.target = "_blank"; pr.rel = "noopener";
+      pr.href = API + "/print/employee/" + x.employee_id + "?month=" + m;
+      tr.querySelector(".row-actions").append(b, pr);
       tb.appendChild(tr);
     });
-    $("sm-empty").hidden = r.body.length > 0;
+    $("sm-empty").hidden = data.rows.length > 0;
   }
+  const ST = { PRESENT: ["On time", "active"], LATE: ["Late", "dropped"], EARLY: ["Left early", "dropped"], NO_OUT: ["No check-out", "pending"], EXCUSED: ["Excused", "enrolled"],
+    ABSENT: ["Absent", "dropped"], OFF: ["Off day", ""], NOT_YET: ["Not marked yet", "pending"], UPCOMING: ["", ""], NOT_EMPLOYED: ["Not on staff", ""], NOT_RECORDED: ["Not recorded", ""] };
   async function openEmployeeMonth(target) {
     monthCache = target;
     const r = await VA.fetchJson(API + "/month/" + target.id + "?month=" + target.month);
     if (!r.ok) return VA.toast(msg(r, "Could not open it."), "error");
-    const x = r.body, s = x.summary;
+    const x = r.body, s = x.summary, p = payRows[x.employee_id];
     $("em-title").textContent = x.name + " (" + x.employee_code + ")";
-    $("em-sub").textContent = "Working days " + s.scheduled + " · present " + s.present + " · absent " + s.absent + " · late " + s.late + " · left early " + s.early + " · no check-out " + s.missing_out +
-      (s.absent_dates.length ? " · absent on " + s.absent_dates.join(", ") : "");
-    const rows = x.days.slice();
-    s.absent_dates.forEach(function (dt) { rows.push({ work_date: dt, absent: true }); });
-    rows.sort(function (a, b) { return String(a.work_date).localeCompare(String(b.work_date)); });
+    $("em-sub").textContent = "Timing " + s.timing.in_time + "–" + s.timing.out_time + ", " + s.timing.days_label + " · relaxation " + s.timing.grace_in_minutes + " / " + s.timing.grace_out_minutes + " min";
+    $("em-kpis").innerHTML = kpi("Working days", s.scheduled) + kpi("Present", s.present, "good", s.excused ? s.excused + " excused" : "") + kpi("Absent", s.absent, s.absent ? "bad" : "") +
+      kpi("Late", s.late, s.late ? "warn" : "") + kpi("Left early", s.early, s.early ? "warn" : "", s.missing_out ? s.missing_out + " without check-out" : "") +
+      (p ? kpi("After deductions", money(p.net), "good", "of " + money(p.gross) + (p.source === "ESTIMATE" ? " (estimate)" : "")) : "");
+    $("em-print").setAttribute("href", API + "/print/employee/" + x.employee_id + "?month=" + target.month);
+    const first = String(target.month).slice(0, 10), lastDay = x.calendar.length ? String(x.calendar[x.calendar.length - 1].work_date) : first;
+    $("em-from").value = first; $("em-to").value = lastDay < ymd(new Date()) ? lastDay : ymd(new Date());
     const tb = $("em-body");
     tb.innerHTML = "";
-    rows.forEach(function (d) {
+    x.calendar.forEach(function (d) {
+      if (d.status === "UPCOMING") return;
       const tr = document.createElement("tr");
-      const status = d.absent ? '<span class="status-pill dropped">Absent</span>' : d.excused ? '<span class="status-pill enrolled">Excused</span><small>' + esc(d.excuse_reason || "") + "</small>" :
-        [d.late_minutes ? "late " + human(d.late_minutes) : "", d.early_minutes ? "left early " + human(d.early_minutes) : "", d.check_in && !d.check_out ? "no check-out" : "", !d.is_working_day ? "off day" : ""].filter(Boolean).join(", ") || "on time";
-      tr.innerHTML = "<td>" + esc(String(d.work_date)) + "</td><td>" + esc(d.check_in || "—") + "</td><td>" + esc(d.check_out || "—") + "</td><td>" + esc(d.expected_in ? d.expected_in + "–" + d.expected_out : "") +
-        "</td><td>" + status + (d.source && d.source !== "MARKED" ? " <small>(" + esc(d.source.toLowerCase()) + ")</small>" : "") + '</td><td class="row-actions"></td>';
-      if (canManage) {
+      tr.className = d.status === "ABSENT" ? "row-bad" : (d.status === "LATE" || d.status === "EARLY" || d.status === "NO_OUT") ? "row-warn" : (d.status === "OFF" || d.status === "NOT_EMPLOYED") ? "row-muted" : "";
+      const st = ST[d.status] || [d.status, ""];
+      const extra = [d.late_minutes && d.status !== "EXCUSED" ? "late " + human(d.late_minutes) : "", d.early_minutes && d.status !== "EXCUSED" ? "left early " + human(d.early_minutes) : "",
+        d.excuse_reason || ""].filter(Boolean).join(" · ");
+      tr.innerHTML = "<td>" + esc(d.weekday + " " + String(d.work_date)) + "</td><td>" + esc(d.check_in || "—") + "</td><td>" + esc(d.check_out || "—") + "</td><td>" + esc(d.expected_in ? d.expected_in + "–" + d.expected_out : "") +
+        '</td><td><span class="status-pill ' + st[1] + '">' + esc(st[0]) + "</span>" + (extra ? "<small>" + esc(extra) + "</small>" : "") +
+        (d.source && d.source !== "MARKED" ? " <small>(" + esc(d.source.toLowerCase()) + ")</small>" : "") + '</td><td class="row-actions"></td>';
+      if (canManage && d.status !== "NOT_EMPLOYED" && d.status !== "NOT_YET") {
         const b = document.createElement("button"); b.type = "button"; b.className = "role-btn small-btn secondary-btn"; b.textContent = "Correct";
-        b.addEventListener("click", function () { openDay(x.employee_id, x.name, d.work_date, d.absent ? null : d); });
+        b.addEventListener("click", function () { openDay(x.employee_id, x.name, d.work_date, d.check_in || d.excused ? d : null); });
         tr.querySelector(".row-actions").appendChild(b);
       }
       tb.appendChild(tr);
     });
+    $("em-modal").setAttribute("data-employee", x.employee_id);
+    $("em-modal").setAttribute("data-name", x.name);
     if (!$("em-modal").open) $("em-modal").showModal();
   }
+  async function fillRange() {
+    const id = $("em-modal").getAttribute("data-employee"), name = $("em-modal").getAttribute("data-name");
+    const body = { employee_id: id, first_day: $("em-from").value, last_day: $("em-to").value };
+    if (!body.first_day || !body.last_day) return VA.toast("Choose the first and last day.", "error");
+    const pre = await VA.fetchJson(API + "/present/range", json("POST", Object.assign({ dry_run: true }, body)));
+    if (!pre.ok) return VA.toast(msg(pre, "Could not check those days."), "error");
+    const left = skippedText(pre.body.skipped);
+    if (!pre.body.marked) return VA.toast("No empty working days to mark" + (left ? " (" + left + ")." : "."));
+    const ok = await VA.confirm("Mark " + name + " present on " + pre.body.marked + " working day" + (pre.body.marked === 1 ? "" : "s") + " between " + body.first_day + " and " + body.last_day +
+      ", at their own timing." + (left ? " Left as they are: " + left + "." : "") + " Days already marked or excused are never changed. This is kept in the history.", "Mark them present");
+    if (!ok) return;
+    const r = await VA.fetchJson(API + "/present/range", json("POST", Object.assign({ dry_run: false }, body)));
+    if (!r.ok) return VA.toast(msg(r, "Could not mark them."), "error");
+    VA.toast(r.body.marked + " day" + (r.body.marked === 1 ? "" : "s") + " marked present.");
+    await loadMonth();
+    openEmployeeMonth(monthCache);
+  }
+  if ($("em-fill")) $("em-fill").addEventListener("click", fillRange);
   if ($("sm-load")) {
     $("sm-load").addEventListener("click", loadMonth);
     $("em-close").addEventListener("click", function () { $("em-modal").close(); loadMonth(); });
@@ -269,6 +344,7 @@
     canMark = perms.indexOf("staff_attendance.mark") !== -1;      // the principal can look but not mark (the API would refuse)
     canView = perms.indexOf("staff_attendance.view") !== -1;
     document.querySelectorAll("[data-manage-only]").forEach(function (el) { el.hidden = !canManage; });
+    document.querySelectorAll("[data-view-only]").forEach(function (el) { el.hidden = !canView; });
     if ($("sb-day") && canView) { $("sb-day").hidden = false; }
     const d = new Date();
     if ($("sb-day")) $("sb-day").value = ymd(d);

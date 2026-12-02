@@ -4625,3 +4625,19 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 }
 .cm-find .text-input { width: 100%; box-sizing: border-box; }
 #cm-sch-now small { white-space: pre-line; display: block; margin-top: 4px; }
+
+/* Staff attendance in detail (1.90): highlighted rows (absent / late / off) and a row of inline date fields. */
+.dash-table tr.row-bad > td { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.dash-table tr.row-warn > td { background: color-mix(in srgb, var(--amber-500) 9%, transparent); }
+.dash-table tr.row-muted > td { color: var(--text-secondary); }
+.dash-table td.num.bad, .dash-table td.bad { color: var(--danger); font-weight: 700; }
+.dash-table td.num.warn { color: var(--amber-600, #b45309); font-weight: 700; }
+.inline-fields { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inline-fields .text-input { width: auto; }
+.pay-lines { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 820px) { .pay-lines { grid-template-columns: 1fr 1fr; } }
+.pay-lines .auth-row b.bad { color: var(--danger); }
+.pay-net { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; margin-top: 12px;
+  background: color-mix(in srgb, var(--success) 10%, transparent); border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); }
+.pay-net strong { font-size: 1.4rem; color: var(--success); }
+.dash-table td.num small { display: block; font-weight: 500; }

@@ -489,4 +489,148 @@ class TimekeepingService:
         s = (await self.summary(month, [emp]))[emp.id]
         return {"employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}", "employee_code": emp.employee_code,
                 "summary": {**{k: v for k, v in s.items() if k != "absent_dates"}, "absent_dates": [d.isoformat() for d in s["absent_dates"]]},
-                "days": [self._row_out(r) for r in rows]}
+                "days": [self._row_out(r) for r in rows], "calendar": await self.month_calendar(emp, month)}
+    # ------------------------------------------------------------------ the month, every day (reports, "My pay & attendance")
+    async def month_calendar(self, emp: Employee, month: date) -> list[dict]:
+        """Every day of the month for one person with what it counts as, the same way `summary` (and so payroll) counts it:
+        PRESENT, LATE, EARLY (left early), NO_OUT (no leaving mark), EXCUSED, ABSENT, OFF (not a working day), NOT_YET (today,
+        not marked yet), UPCOMING, NOT_EMPLOYED (before joining / after leaving), NOT_RECORDED (before the institute started
+        recording staff attendance)."""
+        first, last = month_bounds(month)
+        today = now_local().date()
+        t = (await self.timings_for([emp]))[emp.id]
+        started = (await self.session.execute(select(func.min(StaffAttendance.work_date)))).scalar_one()
+        rows = {r.work_date: r for r in (await self.session.execute(select(StaffAttendance).where(
+            StaffAttendance.employee_id == emp.id, StaffAttendance.work_date >= first, StaffAttendance.work_date <= last))).scalars()}
+        out, d = [], first
+        while d <= last:
+            r = rows.get(d)
+            working = r.is_working_day if r is not None else d.weekday() in t.days
+            base = self._row_out(r) or {"work_date": d, "check_in": None, "check_out": None, "expected_in": t.in_time.strftime("%H:%M") if working else None,
+                                         "expected_out": t.out_time.strftime("%H:%M") if working else None, "is_working_day": working, "late_minutes": 0,
+                                         "early_minutes": 0, "excused": False, "excuse_reason": None, "source": None, "note": None}
+            left = getattr(emp, "left_on", None)
+            if (emp.hire_date and d < emp.hire_date) or (left and d > left):
+                st = "NOT_EMPLOYED"
+            elif r is not None and r.excused:
+                st = "EXCUSED"
+            elif r is not None and r.check_in_at:
+                if not working:
+                    st = "PRESENT"
+                elif r.late_minutes > 0:
+                    st = "LATE"
+                elif r.check_out_at and r.early_minutes > 0:
+                    st = "EARLY"
+                elif not r.check_out_at and d < today:
+                    st = "NO_OUT"
+                else:
+                    st = "PRESENT"
+            elif d > today:
+                st = "UPCOMING"           # the future: only leave or a holiday already excused shows (above)
+            elif not working:
+                st = "OFF"
+            elif d == today:
+                st = "NOT_YET"
+            elif started is None or d < started:
+                st = "NOT_RECORDED"
+            else:
+                st = "ABSENT"
+            base["status"] = st
+            base["weekday"] = d.strftime("%a")
+            out.append(base)
+            d += timedelta(days=1)
+        return out
+
+    # ------------------------------------------------------------------ marking present in bulk
+    BULK_MAX_DAYS = 62
+
+    def _can_fill(self, emp: Employee, t: Timing, row: StaffAttendance | None, day: date, moment: datetime) -> str | None:
+        """Why this day must NOT be marked present (None = it may be). Only an EMPTY working day of a current member of
+        staff, up to now, is ever filled: a day with an arrival, an excuse (leave, holiday, official duty) or any other
+        record is left exactly as it is."""
+        today = moment.date()
+        if day > today:
+            return "future"
+        if emp.status not in ACTIVE or (emp.hire_date and day < emp.hire_date) or (getattr(emp, "left_on", None) and day > emp.left_on):
+            return "not_employed"
+        working = row.is_working_day if row is not None else day.weekday() in t.days
+        if not working:
+            return "off"
+        if row is not None and (row.check_in_at or row.excused):
+            return "recorded"
+        if day == today and moment.time() < t.in_time:
+            return "not_started"        # cannot be present before the day has started
+        return None
+
+    async def _fill_present(self, emp: Employee, t: Timing, row: StaffAttendance | None, day: date, moment: datetime, actor_id: uuid.UUID) -> StaffAttendance:
+        if row is None:
+            row = await self._new_row(emp, day)
+        tin = row.expected_in or t.in_time
+        tout = row.expected_out or t.out_time
+        row.check_in_at, row.in_marked_by = at_local(day, tin).astimezone(timezone.utc), actor_id
+        # Today: the leaving time is only filled once the day is over, so nobody is marked as having left in the future.
+        if day < moment.date() or moment.time() >= tout:
+            row.check_out_at, row.out_marked_by = at_local(day, tout).astimezone(timezone.utc), actor_id
+        row.source = "BULK"
+        row.note = row.note or "Marked present by the office (all at once)"
+        self._recompute(row)
+        return row
+
+    async def present_day(self, day: date, employee_ids: list[uuid.UUID] | None, *, dry_run: bool, actor_id: uuid.UUID) -> dict:
+        """Mark everyone (or the chosen people) present for one day at their own timing. Only empty working days are filled;
+        anyone already marked, excused, off that day or not on the staff is left alone. dry_run only counts."""
+        moment = now_local()
+        stmt = select(Employee).where(Employee.status.in_(ACTIVE)).order_by(Employee.first_name, Employee.last_name)
+        if employee_ids:
+            stmt = stmt.where(Employee.id.in_(employee_ids))
+        emps = (await self.session.execute(stmt)).scalars().all()
+        timing = await self.timings_for(emps)
+        rows = {r.employee_id: r for r in (await self.session.execute(select(StaffAttendance).where(
+            StaffAttendance.work_date == day, StaffAttendance.employee_id.in_([e.id for e in emps] or [uuid.uuid4()])))).scalars()}
+        if day > moment.date():
+            raise BusinessRuleViolationError("You cannot mark a day in the future.")
+        marked, skipped = [], {}
+        for e in emps:
+            why = self._can_fill(e, timing[e.id], rows.get(e.id), day, moment)
+            if why:
+                skipped[why] = skipped.get(why, 0) + 1
+                continue
+            marked.append(f"{e.first_name} {e.last_name}")
+            if not dry_run:
+                await self._fill_present(e, timing[e.id], rows.get(e.id), day, moment, actor_id)
+        if not dry_run and marked:
+            await self.session.flush()
+            await self.audit.log(actor_user_id=actor_id, action="timekeeping.present_all", entity_type="staff_attendance", entity_id=None,
+                                 metadata={"day": str(day), "marked": len(marked), "names": marked[:100], "skipped": skipped})
+        return {"day": day, "dry_run": dry_run, "marked": len(marked), "names": marked, "skipped": skipped}
+
+    async def present_range(self, employee_id: uuid.UUID, first: date, last: date, *, dry_run: bool, actor_id: uuid.UUID) -> dict:
+        """Mark one person present on every EMPTY working day from `first` to `last` (at most 62 days, nothing in the future)."""
+        emp = await self._employee(employee_id)
+        if last < first:
+            first, last = last, first
+        moment = now_local()
+        if first > moment.date():
+            raise BusinessRuleViolationError("You cannot mark days in the future.")
+        last = min(last, moment.date())
+        if (last - first).days + 1 > self.BULK_MAX_DAYS:
+            raise BusinessRuleViolationError(f"Choose at most {self.BULK_MAX_DAYS} days at a time.")
+        t = (await self.timings_for([emp]))[emp.id]
+        rows = {r.work_date: r for r in (await self.session.execute(select(StaffAttendance).where(
+            StaffAttendance.employee_id == emp.id, StaffAttendance.work_date >= first, StaffAttendance.work_date <= last))).scalars()}
+        days, skipped, d = [], {}, first
+        while d <= last:
+            why = self._can_fill(emp, t, rows.get(d), d, moment)
+            if why:
+                skipped[why] = skipped.get(why, 0) + 1
+            else:
+                days.append(d)
+                if not dry_run:
+                    await self._fill_present(emp, t, rows.get(d), d, moment, actor_id)
+            d += timedelta(days=1)
+        if not dry_run and days:
+            await self.session.flush()
+            await self.audit.log(actor_user_id=actor_id, action="timekeeping.present_range", entity_type="staff_attendance", entity_id=emp.id,
+                                 metadata={"employee": emp.employee_code, "from": str(first), "to": str(last), "days": [str(x) for x in days], "skipped": skipped})
+        return {"employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}", "first_day": first, "last_day": last, "dry_run": dry_run,
+                "marked": len(days), "days": [x.isoformat() for x in days], "skipped": skipped}

@@ -1,5 +1,43 @@
 [
   {
+    "version": "1.90.0",
+    "date": "2026-12-02",
+    "title": "Staff attendance and pay in detail, printable reports, mark present at once",
+    "summary": "See each person's salary and what attendance takes off it, print month, person and day reports, mark everyone present in one click, and staff see their own month with pay.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration and HR",
+        "text": "Mark everyone present: on the Daily board, one click marks everyone not yet marked as present at their own timing for that day. It shows who will be marked first. People already marked (late or on time), excused, off that day or not on the staff are never changed."
+      },
+      {
+        "kind": "new",
+        "for": "Administration and HR",
+        "text": "Mark a range present: in a person's Days, choose from and to dates; every empty working day becomes present at their timing (up to 62 days, nothing in the future). Every use is kept in the history."
+      },
+      {
+        "kind": "new",
+        "for": "Administration, HR and accounts",
+        "text": "Month tab now shows each person's timing, and for people with payroll access their actual salary, what attendance cuts, and the amount after deductions, with totals. Before payroll is prepared these are worked out with the payroll rules and marked as an estimate."
+      },
+      {
+        "kind": "new",
+        "for": "Administration, HR and accounts",
+        "text": "Printable reports (print or save as PDF): the month for all staff with pay and totals, one person's month day by day with timings and their pay line by line, and the day's register with space to sign."
+      },
+      {
+        "kind": "new",
+        "for": "All staff",
+        "text": "My pay & attendance: a new “My month at a glance” with absent and late days highlighted, your actual salary, every deduction with its reason, and what you can expect after deductions this month. Every day of the month is listed, absent days in red and late ones in amber, and you can print it."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration and HR",
+        "text": "A person's Days now lists every day of the month, including absent and off days, with absent rows in red and late or early ones in amber."
+      }
+    ]
+  },
+  {
     "version": "1.89.0",
     "date": "2026-12-02",
     "title": "Committees: regular meetings, reminders, photos and a new design",

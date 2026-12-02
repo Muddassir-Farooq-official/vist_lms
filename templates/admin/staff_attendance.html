@@ -19,9 +19,13 @@
 
 <div class="portal-tab-panel" data-tab-panel="month" hidden>
 <section class="sh-card">
-  <div class="toolbar"><input id="sm-month" class="text-input" type="month" aria-label="Month" /><button type="button" class="role-btn" id="sm-load">Show</button></div>
+  <div class="toolbar"><input id="sm-month" class="text-input" type="month" aria-label="Month" /><button type="button" class="role-btn" id="sm-load">Show</button>
+    <a class="role-btn secondary-btn" id="sm-print" href="#" target="_blank" rel="noopener">Print month report</a></div>
   <p class="panel-hint">Working days are counted up to yesterday (today counts once someone is marked). Excused days count as present. Payroll forgives casual leave and turns late / early marks into days by the rules in Settings &rarr; Payroll.</p>
-  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Staff</th><th class="num">Working days</th><th class="num">Present</th><th class="num">Absent</th><th class="num">Late</th><th class="num">Left early</th><th class="num">No check-out</th><th></th></tr></thead><tbody id="sm-body"></tbody></table></div>
+  <div class="kpi-grid" id="sm-kpis"></div>
+  <p class="cc-meta" id="sm-pay-note" hidden></p>
+  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Staff</th><th>Timing</th><th class="num">Working days</th><th class="num">Present</th><th class="num">Absent</th><th class="num">Late</th><th class="num">Left early</th><th class="num">No check-out</th>
+    <th class="num" data-pay-col hidden>Actual salary</th><th class="num" data-pay-col hidden>Attendance cut</th><th class="num" data-pay-col hidden>After deductions</th><th></th></tr></thead><tbody id="sm-body"></tbody></table></div>
   <p class="empty-state" id="sm-empty" hidden>No staff.</p>
 </section>
 </div>
@@ -105,6 +109,13 @@
 
 <dialog id="em-modal" class="modal modal-wide"><div class="modal-body">
   <h2 id="em-title"></h2><p class="cc-meta" id="em-sub"></p>
+  <div class="kpi-grid" id="em-kpis"></div>
+  <div class="toolbar">
+    <a class="role-btn secondary-btn small-btn" id="em-print" href="#" target="_blank" rel="noopener">Print this month</a>
+    <span data-manage-only hidden class="inline-fields"><label for="em-from">Mark present from</label><input id="em-from" class="text-input" type="date" />
+      <label for="em-to">to</label><input id="em-to" class="text-input" type="date" />
+      <button type="button" class="role-btn small-btn" id="em-fill" title="Only empty working days are filled, at their own timing">Mark these days present</button></span>
+  </div>
   <div class="table-scroll"><table class="dash-table"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Expected</th><th>Status</th><th></th></tr></thead><tbody id="em-body"></tbody></table></div>
   <button id="em-close" class="back-link modal-close-btn" type="button">Close</button>
 </div></dialog>
