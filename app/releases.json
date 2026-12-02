@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.92.0",
+    "date": "2026-12-02",
+    "title": "Staff absences always deducted, no casual leave on probation, out-of-date payroll flagged",
+    "summary": "Absences shown in Staff attendance are now always deducted, including for someone with no marks at all (flagged in the payroll draft). No casual leave in the first 3 months after joining. A payroll worked out before late marks or absences were entered now says so.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration, HR and accounts",
+        "text": "Someone with no attendance marks at all in a month had their absences ignored by payroll, even though Staff attendance showed them absent. Every working day with no mark is now deducted, once anyone's attendance was recorded that month. The payroll draft lists these people, so you can set the absent days to 0 for anyone who does not mark attendance. Staff whose status is On leave are not affected."
+      },
+      {
+        "kind": "new",
+        "for": "Administration and HR",
+        "text": "Probation: no casual leave for the first 3 months after the joining date (Settings → Payroll → Probation after joining). Every absence in probation is deducted, and casual leave cannot be applied for. Casual leave starts from the probation end date (joined 15 September: from 15 December)."
+      },
+      {
+        "kind": "new",
+        "for": "Staff",
+        "text": "Leave shows \"None on probation (until …)\" for casual leave while you are on probation; you can still apply for unpaid or sick leave."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration, HR and accounts",
+        "text": "If late marks or absences are entered after payroll was prepared, the payroll draft now names who changed and asks you to press Recalculate (4 late arrivals / early leavings = 1 day is then deducted). The Staff attendance Month tab marks those figures \"out of date\", and the employee's own pay page says the figures update when payroll is recalculated. After payroll is approved or paid, the difference is still taken in the next month, as before."
+      }
+    ]
+  },
+  {
     "version": "1.91.0",
     "date": "2026-12-02",
     "title": "Hostel in the student and parent portals, with receipts",

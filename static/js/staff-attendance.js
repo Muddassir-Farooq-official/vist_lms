@@ -156,7 +156,7 @@
         "<td>" + esc(x.timing.in_time + "–" + x.timing.out_time) + "<small>" + esc(x.timing.days_label) + "</small></td>" +
         '<td class="num">' + x.scheduled + '</td><td class="num">' + x.present + (x.excused ? "<small>" + x.excused + " excused</small>" : "") + '</td><td class="num ' + (x.absent ? "bad" : "") + '">' + x.absent +
         '</td><td class="num ' + (x.late ? "warn" : "") + '">' + x.late + '</td><td class="num ' + (x.early ? "warn" : "") + '">' + x.early + '</td><td class="num">' + x.missing_out + "</td>" +
-        (pay ? (p ? '<td class="num">' + money(p.gross) + (p.source === "ESTIMATE" ? "<small>estimate</small>" : "<small>" + esc(p.status_label) + "</small>") + '</td><td class="num ' + (p.attendance_deduction ? "bad" : "") + '">' +
+        (pay ? (p ? '<td class="num">' + money(p.gross) + (p.source === "ESTIMATE" ? "<small>estimate</small>" : p.attendance_changed ? '<small class="bad" title="' + esc(p.status_label) + '">out of date: ' + (p.status === "DRAFT" ? "recalculate payroll" : "rest next month") + "</small>" : "<small>" + esc(p.status_label) + "</small>") + '</td><td class="num ' + (p.attendance_deduction ? "bad" : "") + '">' +
           money(p.attendance_deduction) + '</td><td class="num"><b>' + money(p.net) + "</b>" + (p.held ? '<small class="bad">held</small>' : "") + "</td>"
           : '<td class="num" colspan="3"><small>' + esc(x.pay_note || "no salary on record") + "</small></td>") : "") + '<td class="row-actions"></td>';
       const b = document.createElement("button"); b.type = "button"; b.className = "role-btn small-btn secondary-btn"; b.textContent = "Days";

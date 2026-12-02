@@ -195,13 +195,18 @@ POLICY: tuple[Policy, ...] = (
            "A day's pay = basic salary / working days. Off: each person's own working days in the month, from their timing in Staff attendance "
            "(someone who works 8 days a month earns basic / 8 a day). On: one number for everyone, e.g. 26. Can also be changed per payroll and per person."),
     Policy("payroll_attendance_deductions", "Deduct absences and late arrivals from pay (1 = yes, 0 = no)", "Payroll", int, 0, 1,
-           "Uses Staff attendance. Someone with no attendance recorded in a month is never treated as absent."),
+           "Uses Staff attendance: every working day with no mark is an absence, as Staff attendance shows it. Someone with no marks at all "
+           "in a month is flagged in the payroll draft, so the absent days can be set to 0 for anyone who does not mark attendance. "
+           "In a month when nobody's attendance was recorded at all, nothing is deducted."),
     Policy("payroll_casual_leaves_staff", "Casual leaves per month: non-teaching staff", "Payroll", int, 0, 10,
            "Absences up to this many in a month are not deducted."),
     Policy("payroll_sick_leaves_per_year", "Sick leave a year", "Payroll", int, 0, 60,
            "Paid sick leave per calendar year, given through leave applications. Beyond it, leave can be approved as unpaid."),
     Policy("payroll_casual_leaves_teacher", "Casual leaves per month: teachers", "Payroll", int, 0, 10,
            "Set it to 0 to deduct every absence."),
+    Policy("payroll_probation_months", "Probation after joining (months): no casual leave", "Payroll", int, 0, 24,
+           "During probation every absence is deducted and casual leave cannot be applied for. Counted from the joining date "
+           "(joined 15 September, 3 months: casual leave from 15 December). 0 = no probation."),
     Policy("payroll_late_marks_per_day", "Late arrivals / early leavings that equal one day's pay", "Payroll", int, 1, 31,
            "E.g. 4: four late arrivals or early check-outs in a month cut one day's pay (eight cut two)."),
     Policy("payroll_missing_checkout_counts", "A day with no check-out counts as leaving early (1 = yes, 0 = no)", "Payroll", int, 0, 1,

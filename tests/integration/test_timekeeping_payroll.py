@@ -120,8 +120,12 @@ async def test_payroll_deducts_absences_casual_leave_and_late_marks(app_client, 
     # staff: 2 casual leaves forgive both absences; 3 early + 1 missing check-out = 4 marks = 1 day
     assert (stf["absent_days"], stf["casual_leaves"], stf["late_marks"], stf["late_days"]) == (2.0, 2.0, 4, 1)
     assert stf["net"] == pytest.approx(30000 - float(pay_rules.unpaid_deduction(30000, 26, 1)), abs=0.01)
-    # nothing recorded: never treated as absent all month
-    assert non["absent_days"] == 0 and non["net"] == 26000.0 and "No attendance recorded" in non["attendance_note"]
+    # no marks at all while others were recorded: every working day is an absence (as Staff attendance shows it), and the
+    # draft flags them so the absences can be set to 0 for anyone who does not mark attendance
+    assert non["absent_days"] == LAST_DAYS and non["net"] < 26000.0 and non["attendance_note"].startswith("No attendance marks this month")
+    assert run["no_marks"] == [non["employee_name"]]
+    fixed = (await app_client.patch(f"{PR}/runs/{run['id']}/payslips/{non['id']}", json={"absent_days": 0})).json()
+    assert next(x for x in fixed["payslips"] if x["id"] == non["id"])["net"] == 26000.0 and fixed["no_marks"] == []
     lines = (await app_client.get(f"{PR}/payslips/{tch['id']}")).json()["deduction_lines"]
     assert [ln["source"] for ln in lines] == ["ABSENT", "LATE"] and "every 4 = 1 day" in lines[1]["label"]
 

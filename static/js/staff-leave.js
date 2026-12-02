@@ -25,7 +25,7 @@
     $("lv-empty").hidden = rows.length > 0;
     $("lv-body").innerHTML = rows.map(function (x) {
       const b = x.balances;
-      const left = b ? (x.kind === "CASUAL" ? b.casual_left_month + " casual this month" : x.kind === "SICK" ? b.sick_left_year + " sick this year" : "—") : "";
+      const left = b ? (x.kind === "CASUAL" ? (b.probation_until ? "on probation until " + day(b.probation_until) : b.casual_left_month + " casual this month") : x.kind === "SICK" ? b.sick_left_year + " sick this year" : "—") : "";
       return "<tr><td><strong>" + esc(x.employee_name) + "</strong><div class=\"cc-meta\">" + esc(x.employee_code || "") + "</div></td><td>" + esc(KIND[x.kind] || x.kind) +
         "</td><td>" + esc(day(x.first_day)) + (x.last_day !== x.first_day ? " – " + esc(day(x.last_day)) : "") + "<div class=\"cc-meta\">" + x.days + " working day(s)</div></td><td>" +
         esc(x.reason) + (x.note_url ? '<div><a class="link-btn" href="' + esc(x.note_url) + '" target="_blank" rel="noopener">Open medical note</a></div>'

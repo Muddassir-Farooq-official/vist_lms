@@ -17,6 +17,28 @@
   let isApprover = false, run = null, slipEdit = null, itemEmployee = null, advEmployee = null, today = new Date().toISOString().slice(0, 10);
 
   // ------------------------------------------------------------------ an employee picker
+
+  // Attendance changed after this payroll was worked out, and people with no attendance marks at all this month.
+  function attendanceNotes(d) {
+    let html = "";
+    const ch = d.attendance_changed || [];
+    if (ch.length) {
+      const who = ch.map(function (c) {
+        const parts = [];
+        if (c.absent_was !== c.absent_now) parts.push("absent " + c.absent_was + " \u2192 " + c.absent_now);
+        if (c.late_was !== c.late_now) parts.push("late / early marks " + c.late_was + " \u2192 " + c.late_now);
+        return esc(c.employee_name) + " (" + parts.join(", ") + ")";
+      }).join("; ");
+      html += '<div class="cc-note warn"><strong>Staff attendance changed after this payroll was worked out</strong><span>' + who + ". " +
+        (d.status === "DRAFT" ? "Press <strong>Recalculate</strong> to include it." : "It is taken in next month's payroll.") + "</span></div>";
+    }
+    const nm = d.no_marks || [];
+    if (nm.length && d.status !== "PAID" && d.status !== "CANCELLED") {
+      html += '<div class="cc-note warn"><strong>No attendance marks this month: every working day counted absent</strong><span>' + nm.map(esc).join(", ") +
+        ". If someone does not mark attendance, open their payslip and set the absent days to 0.</span></div>";
+    }
+    return html;
+  }
   function picker(input, list, onPick) {
     let timer = null;
     const state = { employee: null };
@@ -72,7 +94,8 @@
     $("rd-meta").textContent = [d.created_by_name ? "Prepared by " + d.created_by_name : "", d.submitted_by_name && d.status !== "DRAFT" ? "sent for approval by " + d.submitted_by_name : "", d.approved_by_name ? "approved by " + d.approved_by_name : "", d.status === "PAID" ? "paid " + day(d.paid_date) + (d.payment_reference ? " (" + d.payment_reference + ")" : "") + " \u00b7 booked as " + (d.expense_reference || "") : ""].filter(Boolean).join(" \u00b7 ");
     $("rd-tiles").innerHTML = '<div class="kpi-grid kpi-grid-6">' + tile("Employees", d.employees_count, d.held_count ? d.held_count + " held back" : "") + tile("Gross pay", money(d.total_gross), "") + tile("Deductions", money(d.total_deductions), "tax, advances, unpaid days...") + tile("Net pay", money(d.total_net), "to be paid out", "good") + "</div>";
     $("rd-problems").innerHTML = d.problems.length ? '<p class="dash-alert error">' + d.problems.map(esc).join("<br>") + "</p>" : (d.status === "CANCELLED" ? '<div class="cc-note rejected"><strong>Cancelled</strong><span>' + esc(d.cancel_reason || "") + "</span></div>"
-      : (d.status === "DRAFT" && d.returned_reason ? '<div class="cc-note rejected"><strong>Sent back by the administration</strong><span>' + esc(d.returned_reason) + "</span></div>" : ""));
+      : (d.status === "DRAFT" && d.returned_reason ? '<div class="cc-note rejected"><strong>Sent back by the administration</strong><span>' + esc(d.returned_reason) + "</span></div>" : ""))
+      + attendanceNotes(d);
     const body = $("rd-body"); body.innerHTML = "";
     d.payslips.forEach(function (s) {
       const tr = document.createElement("tr");
