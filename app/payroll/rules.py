@@ -62,3 +62,27 @@ def advance_recovery(monthly, balance, available) -> Decimal:
 def marks_to_days(marks: int, per_day: int) -> int:
     """Every `per_day` late arrivals / early leavings together count as one day's pay (4 = 1 day, 7 = 1, 8 = 2)."""
     return marks // per_day if per_day > 0 and marks > 0 else 0
+
+def probation_end(hire_date: date | None, months: int) -> date | None:
+    """The first day after probation: the joining date plus `months` calendar months (joined 15 Sep, 3 months -> 15 Dec;
+    joined 30 Nov -> 28 Feb / 29 Feb). None when there is no probation (0 months) or no joining date."""
+    if not hire_date or months <= 0:
+        return None
+    m = hire_date.month - 1 + months
+    y, m = hire_date.year + m // 12, m % 12 + 1
+    return date(y, m, min(hire_date.day, calendar.monthrange(y, m)[1]))
+
+
+def casual_allowance(allowed, absent_dates: list[date] | None, absent_days, month: date, probation_until: date | None) -> Decimal:
+    """Absences forgiven as casual leave this month. No casual leave during probation: only absences on or after the
+    probation end date can be forgiven. With figures set by hand (no dates), a month that is partly on probation gets none."""
+    allowed, absent = Decimal(str(allowed)), Decimal(str(absent_days or 0))
+    if probation_until is None or probation_until <= month_start(month):
+        eligible = absent
+    elif probation_until > month_end(month):
+        eligible = Decimal(0)
+    elif absent_dates is not None:
+        eligible = min(absent, Decimal(sum(1 for d in absent_dates if d >= probation_until)))
+    else:
+        eligible = Decimal(0)
+    return max(Decimal(0), min(eligible, allowed))

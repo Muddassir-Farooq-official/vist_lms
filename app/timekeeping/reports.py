@@ -65,7 +65,7 @@ def _pay_brief(p: dict | None) -> dict | None:
     if not p:
         return None
     return {k: p[k] for k in ("source", "status", "status_label", "base_salary", "gross", "deductions", "net", "attendance_deduction",
-                              "absent_days", "casual_leaves", "late_marks", "day_rate", "working_days", "held", "run_reference")}
+                              "absent_days", "casual_leaves", "late_marks", "day_rate", "working_days", "held", "run_reference")} | {"attendance_changed": p.get("attendance_changed")}
 
 
 async def month_data(session: AsyncSession, month: date, *, with_pay: bool) -> dict:

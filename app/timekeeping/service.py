@@ -440,6 +440,10 @@ class TimekeepingService:
         # Days before the institute started recording staff attendance at all are never absences.
         started = (await self.session.execute(select(func.min(StaffAttendance.work_date)))).scalar_one()
         rows: dict[uuid.UUID, dict[date, StaffAttendance]] = {}
+        # Was anyone's attendance recorded this month? If so, a working day with no mark is an absence for everyone, even
+        # someone with no marks at all (payroll flags them); if nobody was recorded, attendance was not in use that month.
+        month_recorded = bool(end >= first and (await self.session.execute(select(StaffAttendance.id).where(
+            StaffAttendance.work_date >= first, StaffAttendance.work_date <= end).limit(1))).first())
         if employees and end >= first:
             for r in (await self.session.execute(select(StaffAttendance).where(StaffAttendance.employee_id.in_([e.id for e in employees]),
                                                                                 StaffAttendance.work_date >= first, StaffAttendance.work_date <= end))).scalars():
@@ -447,7 +451,7 @@ class TimekeepingService:
         out = {}
         for e in employees:
             t, mine = timing[e.id], rows.get(e.id, {})
-            s = {"scheduled": 0, "present": 0, "excused": 0, "absent_dates": [], "late": 0, "early": 0, "missing_out": 0, "recorded": len(mine), "timing": t.out()}
+            s = {"scheduled": 0, "present": 0, "excused": 0, "absent_dates": [], "late": 0, "early": 0, "missing_out": 0, "recorded": len(mine), "month_recorded": month_recorded, "timing": t.out()}
             d = max(first, e.hire_date or first, started or first)
             stop = min(end, e.left_on) if getattr(e, "left_on", None) else end      # nothing after their last working day
             while d <= stop:

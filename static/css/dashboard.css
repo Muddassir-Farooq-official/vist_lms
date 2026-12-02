@@ -2160,6 +2160,7 @@ body[data-card-tables] .content-main > .sh-card, body[data-card-tables] .content
 .tk-people > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; } .tk-people small { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: var(--text-secondary); } .tk-people .arrow { font-size: 1.3rem; color: var(--text-secondary); }
 .tk-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; } .tk-person > span { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; } .tk-person small { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 0.78rem; color: var(--text-secondary); }
 .cc-note.rejected { background: var(--danger-bg); border-color: var(--danger-border); }
+.cc-note.warn { background: color-mix(in srgb, var(--amber-500, #f59e0b) 10%, var(--surface)); border-color: color-mix(in srgb, var(--amber-500, #f59e0b) 45%, var(--border)); margin-top: 8px; }
 .cc-timeline li.done.late::before { background: var(--danger); border-color: var(--danger); }
 .kpi.good .kpi-value { color: var(--success); } .kpi.warn .kpi-value { color: var(--amber-500); } .kpi.bad .kpi-value { color: var(--danger); }
 .kpi-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } @media (min-width: 900px) { .kpi-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
@@ -4643,6 +4644,7 @@ details.tg-session > summary.tg-head { cursor: pointer; }
   background: color-mix(in srgb, var(--success) 10%, transparent); border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); }
 .pay-net strong { font-size: 1.4rem; color: var(--success); }
 .dash-table td.num small { display: block; font-weight: 500; }
+.dash-table td.num small.bad { color: var(--danger); font-weight: 600; }
 
 /* Hostel, mess & transport on the student's and parent's fee pages (1.91) */
 .hp-card .hp-room { margin: 4px 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2, #f4f6fb); }

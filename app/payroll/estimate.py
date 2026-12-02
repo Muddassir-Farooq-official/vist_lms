@@ -67,9 +67,15 @@ async def month_pay(session: AsyncSession, month: date, employees: list[Employee
             for ln in (await session.execute(select(PayslipLine).where(PayslipLine.payslip_id.in_([s.id for s in slips])).order_by(PayslipLine.position))).scalars():
                 lines.setdefault(ln.payslip_id, []).append(ln)
         status = run.status.value if hasattr(run.status, "value") else str(run.status)
+        changed = await PayrollService(session).attendance_changes(run, slips)
         for s in slips:
             earn, ded = _lines(lines.get(s.id, []))
             out[s.employee_id] = _out(s, earn, ded, source="PAYROLL", status=status, run_ref=run_ref(run))
+            if s.employee_id in changed:
+                # marks added or corrected after payroll was worked out: say so rather than show old figures as current
+                out[s.employee_id]["attendance_changed"] = changed[s.employee_id]
+                out[s.employee_id]["status_label"] += (" \u2013 attendance changed since; figures update when payroll is recalculated" if status == "DRAFT"
+                                                       else " \u2013 attendance changed since; the difference is taken next month")
     todo = [e for e in employees if e.id not in out]
     if not todo:
         return out

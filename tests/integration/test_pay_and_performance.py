@@ -40,6 +40,8 @@ def test_the_score_arithmetic():
 async def test_absences_after_a_paid_payroll_are_taken_once_next_month(app_client, admin_user, db_session):
     t, s, n, codes = await _setup(app_client, db_session)
     await _import(app_client, await _month_rows(codes["STF"], absent={3, 4, 5, 6}))           # 4 absent, 2 forgiven as casual leave
+    for code in (codes["TCH"], codes["NON"]):                                                   # the others: every day, on time
+        await _import(app_client, await _month_rows(code))
     run = (await app_client.post(f"{PR}/runs", json={"month": LAST.isoformat(), "working_days": 26})).json()
     await _pay(app_client, run["id"])
     # As if last month's payroll had been worked out before the 5th and 6th: it only knew of 2 absences (both forgiven).

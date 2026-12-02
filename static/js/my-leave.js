@@ -18,7 +18,7 @@
     if (!r.ok) { box.hidden = true; return; }                // not a member of staff (e.g. an admin-only sign-in)
     box.hidden = false;
     const b = r.body.balances;
-    $("ml-balances").innerHTML = [["Casual leave left this month", b.casual_left_month + " of " + b.casual_allowed_month],
+    $("ml-balances").innerHTML = [["Casual leave left this month", b.probation_until ? "None on probation (until " + day(b.probation_until) + ")" : b.casual_left_month + " of " + b.casual_allowed_month],
       ["Sick leave left this year", b.sick_left_year + " of " + b.sick_allowed_year]].map(function (x) {
       return '<div class="kpi"><div class="kpi-label">' + esc(x[0]) + '</div><div class="kpi-value">' + esc(x[1]) + "</div></div>";
     }).join("");

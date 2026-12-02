@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit.service import AuditService
 from app.core.config import settings
 from app.core.exceptions import BusinessRuleViolationError, ResourceNotFoundError
+from app.payroll import rules
 
 KINDS = {"CASUAL": "Casual leave", "SICK": "Sick leave", "UNPAID": "Unpaid leave"}
 NOTE_TYPES = {"application/pdf", "image/jpeg", "image/png", "image/webp"}       # a medical note: a PDF or a photo
@@ -116,12 +117,21 @@ class LeaveService:
         casual_allowed = int(settings.payroll_casual_leaves_teacher if await self._teacher(emp) else settings.payroll_casual_leaves_staff)
         sick_allowed = int(settings.payroll_sick_leaves_per_year)
         casual_used = await self._approved_days(emp.id, "CASUAL", m0, m1)
+        until = rules.probation_end(emp.hire_date, int(settings.payroll_probation_months))
+        on_probation = until is not None and on < until
+        if on_probation:
+            casual_allowed = 0                              # no casual leave during probation
         sick_used = await self._approved_days(emp.id, "SICK", date(on.year, 1, 1), date(on.year, 12, 31))
         return {"casual_allowed_month": casual_allowed, "casual_used_month": casual_used, "casual_left_month": max(0, casual_allowed - casual_used),
-                "sick_allowed_year": sick_allowed, "sick_used_year": sick_used, "sick_left_year": max(0, sick_allowed - sick_used)}
+                "sick_allowed_year": sick_allowed, "sick_used_year": sick_used, "sick_left_year": max(0, sick_allowed - sick_used),
+                "probation_until": until if on_probation else None}
 
     async def _check_allowance(self, emp, kind: str, first: date, last: date, *, exclude: uuid.UUID | None = None) -> None:
         if kind == "CASUAL":
+            until = rules.probation_end(emp.hire_date, int(settings.payroll_probation_months))
+            if until is not None and first < until:
+                raise BusinessRuleViolationError(
+                    f"No casual leave during probation (until {until:%d %B %Y}). Apply for unpaid leave instead (or sick leave if you were ill).")
             allowed = int(settings.payroll_casual_leaves_teacher if await self._teacher(emp) else settings.payroll_casual_leaves_staff)
             month = first.replace(day=1)
             while month <= last:

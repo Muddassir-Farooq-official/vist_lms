@@ -38,6 +38,7 @@ from app.payroll.models import (
 ACTIVE = (EmployeeStatus.ACTIVE, EmployeeStatus.ON_LEAVE)
 MAX_MONEY = Decimal("10000000")
 S = PayrollStatus
+NO_MARKS = "No attendance marks this month:"      # the start of the note on a payslip of someone never marked (the draft flags them)
 
 
 def run_ref(r: PayrollRun) -> str:
@@ -307,23 +308,42 @@ class PayrollService:
         setting = await self.session.get(EmployeePayrollSetting, employee_id)
         return rules.q2(paid) + rules.q2(setting.security_opening if setting else 0)
 
-    def _apply_attendance(self, slip: Payslip, att: dict | None, teacher: bool, casual_on_leave: int = 0) -> None:
-        """Absences and late / early marks from staff attendance, unless the administration overrode them."""
+    def _apply_attendance(self, slip: Payslip, att: dict | None, teacher: bool, casual_on_leave: int = 0, *,
+                          month: date | None = None, hire_date: date | None = None, on_leave: bool = False) -> None:
+        """Absences and late / early marks from staff attendance, unless the administration overrode them.
+        A working day with no mark is an absence, as Staff attendance shows it, once anyone's attendance was recorded that
+        month; someone with no marks at all gets a NO_MARKS note so the draft flags them (set to 0 for anyone who does not
+        mark attendance). In a month when nobody was recorded, nothing is deducted."""
+        absent_dates = None
         if not slip.attendance_override:
-            if settings.payroll_attendance_deductions and att and att.get("recorded", 0) > 0:
+            # someone whose status is On leave and who has no marks keeps full pay as before (their status explains it)
+            in_use = att and (att.get("recorded", 0) > 0 or (att.get("month_recorded") and not on_leave))
+            if settings.payroll_attendance_deductions and in_use:
                 missing = att["missing_out"] if settings.payroll_missing_checkout_counts else 0
                 slip.absent_days = Decimal(att["absent"])
                 slip.late_marks = att["late"] + att["early"] + missing
-                slip.attendance_note = (f"Present {att['present']} of {att['scheduled']} working days so far"
-                                        + (f" ({att['excused']} excused)" if att["excused"] else "")
-                                        + f"; late {att['late']}, left early {att['early']}" + (f", no check-out {missing}" if missing else "") + ".")
+                absent_dates = list(att.get("absent_dates") or [])
+                if not att.get("recorded") and att["absent"]:
+                    slip.attendance_note = (f"{NO_MARKS} {att['absent']} working day{'s' if att['absent'] != 1 else ''} counted absent. "
+                                            "If this person does not mark attendance, set their absent days to 0.")
+                else:
+                    slip.attendance_note = (f"Present {att['present']} of {att['scheduled']} working days so far"
+                                            + (f" ({att['excused']} excused)" if att["excused"] else "")
+                                            + f"; late {att['late']}, left early {att['early']}" + (f", no check-out {missing}" if missing else "") + ".")
             else:
                 slip.absent_days, slip.late_marks = Decimal(0), 0
                 slip.attendance_note = ("No attendance recorded this month, so nothing is deducted for absence." if settings.payroll_attendance_deductions else None)
         allowed = Decimal(settings.payroll_casual_leaves_teacher if teacher else settings.payroll_casual_leaves_staff)
         # Approved casual-leave applications (app/timekeeping/leave.py) are paid days already; they use up the allowance.
         allowed = max(Decimal(0), allowed - Decimal(casual_on_leave))
-        slip.casual_leaves = min(Decimal(str(slip.absent_days)), allowed)
+        until = rules.probation_end(hire_date, int(settings.payroll_probation_months))
+        if month is None:
+            slip.casual_leaves = min(Decimal(str(slip.absent_days)), allowed)
+            return
+        slip.casual_leaves = rules.casual_allowance(allowed, absent_dates, slip.absent_days, month, until)
+        if until is not None and until > rules.month_start(month) and Decimal(str(slip.absent_days)) > 0 and allowed > 0:
+            note = f" On probation until {until:%d %b %Y}: no casual leave before then."
+            slip.attendance_note = ((slip.attendance_note or "") + note).strip()[:300]
 
     async def _late_absences(self, emp: Employee, run: PayrollRun, teacher: bool) -> tuple[str, Decimal, uuid.UUID] | None:
         """Absences and late marks in LAST month that came after last month's payroll was worked out, so were never deducted.
@@ -342,7 +362,11 @@ class PayrollService:
             return None
         allowed = Decimal(settings.payroll_casual_leaves_teacher if teacher else settings.payroll_casual_leaves_staff)
         absent_now = Decimal(att["absent"])
-        charged_now = absent_now - min(absent_now, allowed)
+        until = rules.probation_end(emp.hire_date, int(settings.payroll_probation_months))
+        casual_now = rules.casual_allowance(allowed, list(att.get("absent_dates") or []), absent_now, prev_month, until)
+        # never more than last month's payslip forgave already (a rule changed since must not reach back into a paid month)
+        casual_now = min(absent_now, max(casual_now, Decimal(str(prev.casual_leaves or 0))))
+        charged_now = absent_now - casual_now
         charged_then = max(Decimal(0), Decimal(str(prev.absent_days)) - Decimal(str(prev.casual_leaves)))
         extra_absent = max(Decimal(0), charged_now - charged_then)
         per_day = int(settings.payroll_late_marks_per_day)
@@ -377,7 +401,8 @@ class PayrollService:
         rate = (await lecture_rates(self.session, [emp.id])).get(emp.id)
         casual_on_leave = await approved_days_in_month(self.session, emp.id, "CASUAL", run.month)
         unpaid_on_leave = await approved_days_in_month(self.session, emp.id, "UNPAID", run.month)
-        self._apply_attendance(slip, att, teacher, casual_on_leave)
+        self._apply_attendance(slip, att, teacher, casual_on_leave, month=run.month, hire_date=emp.hire_date,
+                               on_leave=emp.status == EmployeeStatus.ON_LEAVE)
         if rate:
             # visiting faculty: paid per lecture taken; days absent and late marks do not apply (their lectures say it all)
             base = Decimal(0)
@@ -803,6 +828,34 @@ class PayrollService:
     async def runs(self) -> list[dict]:
         return [await self._run_row(r) for r in (await self.session.execute(select(PayrollRun).order_by(PayrollRun.month.desc(), PayrollRun.created_at.desc()).limit(120))).scalars()]
 
+    async def attendance_changes(self, run: PayrollRun, slips: list[Payslip]) -> dict[uuid.UUID, dict]:
+        """{employee_id: {absent_was, absent_now, late_was, late_now}} for payslips whose absences or late marks no longer
+        match Staff attendance (marks added or corrected after the payroll was worked out). Not for figures set by hand,
+        per-lecture staff, or paid / cancelled payrolls."""
+        if run.status in (S.PAID, S.CANCELLED) or not slips:
+            return {}
+        from app.payroll.lectures import lecture_rates
+
+        todo = [s for s in slips if not s.attendance_override]
+        rates = await lecture_rates(self.session, [s.employee_id for s in todo])
+        emps = [e for e in (await self.session.execute(select(Employee).where(Employee.id.in_([s.employee_id for s in todo if s.employee_id not in rates])))).scalars()]
+        if not emps:
+            return {}
+        att = await self._attendance(run.month, emps)
+        by_id = {e.id: e for e in emps}
+        out = {}
+        for s in todo:
+            e = by_id.get(s.employee_id)
+            if e is None:
+                continue
+            probe = Payslip(attendance_override=False, absent_days=Decimal(0), late_marks=0)
+            self._apply_attendance(probe, att.get(e.id), False, on_leave=e.status == EmployeeStatus.ON_LEAVE)
+            was_a, now_a = Decimal(str(s.absent_days or 0)), Decimal(str(probe.absent_days or 0))
+            was_l, now_l = int(s.late_marks or 0), int(probe.late_marks or 0)
+            if was_a != now_a or was_l != now_l:
+                out[e.id] = {"absent_was": float(was_a), "absent_now": float(now_a), "late_was": was_l, "late_now": now_l}
+        return out
+
     async def run_detail(self, run_id: uuid.UUID) -> dict:
         run = await self._run(run_id)
         slips = await self._payslips(run.id)
@@ -810,6 +863,12 @@ class PayrollService:
         out["payslips"] = [self._slip_row(s) for s in slips]
         out["held_count"] = sum(1 for s in slips if s.held)
         out["problems"] = [f"{s.employee_name}: pay would be below zero" for s in slips if not s.held and Decimal(str(s.net)) < 0]
+        changed = await self.attendance_changes(run, slips)
+        names = {s.employee_id: s.employee_name for s in slips}
+        for row in out["payslips"]:
+            row["attendance_changed"] = changed.get(row["employee_id"])
+        out["attendance_changed"] = [{"employee_name": names[k], **v} for k, v in changed.items()]
+        out["no_marks"] = [s.employee_name for s in slips if not s.attendance_override and (s.attendance_note or "").startswith(NO_MARKS)]
         return out
 
     async def payslip_detail(self, payslip_id: uuid.UUID, *, viewer_user_id: uuid.UUID, can_view_all: bool) -> dict:
