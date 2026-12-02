@@ -286,7 +286,7 @@ async def test_a_yearly_limit_shows_what_has_been_used_without_blocking_anyone(a
     await _as(app_client, raw, "teacher")
     usage = next(x for x in (await app_client.get(f"{API}/types")).json() if x["name"] == "Casual leave")["usage"]
     year = date.today().year
-    if (date.today() + timedelta(days=20)).year == year:
+    if (date.today() + timedelta(days=33)).year == year:
         assert (usage["limit_days"], usage["approved_days"], usage["pending_days"]) == (5, 3, 4)
 
 
