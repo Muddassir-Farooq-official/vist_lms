@@ -4649,3 +4649,11 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 /* Hostel, mess & transport on the student's and parent's fee pages (1.91) */
 .hp-card .hp-room { margin: 4px 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2, #f4f6fb); }
 .hp-card .table-scroll { margin-top: 6px; }
+
+/* Staff timings: days with their own times (inside the timing dialog; must not widen the form) */
+.tm-special { min-width: 0; grid-column: 1 / -1; }
+.tm-special .table-scroll { overflow-x: auto; max-width: 100%; }
+.tm-special .dash-table { min-width: 0; width: 100%; }
+.tm-special .dash-table td, .tm-special .dash-table th { padding: 4px 6px; }
+.tm-special input[type="time"] { min-width: 0; width: 100%; padding: 6px 8px; }
+#tm-form > * { min-width: 0; }

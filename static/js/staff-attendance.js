@@ -276,6 +276,13 @@
     $("tm-title").textContent = "Timing: " + title;
     $("tm-in").value = t.in_time; $("tm-out").value = t.out_time; $("tm-gin").value = t.grace_in_minutes; $("tm-gout").value = t.grace_out_minutes;
     $("tm-days").innerHTML = DAYS.map(function (dname, i) { return '<label class="daybox"><input type="checkbox" value="' + i + '"' + (t.working_days.indexOf(i) !== -1 ? " checked" : "") + " /><span>" + dname + "</span></label>"; }).join("");
+    const own = t.day_times || {};
+    $("tm-daytimes").innerHTML = DAYS.map(function (dname, i) {
+      const v = own[String(i)] || ["", ""];
+      return '<tr data-day="' + i + '"><td>' + dname + '</td><td><input class="text-input" type="time" aria-label="' + dname + ' arrive by" value="' + esc(v[0]) +
+        '" /></td><td><input class="text-input" type="time" aria-label="' + dname + ' leave at" value="' + esc(v[1]) + '" /></td></tr>';
+    }).join("");
+    $("tm-special").open = Object.keys(own).length > 0;
     $("tm-error").hidden = true;
     $("tm-modal").showModal();
   }
@@ -288,10 +295,17 @@
     $("tm-form").addEventListener("submit", async function (e) {
       e.preventDefault();
       const days = Array.prototype.map.call($("tm-days").querySelectorAll("input:checked"), function (c) { return parseInt(c.value, 10); });
-      const body = { in_time: $("tm-in").value, out_time: $("tm-out").value, grace_in_minutes: parseInt($("tm-gin").value || "0", 10), grace_out_minutes: parseInt($("tm-gout").value || "0", 10), working_days: days };
+      const body = { in_time: $("tm-in").value, out_time: $("tm-out").value, grace_in_minutes: parseInt($("tm-gin").value || "0", 10), grace_out_minutes: parseInt($("tm-gout").value || "0", 10), working_days: days, day_times: {} };
+      let half = null;
+      Array.prototype.forEach.call($("tm-daytimes").querySelectorAll("tr"), function (tr) {
+        const inp = tr.querySelectorAll("input"), a = inp[0].value, b = inp[1].value;
+        if (a && b) body.day_times[tr.getAttribute("data-day")] = [a, b];
+        else if (a || b) half = DAYS[parseInt(tr.getAttribute("data-day"), 10)];
+      });
+      if (half) { $("tm-error").textContent = half + ": enter both the arrival and the leaving time, or leave both blank."; $("tm-error").hidden = false; return; }
       const r = await VA.fetchJson(API + "/timings/" + timingTarget, json("PUT", body));
       if (!r.ok && r.status !== 204) { $("tm-error").textContent = msg(r, "Could not save it."); $("tm-error").hidden = false; return; }
-      $("tm-modal").close(); VA.toast("Saved. It applies from the next mark; days already recorded keep their timing."); loadTimings();
+      $("tm-modal").close(); VA.toast("Saved. New times apply from the next mark; a new relaxation also applies to days already marked (not in approved or paid months)."); loadTimings();
     });
     $("tm-close").addEventListener("click", function () { $("tm-modal").close(); });
     let empTimer = null;

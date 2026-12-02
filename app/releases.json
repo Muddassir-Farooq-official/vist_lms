@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.94.0",
+    "date": "2026-12-02",
+    "title": "Different staff timings on some days (e.g. a short Friday)",
+    "summary": "A timing can now have its own arrival and leaving times on any day of the week, for example Friday 8:00 to 12:30, for the default, a job role or one person.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration and HR",
+        "text": "Staff attendance → Timings → Change: open \"Different times on some days\" and enter that day's arrival and leaving times (blank = the usual times). Works for the default timing, each job role and individual staff. Late arrivals and early leavings on that day are judged against that day's times, with the person's usual relaxation."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone on staff",
+        "text": "The day's own times show wherever the timing is shown, e.g. \"Mon–Sat · Fri 08:00–12:30\", and the Daily board shows that day's times."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration and HR",
+        "text": "New times apply from the next mark; days already marked keep the times they were marked with."
+      }
+    ]
+  },
+  {
     "version": "1.93.0",
     "date": "2026-12-02",
     "title": "Relaxation minutes also apply to days already marked",
