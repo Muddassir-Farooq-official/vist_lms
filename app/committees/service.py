@@ -152,8 +152,11 @@ class CommitteeService:
         for c in rows:
             ms = sorted(by_c.get(c.id, []), key=lambda x: (list(ROLES).index(x["role"]), x["name"] or ""))
             mine = next((m["role"] for m in ms if m["user_id"] == user.id), None)
+            from app.committees.regular import describe
+
             out.append({"id": c.id, "name": c.name, "purpose": c.purpose, "is_active": c.is_active, "members": ms, "my_role": mine,
-                        "can_run": admin or mine in ("CHAIR", "SECRETARY"), "next_meeting": nxt.get(c.id)})
+                        "can_run": admin or mine in ("CHAIR", "SECRETARY"), "next_meeting": nxt.get(c.id),
+                        "schedule": c.schedule, "schedule_text": describe(c.schedule)})
         return out
 
     # ------------------------------------------------------------------ meetings
@@ -182,8 +185,12 @@ class CommitteeService:
                                            .order_by(CommitteeMeeting.held_on.desc()))).scalars().all()
         counts = dict((await self.session.execute(select(ActionItem.meeting_id, func.count()).where(ActionItem.meeting_id.in_([m.id for m in rows] or [uuid.uuid4()]),
                                                                                                     ActionItem.status == "OPEN").group_by(ActionItem.meeting_id))).all())
+        from app.committees.models import MeetingConfirmation
+
+        coming = dict((await self.session.execute(select(MeetingConfirmation.meeting_id, func.count()).where(
+            MeetingConfirmation.meeting_id.in_([m.id for m in rows] or [uuid.uuid4()])).group_by(MeetingConfirmation.meeting_id))).all())
         return [{"id": m.id, "held_on": m.held_on, "start_time": m.start_time.strftime("%H:%M") if m.start_time else None, "place": m.place, "status": m.status,
-                 "open_actions": int(counts.get(m.id, 0))} for m in rows]
+                 "open_actions": int(counts.get(m.id, 0)), "coming": int(coming.get(m.id, 0)), "regular": m.planned_on is not None} for m in rows]
 
     async def meeting(self, meeting_id: uuid.UUID, user, *, admin: bool) -> dict:
         m = await self.session.get(CommitteeMeeting, meeting_id)
@@ -197,7 +204,12 @@ class CommitteeService:
                 "place": m.place, "agenda": m.agenda, "minutes": m.minutes, "decisions": m.decisions, "attended": m.attended, "status": m.status,
                 "finalised_by": names.get(m.finalised_by), "finalised_at": m.finalised_at,
                 "can_edit": m.status == "SCHEDULED" and (admin or role in ("CHAIR", "SECRETARY")), "can_finalise": m.status == "SCHEDULED" and (admin or role == "CHAIR"),
-                "actions": [self._a(a, names) for a in actions]}
+                "actions": [self._a(a, names) for a in actions], **(await self._extras(m, user))}
+
+    async def _extras(self, m, user) -> dict:
+        from app.committees.regular import meeting_extras
+
+        return await meeting_extras(self.session, m, user)
 
     @staticmethod
     def _a(a: ActionItem, names: dict) -> dict:
@@ -350,6 +362,24 @@ class CommitteeService:
             story.append(Paragraph("Actions", head))
             for a in d["actions"]:
                 story.append(para(f"• {a['title']} — {a['owner']}, by {a['due_on']:%d %b %Y} ({a['status'].lower()})"))
+        if d.get("photos"):
+            from reportlab.platypus import Image as RLImage
+
+            from app.committees.models import MeetingPhoto
+            from app.core.storage import get_file_path
+
+            story.append(Paragraph("Photos", head))
+            for ph in (await self.session.execute(select(MeetingPhoto).where(MeetingPhoto.meeting_id == d["id"]).order_by(MeetingPhoto.created_at))).scalars():
+                path = get_file_path(ph.storage_key)
+                if path is None:
+                    continue
+                try:
+                    img = RLImage(str(path))
+                    ratio = min(width / img.imageWidth, (90 * mm) / img.imageHeight, 1)
+                    img.drawWidth, img.drawHeight = img.imageWidth * ratio, img.imageHeight * ratio
+                    story += [img, para(ph.caption or ""), Spacer(1, 6)]
+                except Exception:  # noqa: BLE001 - a picture that cannot be drawn is left out of the PDF
+                    continue
         if d["status"] == "FINAL":
             story += [Spacer(1, 14), Paragraph(f"Made final by {escape(d['finalised_by'] or '')} on {d['finalised_at']:%d %b %Y}.", body)]
         doc.build(story)

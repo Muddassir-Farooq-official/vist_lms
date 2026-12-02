@@ -87,6 +87,10 @@ async def send_due(session: AsyncSession, *, time_budget: float = 20) -> dict:
     from app.committees.service import remind_actions
 
     await remind_actions(session)                                        # from 9 AM, once a day per item: committee actions due or overdue; never raises
+    from app.committees.regular import plan_round, remind_meetings
+
+    await plan_round(session)                                            # once a day: regular committee meetings kept 3 months ahead; never raises
+    await remind_meetings(session)                                       # 3 days before (9 AM, 1 PM, 5 PM) and on the day; never raises
     from app.access.service import end_date_round
 
     async with session.begin_nested():
