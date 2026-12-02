@@ -118,3 +118,34 @@ async def test_late_marks_entered_after_payroll_was_prepared_are_flagged_then_de
     lines = (await app_client.get(f"{PR}/payslips/{stf['id']}")).json()["deduction_lines"]
     assert [ln["source"] for ln in lines] == ["LATE"] and "every 4 = 1 day" in lines[0]["label"]
     assert LAST_DAYS >= 28
+
+
+async def test_a_new_relaxation_also_applies_to_days_already_marked(app_client, admin_user, db_session):
+    """Arriving / leaving within the relaxation is on time; giving someone relaxation later also clears earlier days
+    (start and end times stay as marked), but never in a month whose payroll is approved or paid."""
+    from tests.integration.test_timekeeping_payroll import ALL_WEEK, _approve
+
+    t, s, n, codes = await _setup(app_client, db_session)
+    for code in (codes["TCH"], codes["NON"]):
+        await _import(app_client, await _month_rows(code))
+    # STF arrives 09:30 on 4 days (late = 30 minutes, beyond the 10 minutes' relaxation) and leaves 16:00 on 2 days
+    await _import(app_client, await _month_rows(codes["STF"], late={6, 7, 8, 9}, early={12, 13}))
+    month = (await app_client.get(f"{SA}/month-pay", params={"month": LAST.isoformat()})).json()
+    row = next(x for x in month["rows"] if x["name"].startswith("STF"))
+    assert (row["late"], row["early"]) == (4, 2)
+
+    # STF personally gets 30 minutes' relaxation on arrival and 60 on leaving: those days are no longer late / early
+    r = await app_client.put(f"{SA}/timings/employees/{s['id']}", json={**ALL_WEEK, "grace_in_minutes": 30, "grace_out_minutes": 60})
+    assert r.status_code == 204, r.text
+    month = (await app_client.get(f"{SA}/month-pay", params={"month": LAST.isoformat()})).json()
+    row = next(x for x in month["rows"] if x["name"].startswith("STF"))
+    assert (row["late"], row["early"]) == (0, 0)
+    run = (await app_client.post(f"{PR}/runs", json={"month": LAST.isoformat(), "working_days": 26})).json()
+    assert next(x for x in run["payslips"] if x["employee_name"].startswith("STF"))["late_marks"] == 0
+
+    # once that month's payroll is approved, taking the relaxation away does not reach back into it
+    assert (await _approve(app_client, run["id"])).status_code == 200
+    assert (await app_client.delete(f"{SA}/timings/employees/{s['id']}")).status_code == 204
+    month = (await app_client.get(f"{SA}/month-pay", params={"month": LAST.isoformat()})).json()
+    row = next(x for x in month["rows"] if x["name"].startswith("STF"))
+    assert (row["late"], row["early"]) == (0, 0)

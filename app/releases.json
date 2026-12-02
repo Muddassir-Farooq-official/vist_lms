@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.93.0",
+    "date": "2026-12-02",
+    "title": "Relaxation minutes also apply to days already marked",
+    "summary": "Giving someone relaxation (or more of it) now also clears late arrivals and early leavings within it on days already marked, in months whose payroll is not yet approved or paid.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration and HR",
+        "text": "Arriving or leaving within a person's relaxation minutes never counts as late or left early. Before, a relaxation set or changed in Staff attendance → Timings only counted for marks made after the change, so earlier days that month stayed late or early and could cut pay (every 4 late / early marks = 1 day). Now the new relaxation is applied to days already marked too. Start and end times stay as they were marked, and months whose payroll is approved or paid are never changed."
+      }
+    ]
+  },
+  {
     "version": "1.92.0",
     "date": "2026-12-02",
     "title": "Staff absences always deducted, no casual leave on probation, out-of-date payroll flagged",
