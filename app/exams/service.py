@@ -107,6 +107,14 @@ class ExamScheduleService:
             raise ValidationAppError(f"The exam date is after the term ends ({offering.term_end_date:%d %b %Y}).")
         if not paper.room.strip():
             raise ValidationAppError("Give the room or hall.")
+        # not on a day the calendar closes for students (Eid, a public holiday, a strike day ...)
+        from app.calendar.models import CalendarEvent
+
+        hol = (await self.session.execute(select(CalendarEvent).where(
+            CalendarEvent.kind == "HOLIDAY", CalendarEvent.for_students.is_(True),
+            CalendarEvent.start_date <= paper.exam_date, CalendarEvent.end_date >= paper.exam_date))).scalars().first()
+        if hol is not None:
+            raise BusinessRuleViolationError(f"{paper.exam_date:%a %d %b %Y} is a holiday on the calendar ({hol.title}). Choose another day.")
 
     async def add_paper(self, schedule_id: uuid.UUID, *, course_offering_id: uuid.UUID, exam_date: date, start_time, end_time,
                         room: str, invigilator_employee_id: uuid.UUID | None = None, actor_id: uuid.UUID | None = None) -> ExamPaper:
@@ -209,6 +217,23 @@ class ExamScheduleService:
         dates = {p.exam_date for p in papers}
         others = list((await self.session.execute(select(ExamPaper).where(ExamPaper.exam_date.in_(dates)))).scalars())
         olabel = await self._labels([p.course_offering_id for p in others])
+        # students: also against papers of OTHER datesheets on those dates (e.g. a supplementary or another exam's paper)
+        mine = {p.id for p in papers}
+        seen_pairs = set()
+        for a in papers:
+            for b in others:
+                if b.id in mine or b.schedule_id == schedule_id or not _overlap(a, b):
+                    continue
+                if b.course_offering_id not in students:
+                    students[b.course_offering_id] = await self.paper_students(b.course_offering_id)
+                shared = students[a.course_offering_id] & students[b.course_offering_id]
+                key = tuple(sorted((str(a.id), str(b.id))))
+                if shared and key not in seen_pairs:
+                    seen_pairs.add(key)
+                    other = await self.session.get(ExamSchedule, b.schedule_id)
+                    out.append({"kind": "STUDENT", "papers": [label[a.course_offering_id], olabel[b.course_offering_id]],
+                                "date": a.exam_date, "detail": f"{len(shared)} student(s) also sit this paper of "
+                                                               f"{other.name if other else 'another datesheet'} at the same time"})
         seen = set()
         for a in papers:
             for b in others:

@@ -134,6 +134,39 @@
         });
         err.appendChild(box);
       }
+      // or keep THIS teacher: move the section's clashing class to a time when they (and the students and room) are free
+      (det.keep_teacher || []).forEach(function (k) {
+        if (!k.suggestions || !k.suggestions.length) return;
+        const p = document.createElement("p");
+        p.style.margin = "10px 0 4px";
+        const e2 = window.VistAdmin.escapeHtml;
+        p.innerHTML = "<strong>Keep " + e2(det.teacher_name || "this teacher") + ":</strong> move the " + e2(k.when) + " class to";
+        err.appendChild(p);
+        const row = document.createElement("div");
+        row.className = "clash-free";
+        k.suggestions.forEach(function (s) {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "role-btn secondary-btn small-btn"; b.textContent = s.label;
+          b.addEventListener("click", async function () {
+            b.disabled = true;
+            const mv = { from_date: k.from_date, day_of_week: s.day_of_week, period_id: s.period_id, room: s.room };
+            const send = function () {
+              return window.VistAdmin.fetchJson("/api/v1/academics/timetable-slots/" + k.slot_id + "/change", {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(mv) });
+            };
+            let m = await send();
+            if (!m.ok && window.VistClash) {
+              const why = await window.VistClash.reasonFor(m.body);
+              if (why) { mv.override_reason = why; m = await send(); }
+            }
+            if (!m.ok) { b.disabled = false; window.VistAdmin.toast((m.body && m.body.error && m.body.error.message) || "Could not move the class.", "error"); return; }
+            window.VistAdmin.toast("Moved the class to " + s.label + ". Now giving it to " + (det.teacher_name || "the teacher") + "…");
+            submit(teacherId, dialog.querySelector("#tp-save"), overrideReason);      // again: the next clash (if any) shows its own times
+          });
+          row.appendChild(b);
+        });
+        err.appendChild(row);
+      });
       return;
     }
     dialog.close();
