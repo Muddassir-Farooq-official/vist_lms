@@ -1839,6 +1839,8 @@ body[data-card-tables] .panel {
   }
   body[data-card-tables] table.dash-table.stackable td[data-label=""], body[data-card-tables] table.dash-table.stackable td[colspan] { justify-content: flex-start; flex-wrap: wrap; text-align: left; }
   body[data-card-tables] table.dash-table.stackable tr.skeleton-row { grid-column: 1 / -1; }
+  body[data-card-tables] table.dash-table.stackable tr.row-bad { background: color-mix(in srgb, var(--danger) 6%, var(--surface)); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
+  body[data-card-tables] table.dash-table.stackable tr.row-bad > td { background: transparent; }
 }
 
 /* Profile header */
@@ -4641,3 +4643,7 @@ details.tg-session > summary.tg-head { cursor: pointer; }
   background: color-mix(in srgb, var(--success) 10%, transparent); border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); }
 .pay-net strong { font-size: 1.4rem; color: var(--success); }
 .dash-table td.num small { display: block; font-weight: 500; }
+
+/* Hostel, mess & transport on the student's and parent's fee pages (1.91) */
+.hp-card .hp-room { margin: 4px 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2, #f4f6fb); }
+.hp-card .table-scroll { margin-top: 6px; }

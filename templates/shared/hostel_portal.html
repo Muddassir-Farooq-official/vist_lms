@@ -1,0 +1,12 @@
+{# The student's hostel room and the monthly hostel / mess / transport charges with receipts (student and parent fee pages). Filled by static/js/hostel-portal.js. #}
+<section class="sh-card panel pp-panel hp-card" id="hp" hidden aria-labelledby="hp-h"{% if hostel_url %} data-url="{{ hostel_url }}"{% endif %}>
+  <h2 id="hp-h">Hostel, mess &amp; transport</h2>
+  <div class="hp-room" id="hp-room" hidden></div>
+  <div class="kpi-grid kpi-grid-4" id="hp-kpis"></div>
+  <p class="panel-hint" id="hp-hint">Each month's charge is added here. Pay it at the accounts office; once it is paid the receipt can be downloaded here.</p>
+  <div class="table-scroll"><table class="dash-table">
+    <thead><tr><th>Charge</th><th>Kind</th><th class="num">Amount</th><th>Status</th><th>Receipt</th></tr></thead>
+    <tbody id="hp-body"></tbody></table></div>
+  <p class="empty-state" id="hp-empty" hidden>No hostel, mess or transport charges yet.</p>
+  <details class="sec-more" id="hp-hist-wrap" hidden><summary>Earlier rooms</summary><ul class="sec-months" id="hp-hist"></ul></details>
+</section>

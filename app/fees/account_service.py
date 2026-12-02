@@ -95,10 +95,16 @@ class AccountService:
                         "credit": status["credit"], "late_fee_paused_from": a.late_fee_paused_from, "late_fee_paused_until": a.late_fee_paused_until,
                         "installments": rows, "concessions": conc})
         fines_unpaid, fines_count = 0.0, 0
+        charges_unpaid, charges_count = 0, 0      # of which hostel / mess / transport (not fines; shown on their own)
         if payer_type == PayerType.STUDENT:
             fines_unpaid, fines_count = (await self.session.execute(select(func.coalesce(func.sum(Fine.amount), 0), func.count()).where(
                 Fine.payer_type == FinePayerType.STUDENT, Fine.payer_id == payer_id, Fine.status == FineStatus.PENDING))).one()
             fines_unpaid = float(fines_unpaid)
+            from app.fines.models import MONTHLY_SOURCES
+
+            charges_unpaid, charges_count = (await self.session.execute(select(func.coalesce(func.sum(Fine.amount), 0), func.count()).where(
+                Fine.payer_type == FinePayerType.STUDENT, Fine.payer_id == payer_id, Fine.status == FineStatus.PENDING,
+                Fine.source.in_(MONTHLY_SOURCES)))).one()
         scholarships = await ScholarshipService(self.session).listing(student_id=payer_id, status=None) if payer_type == PayerType.STUDENT else []
         if not staff_view:
             for s in scholarships:
@@ -109,6 +115,7 @@ class AccountService:
         return {"payer": payer, "assignments": sorted(out, key=lambda x: (x["is_previous_dues"] is False, x["term_label"] or ""), reverse=False),
                 "summary": {"charged": round(totals["charged"], 2), "concession": round(totals["concession"], 2), "paid": round(totals["paid"], 2), "remaining": round(totals["remaining"], 2),
                             "overdue": round(totals["overdue"], 2), "late_fee_accrued": round(totals["late_fee_accrued"], 2), "next_due": {"date": nxt[0], "amount": round(nxt[1], 2)} if nxt else None,
-                            "fines_unpaid": round(fines_unpaid, 2), "fines_count": int(fines_count), "total_to_pay": round(totals["remaining"] + fines_unpaid, 2),
+                            "fines_unpaid": round(fines_unpaid, 2), "fines_count": int(fines_count),
+                            "charges_unpaid": round(float(charges_unpaid), 2), "charges_count": int(charges_count), "total_to_pay": round(totals["remaining"] + fines_unpaid, 2),
                             "credit_balance": round(max(0.0, net_received - (totals["charged"] - totals["concession"])), 2)},
                 "payments": payments, "scholarships": scholarships}

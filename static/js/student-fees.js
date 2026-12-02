@@ -85,8 +85,11 @@
     }
     if (s.fines_count) {
       const fn = document.getElementById("fee-fines-note");
-      fn.innerHTML = "You also have " + esc(String(s.fines_count)) + " unpaid fine(s) totalling " + esc(SU.money(s.fines_unpaid)) +
-        ' \u2014 see <a href="/dashboard/student/fines">My Fines</a>. Pay fees and fines at the accounts office or bank using the challan.';
+      const realFines = (s.fines_count || 0) - (s.charges_count || 0), realAmount = (s.fines_unpaid || 0) - (s.charges_unpaid || 0);
+      fn.innerHTML = "You also have " + (realFines > 0 ? esc(String(realFines)) + " unpaid fine(s) of " + esc(SU.money(realAmount)) + ' (see <a href="/dashboard/student/fines">My Fines</a>)' : "") +
+        (realFines > 0 && s.charges_count ? " and " : "") +
+        (s.charges_count ? esc(SU.money(s.charges_unpaid)) + " of hostel, mess or transport charges (listed below)" : "") +
+        ". Pay them at the accounts office; the receipt can then be downloaded here.";
       fn.hidden = false;
     }
 

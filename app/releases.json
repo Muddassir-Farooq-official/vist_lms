@@ -1,5 +1,43 @@
 [
   {
+    "version": "1.91.0",
+    "date": "2026-12-02",
+    "title": "Hostel in the student and parent portals, with receipts",
+    "summary": "Students and parents see the room, rent, mess and each month's hostel, mess and transport charge with paid or unpaid and a receipt. These charges no longer stop library borrowing, the mess is credited when a student leaves mid-month, and the direct monthly charge includes the mess.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Students",
+        "text": "Fees page now has a Hostel section: your room, bed, monthly rent and mess, and each month's hostel, mess and transport charge marked paid or unpaid. Paid ones have a Receipt to download."
+      },
+      {
+        "kind": "new",
+        "for": "Parents",
+        "text": "The same Hostel section for each child on the Fees page, with receipts to download."
+      },
+      {
+        "kind": "improved",
+        "for": "Students and parents",
+        "text": "Hostel, mess and transport are shown as charges, not fines. My Fines lists only real fines (and store items on credit), with a receipt for paid ones."
+      },
+      {
+        "kind": "fixed",
+        "for": "Library",
+        "text": "Unpaid hostel, mess, transport or store charges no longer stop a student borrowing books. Only real fines do."
+      },
+      {
+        "kind": "fixed",
+        "for": "Hostel and accounts",
+        "text": "When a student leaves or moves part-way through a month, the mess charge is cut to the days stayed, the same as the rent. If it was already paid, the difference shows as a refund due."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration and accounts",
+        "text": "Charging the hostel month directly now includes the mess, and is kept in the same monthly charge records as the warden's drafts, so a month is never charged twice."
+      }
+    ]
+  },
+  {
     "version": "1.90.0",
     "date": "2026-12-02",
     "title": "Staff attendance and pay in detail, printable reports, mark present at once",

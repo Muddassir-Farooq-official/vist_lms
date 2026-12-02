@@ -20,7 +20,7 @@ class MonthlyChargeService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def prepare(self, kind: str, month: date, *, actor_id: uuid.UUID) -> dict:
+    async def prepare(self, kind: str, month: date, *, actor_id: uuid.UUID, notify: bool = True) -> dict:
         """Work out the month's lines into a draft (replacing an earlier draft of the same month). Nothing is charged."""
         if kind not in KINDS:
             raise BusinessRuleViolationError("Hostel or transport.")
@@ -40,7 +40,8 @@ class MonthlyChargeService:
         await self.session.flush()
         await AuditService(self.session).log(actor_user_id=actor_id, action="charges.prepared", entity_type="charge_run", entity_id=run.id,
                                              metadata={"kind": kind, "month": str(month), "lines": len(lines), "total": str(run.total)})
-        await self._tell_accounts(run)
+        if notify:
+            await self._tell_accounts(run)
         return await self.detail(run.id)
 
     async def _hostel_lines(self, month: date) -> list[dict]:

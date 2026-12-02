@@ -11,7 +11,7 @@ from app.auth.permissions import Permissions
 from app.auth.schemas import CurrentUser
 from app.core.clock import institute_today
 from app.core.database import get_db
-from app.core.dependencies import require_permission
+from app.core.dependencies import get_current_user, require_permission
 from app.hostel import models as _models  # noqa: F401  (registers the tables)
 from app.hostel.service import HostelService
 
@@ -142,6 +142,20 @@ async def mark_roll_call(payload: RollIn, current_user: CurrentUser = Depends(ma
 @router.get("/history", summary="Who lived where, newest first")
 async def history(q: str | None = None, current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> list[dict]:
     return await HostelService(db).history(q=q)
+
+
+@router.get("/me", summary="My room, my rent and mess, and every monthly hostel / mess / transport charge with its receipt (students)")
+async def my_hostel(current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    from sqlalchemy import select
+
+    from app.core.exceptions import BusinessRuleViolationError
+    from app.hostel.portal import student_hostel
+    from app.students.models import Student
+
+    sid = (await db.execute(select(Student.id).where(Student.user_id == current_user.id))).scalar_one_or_none()
+    if sid is None:
+        raise BusinessRuleViolationError("This is for students.")
+    return await student_hostel(db, sid, receipt_base="/api/v1/fines/")
 
 
 @router.get("/students/{student_id}", summary="The student's current room, if any")

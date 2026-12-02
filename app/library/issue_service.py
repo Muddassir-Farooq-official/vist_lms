@@ -126,7 +126,7 @@ class BorrowerSearchService:
         """Can this person borrow a book RIGHT NOW? Returns
         {can_borrow, reason, active_loans, loan_limit}. The order is the order a librarian would
         explain it: are they even a current member -> overdue books -> unpaid fines -> too many books."""
-        from app.fines.models import FinePayerType
+        from app.fines.models import CHARGE_SOURCES, FinePayerType
         from app.fines.repository import FineRepository
 
         is_student = borrower_type == BorrowerType.STUDENT
@@ -153,7 +153,7 @@ class BorrowerSearchService:
                 return block(f"{len(overdue)} overdue book{'s' if len(overdue) > 1 else ''} must be returned first.")
 
         if settings.library_block_if_unpaid_fines:
-            balance = await FineRepository(self.session).balance_for(FinePayerType(borrower_type.value), borrower_id)
+            balance = await FineRepository(self.session).balance_for(FinePayerType(borrower_type.value), borrower_id, exclude=CHARGE_SOURCES)   # rent / store credit are not fines
             if balance["total_pending"] > 0:
                 return block(f"Unpaid fines of Rs. {balance['total_pending']:,.0f} must be cleared first.")
 

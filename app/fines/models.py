@@ -32,6 +32,13 @@ class FineSource(str, enum.Enum):
     OTHER = "OTHER"
 
 
+# Not punishments: what a student owes for a service (the month's hostel rent and mess, transport, a store item taken on
+# credit). They are kept with fines so they are paid and receipted the same way at the counter, but they never count as
+# "unpaid fines" (the library does not refuse a book for them) and the portals show them as charges.
+CHARGE_SOURCES = (FineSource.HOSTEL, FineSource.TRANSPORT, FineSource.INVENTORY)
+MONTHLY_SOURCES = (FineSource.HOSTEL, FineSource.TRANSPORT)        # shown in the portals' Hostel & transport section
+
+
 class FineStatus(str, enum.Enum):
     # A librarian/accounts-officer request awaiting admin review — NOT
     # yet a real charge. Invisible to the payer (see
