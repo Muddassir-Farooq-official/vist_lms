@@ -164,8 +164,53 @@ class HostelService:
                 out["credited"] += float(back)
             else:
                 out["refund_due"] += float(back)
+        await self._credit_unused_mess(stay, out, actor_id=actor_id, moving=moving)
         await self.session.flush()
         return out
+
+    async def _credit_unused_mess(self, stay: HostelStay, out: dict, *, actor_id: uuid.UUID, moving: bool) -> None:
+        """The same for the mess: a mess charge covering days after leaving is replaced by one for the days stayed (when
+        unpaid) or reported as money to give back (when paid). Moving room keeps the mess (the new room's days are worked
+        out from the rent already charged, so nothing is charged twice)."""
+        from app.fines.models import Fine, FinePayerType, FineSource, FineStatus
+        from app.fines.service import FineService
+        from app.monthly_charges.models import ChargeLine
+
+        lines = (await self.session.execute(select(ChargeLine).where(ChargeLine.kind == "MESS", ChargeLine.ref_id == stay.id,
+                                                                     ChargeLine.fine_id.is_not(None)))).scalars().all()
+        for ln in lines:
+            month = ln.month
+            last = month.replace(day=calendar.monthrange(month.year, month.month)[1])
+            if stay.end_date >= last:
+                continue
+            first = max(stay.start_date, month)
+            charged_days = max(1, min(int(ln.days or 0) or (last - first).days + 1, (last - first).days + 1))
+            billed_to = first + timedelta(days=charged_days - 1)
+            stayed = max((min(stay.end_date, billed_to) - first).days + 1, 0)
+            if stayed >= charged_days:
+                continue
+            amount = Decimal(str(ln.amount))
+            new_amount = (amount * stayed / charged_days).quantize(Decimal("1"))
+            back = amount - new_amount
+            if back <= 0:
+                continue
+            fine = await self.session.get(Fine, ln.fine_id)
+            unpaid = fine is not None and fine.status == FineStatus.PENDING
+            if moving and not unpaid:
+                continue
+            if unpaid:
+                await FineService(self.session).waive(fine.id, actor_id=actor_id, note=f"Left on {stay.end_date:%d %b %Y}: replaced by a mess charge for {stayed} of {charged_days} days")
+                if new_amount > 0:
+                    new_fine = await FineService(self.session).issue(
+                        payer_type=FinePayerType.STUDENT, payer_id=stay.student_id, amount=float(new_amount),
+                        reason=f"Mess {month:%B %Y} ({stayed} days)", source=FineSource.HOSTEL, actor_id=actor_id,
+                        related_entity_type="hostel_stay", related_entity_id=stay.id, notify_title="Mess charge corrected")
+                    ln.fine_id = new_fine.id
+                # with nothing left to charge the waived one stays linked, so the month's mess is never charged again
+                ln.amount, ln.days = new_amount, stayed
+                out["credited"] += float(back)
+            else:
+                out["refund_due"] += float(back)
 
     async def move(self, stay_id: uuid.UUID, *, room_id: uuid.UUID, bed_no: str | None, actor_id: uuid.UUID) -> HostelStay:
         stay = await self.session.get(HostelStay, stay_id)
@@ -343,23 +388,27 @@ class HostelService:
         return fine
 
     async def charge_month(self, month: date, *, actor_id: uuid.UUID, dry_run: bool = False) -> dict:
-        """Add each resident's hostel rent for the month to their dues straight away (the administrator; the hostel office
-        prepares a draft for the accounts office instead, app/monthly_charges). Running it again charges only who was missed."""
+        """Add each resident's hostel rent AND mess for the month to their dues straight away (someone with the accounts
+        approval right; the hostel office prepares a draft for the accounts office instead, app/monthly_charges). It goes
+        through the same draft-and-approve records, so nothing is ever charged twice; running it again charges only who
+        was missed."""
         out = await self.month_lines(month)
         month = out["month"]
-        charged, total = 0, Decimal(0)
-        for ln in out["lines"]:
-            if ln["rent"] <= 0:
-                continue
-            charged += 1
-            total += ln["rent"]
-            if not dry_run:
-                await self.charge_stay(ln["stay"], month, ln["rent"], ln["label"], actor_id=actor_id)
-        if not dry_run:
-            await self.session.flush()
-            await self.audit.log(actor_user_id=actor_id, action="hostel.month_charged", entity_type="hostel", entity_id=None,
-                                 metadata={"month": str(month), "students": charged, "total": str(total), "already_charged": out["already_charged"]})
-        return {"month": month, "students": charged, "total": float(total), "already_charged": out["already_charged"], "dry_run": dry_run}
+        rent = sum((ln["rent"] for ln in out["lines"]), Decimal(0))
+        mess = sum((ln["mess"] for ln in out["lines"]), Decimal(0))
+        students = sum(1 for ln in out["lines"] if ln["rent"] > 0 or ln["mess"] > 0)
+        if dry_run or not students:
+            return {"month": month, "students": students, "total": float(rent + mess), "rent": float(rent), "mess": float(mess),
+                    "already_charged": out["already_charged"], "dry_run": dry_run}
+        from app.monthly_charges.service import MonthlyChargeService
+
+        svc = MonthlyChargeService(self.session)
+        draft = await svc.prepare("HOSTEL", month, actor_id=actor_id, notify=False)
+        done = await svc.approve(draft["id"], actor_id=actor_id)
+        await self.audit.log(actor_user_id=actor_id, action="hostel.month_charged", entity_type="hostel", entity_id=None,
+                             metadata={"month": str(month), "students": students, "total": str(done["total"]), "already_charged": out["already_charged"]})
+        return {"month": month, "students": students, "total": done["total"], "rent": float(rent), "mess": float(mess),
+                "already_charged": out["already_charged"], "dry_run": False}
 
     async def summary(self) -> dict:
         rooms = await self.rooms()

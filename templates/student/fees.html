@@ -34,6 +34,8 @@
 <div id="fee-assignments"><div class="skeleton-stack"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div></div>
 <p class="empty-state" id="fee-empty" hidden>No fees have been charged to you yet.</p>
 
+{% set hostel_url = "/api/v1/hostel/me" %}{% include "shared/hostel_portal.html" %}
+
 <section class="sh-card" aria-labelledby="pay-h">
   <div class="sh-card-head"><h2 id="pay-h">Payments received</h2></div>
   <table class="dash-table" id="fee-payments-table">
@@ -46,4 +48,5 @@
 
 {% block extra_scripts %}
 <script src="/static/js/student-fees.js"></script>
+<script src="/static/js/hostel-portal.js"></script>
 {% endblock %}

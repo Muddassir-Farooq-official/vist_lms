@@ -234,29 +234,37 @@ async def post_all_late_fees(
     return await post_all(db, current_user.id)
 
 
-@router.get("/me", response_model=list[FineDetail], summary="My own fines")
+@router.get("/me", response_model=list[FineDetail], summary="My own fines (monthly=false leaves out the hostel / mess / transport charges)")
 async def my_fines(
+    monthly: bool = True,
     current_user: CurrentUser = Depends(require_permission(Permissions.FINE_VIEW)),
     db=Depends(get_db),
 ) -> list[FineDetail]:
+    from app.fines.models import MONTHLY_SOURCES
+
     own = await _resolve_own_payer(db, current_user)
     if own is None:
         raise AuthorizationError("This account is not linked to a student or employee record.")
     payer_type, payer_id = own
     fines = await FineRepository(db).list_visible_to_payer(payer_type, payer_id)
+    if not monthly:
+        fines = [f for f in fines if f.source not in MONTHLY_SOURCES]
     return [await _to_detail(db, f) for f in fines]
 
 
-@router.get("/me/balance", response_model=FineBalanceOut, summary="My own fine balance")
+@router.get("/me/balance", response_model=FineBalanceOut, summary="My own fine balance (monthly=false leaves out hostel / mess / transport)")
 async def my_balance(
+    monthly: bool = True,
     current_user: CurrentUser = Depends(require_permission(Permissions.FINE_VIEW)),
     db=Depends(get_db),
 ) -> FineBalanceOut:
+    from app.fines.models import MONTHLY_SOURCES
+
     own = await _resolve_own_payer(db, current_user)
     if own is None:
         raise AuthorizationError("This account is not linked to a student or employee record.")
     payer_type, payer_id = own
-    totals = await FineRepository(db).balance_for(payer_type, payer_id)
+    totals = await FineRepository(db).balance_for(payer_type, payer_id, exclude=() if monthly else MONTHLY_SOURCES)
     return FineBalanceOut(payer_type=payer_type, payer_id=payer_id, **totals)
 
 
@@ -322,11 +330,7 @@ async def fine_receipt_pdf(
     current_user: CurrentUser = Depends(require_permission(Permissions.FINE_VIEW)),
     db=Depends(get_db),
 ):
-    from fastapi.responses import Response
-
-    from app.core.config import settings
     from app.core.exceptions import ResourceNotFoundError
-    from app.fees.receipt_pdf import render_receipt_pdf
     from app.fines.service import _resolve_user_id
 
     fine = await FineService(db).get(fine_id)
@@ -335,11 +339,24 @@ async def fine_receipt_pdf(
     if Permissions.FINE_MANAGE not in current_user.permissions:
         if await _resolve_user_id(db, fine.payer_type, fine.payer_id) != current_user.id:
             raise ResourceNotFoundError("Receipt not found.")
+    return await receipt_response(db, fine)
+
+KIND_NAMES = {"HOSTEL": "Hostel / mess charge", "TRANSPORT": "Transport charge", "INVENTORY": "Store item"}
+
+
+async def receipt_response(db, fine):
+    """The PDF receipt of a paid fine or charge (shared by the payer's own download and the parent portal)."""
+    from fastapi.responses import Response
+
+    from app.core.config import settings
+    from app.fees.receipt_pdf import render_receipt_pdf
+
     payer = await resolve_payer(db, fine.payer_type, fine.payer_id)
+    src = fine.source.value
     data = {"institute": settings.app_name, "receipt_number": fine.receipt_number, "paid_on": fine.paid_on,
             "recorded_on": fine.resolved_at.date() if fine.resolved_at else fine.paid_on,
             "payer": {"name": payer.name, "identifier": payer.identifier, "group": fine.payer_type.value.title()},
-            "fee_name": f"Fine — {fine.source.value.replace('_', ' ').title()}", "term_label": None,
+            "fee_name": KIND_NAMES.get(src) or f"Fine — {src.replace('_', ' ').title()}", "term_label": None,
             "amount": float(fine.amount), "method": fine.payment_method, "reference": fine.payment_reference,
             "description": fine.reason}
     return Response(content=await run_in_threadpool(render_receipt_pdf, data), media_type="application/pdf",

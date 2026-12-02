@@ -20,7 +20,7 @@
     sum.appendChild(sumCard("To pay now", P.money(s.total_to_pay), s.overdue > 0 ? P.money(s.overdue) + " overdue" : "nothing overdue", s.overdue > 0 ? "bad" : ""));
     sum.appendChild(sumCard("Paid so far", P.money(s.paid), s.concession ? P.money(s.concession) + " scholarship / discount" : ""));
     sum.appendChild(sumCard("Next due", s.next_due ? P.day(s.next_due.date, { day: "numeric", month: "short" }) : "—", s.next_due ? P.money(s.next_due.amount) : "no upcoming instalment"));
-    if (s.fines_unpaid > 0) sum.appendChild(sumCard("Unpaid fines", P.money(s.fines_unpaid), s.fines_count + (s.fines_count === 1 ? " fine" : " fines"), "bad"));
+    if (s.fines_unpaid > 0) sum.appendChild(sumCard("Unpaid fines & charges", P.money(s.fines_unpaid), s.fines_count + " unpaid · hostel, mess and transport are listed below", "bad"));
 
     const due = $("pf-due"); due.textContent = "";
     let n = 0;
@@ -65,5 +65,6 @@
       paid.appendChild(li);
     });
     $("pf-paid-none").hidden = (d.payments || []).length > 0;
+    if (window.HostelPortal) window.HostelPortal.load("/api/v1/parents/me/children/" + encodeURIComponent(id) + "/hostel");
   };
 })();

@@ -53,6 +53,28 @@ async def child_fees(student_id: uuid.UUID, current_user: CurrentUser = Depends(
     return await ParentService(db).fees(current_user.id, student_id)
 
 
+@router.get("/me/children/{student_id}/hostel", summary="One child's hostel room, rent and mess, and the monthly hostel / mess / transport charges with receipts")
+async def child_hostel(student_id: uuid.UUID, current_user: CurrentUser = Depends(require_permission(Permissions.PARENT_VIEW)), db=Depends(get_db)) -> dict:
+    from app.hostel.portal import student_hostel
+
+    await ParentService(db)._own_child(current_user.id, student_id)
+    return await student_hostel(db, student_id, receipt_base=f"/api/v1/parents/me/children/{student_id}/charges/")
+
+
+@router.get("/me/children/{student_id}/charges/{fine_id}/receipt.pdf", summary="Receipt of a paid hostel / mess / transport charge or fine of one's own child")
+async def child_charge_receipt(student_id: uuid.UUID, fine_id: uuid.UUID, current_user: CurrentUser = Depends(require_permission(Permissions.PARENT_VIEW)),
+                               db=Depends(get_db)):
+    from app.core.exceptions import ResourceNotFoundError
+    from app.fines.models import Fine, FinePayerType, FineStatus
+    from app.fines.router import receipt_response
+
+    await ParentService(db)._own_child(current_user.id, student_id)
+    fine = await db.get(Fine, fine_id)
+    if fine is None or fine.payer_type != FinePayerType.STUDENT or fine.payer_id != student_id or fine.status != FineStatus.PAID or not fine.receipt_number:
+        raise ResourceNotFoundError("Receipt not found.")
+    return await receipt_response(db, fine)
+
+
 @router.get("/me/children/{student_id}/timetable", summary="One child's classes for the next two weeks and published datesheets")
 async def child_timetable(student_id: uuid.UUID, current_user: CurrentUser = Depends(require_permission(Permissions.PARENT_VIEW)), db=Depends(get_db)) -> dict:
     return await ParentService(db).timetable(current_user.id, student_id)

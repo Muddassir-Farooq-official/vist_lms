@@ -25,10 +25,12 @@
     <ul class="pp-list" id="pf-paid"></ul>
     <p class="pp-empty" id="pf-paid-none" hidden>No payments recorded yet.</p>
   </section>
+  {% include "shared/hostel_portal.html" %}
 </div>
 {% endblock %}
 {% block extra_scripts %}
 <script src="/static/js/dash-common.js"></script>
 <script src="/static/js/parent-child.js?v={{ app_version() }}"></script>
+<script src="/static/js/hostel-portal.js?v={{ app_version() }}"></script>
 <script src="/static/js/parent-fees.js?v={{ app_version() }}"></script>
 {% endblock %}

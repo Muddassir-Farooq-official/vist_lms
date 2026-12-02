@@ -67,10 +67,15 @@ class FineRepository:
         stmt = select(Fine).where(Fine.issued_by == user_id).order_by(Fine.issued_at.desc())
         return list((await self.session.execute(stmt)).scalars())
 
-    async def balance_for(self, payer_type: FinePayerType, payer_id: uuid.UUID) -> dict:
+    async def balance_for(self, payer_type: FinePayerType, payer_id: uuid.UUID, *, exclude=()) -> dict:
+        """exclude: sources left out, e.g. CHARGE_SOURCES for real fines only (the library), MONTHLY_SOURCES for the
+        "My fines" page (hostel / mess / transport are shown in their own section)."""
         stmt = select(Fine.status, func.coalesce(func.sum(Fine.amount), 0), func.count()).where(
             Fine.payer_type == payer_type, Fine.payer_id == payer_id
-        ).group_by(Fine.status)
+        )
+        if exclude:
+            stmt = stmt.where(Fine.source.not_in(tuple(exclude)))
+        stmt = stmt.group_by(Fine.status)
         rows = (await self.session.execute(stmt)).all()
 
         totals = {"total_pending": 0.0, "total_paid": 0.0, "total_waived": 0.0, "pending_count": 0}
