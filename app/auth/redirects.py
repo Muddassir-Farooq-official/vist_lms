@@ -44,6 +44,30 @@ def home_for_roles(roles: list[str] | tuple[str, ...], must_change_password: boo
             return path
     return None
 
+def admin_home_for(extra) -> str | None:
+    """The first page of the administration's portal that these extra rights (a custom role, or rights given on Access
+    control) open, or None."""
+    held = set(extra or ())
+    if not held:
+        return None
+    from app.main import ADMIN_NAV_ITEMS
+
+    first = next((i for i in ADMIN_NAV_ITEMS if held & set(i.get("rights") or [])), None)
+    return first["href"] if first else None
+
+
+def home_with_extra(roles, extra, must_change_password: bool = False, must_verify_email: bool = False) -> str | None:
+    """Like home_for_roles, but someone whose work is the administration pages they were given (a custom role such as
+    "Admission officer") lands there: when none of their roles has a portal of its own, or only the general staff one.
+    Teachers, the accounts office and the other offices keep their own portal (Switch portal opens the rest)."""
+    path = home_for_roles(roles, must_change_password, must_verify_email)
+    if must_change_password or must_verify_email:
+        return path
+    if path is None or path == "/dashboard/staff":
+        return admin_home_for(extra) or path
+    return path
+
+
 # "My Profile" for each kind of person (a notification about a profile change links here through /dashboard/my-profile).
 PROFILE_BY_ROLE: tuple[tuple[str, str], ...] = (
     (Roles.STUDENT, "/dashboard/student/profile"),

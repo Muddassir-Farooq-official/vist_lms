@@ -289,6 +289,57 @@ class LeaveService:
         await self.session.flush()
         return self.out(r, emp)
 
+    async def end_early(self, request_id: uuid.UUID, *, from_day: date, reason: str, actor_id: uuid.UUID) -> dict:
+        """Approved leave cut short (back early, or approved by mistake): from `from_day` the days are working days again,
+        their proposed substitutes are withdrawn, and the leave counts only the days before. From the first day: the
+        whole leave is cancelled. Days already marked (arrived) stay as they are."""
+        from app.academics.models import ClassSession
+        from app.employees.models import Employee
+        from app.notifications.models import NotificationCategory
+        from app.notifications.service import create_notification
+        from app.substitutes.models import ClassSubstitute
+        from app.timekeeping.models import StaffAttendance
+
+        r = await self._get(request_id)
+        if r.status != "APPROVED":
+            raise BusinessRuleViolationError("Only approved leave can be ended early.")
+        if len((reason or "").strip()) < 5:
+            raise BusinessRuleViolationError("Say why the leave is ended early (kept on record, and the person is told).")
+        if from_day > r.last_day:
+            raise BusinessRuleViolationError(f"The leave already ends on {r.last_day:%d %b %Y}.")
+        from_day = max(from_day, r.first_day)
+        emp = await self.session.get(Employee, r.employee_id)
+        excuse = f"{KINDS[r.kind]}: {r.reason}"[:200]
+        rows = (await self.session.execute(select(StaffAttendance).where(
+            StaffAttendance.employee_id == r.employee_id, StaffAttendance.work_date >= from_day, StaffAttendance.work_date <= r.last_day,
+            StaffAttendance.excused.is_(True), StaffAttendance.excuse_reason == excuse))).scalars().all()
+        from app.timekeeping.service import TimekeepingService
+
+        tk = TimekeepingService(self.session)
+        for row in rows:
+            row.excused, row.excuse_reason = False, None
+            tk._recompute(row)
+        subs = (await self.session.execute(select(ClassSubstitute).join(ClassSession, ClassSession.id == ClassSubstitute.class_session_id).where(
+            ClassSubstitute.leave_request_id == r.id, ClassSubstitute.status == "PROPOSED", ClassSession.session_date >= from_day))).scalars().all()
+        for s in subs:
+            await self.session.delete(s)
+        old_last = r.last_day
+        if from_day <= r.first_day:
+            r.status = "CANCELLED"
+        else:
+            r.last_day = from_day - timedelta(days=1)
+            r.days = len(await self._working_days(emp, r.first_day, r.last_day))
+        r.decision_note = ((r.decision_note or "") + f" Ended early from {from_day:%d %b}: {reason.strip()}").strip()[:300]
+        await self.session.flush()
+        await self.audit.log(actor_user_id=actor_id, action="leave.ended_early", entity_type="leave_request", entity_id=r.id,
+                             before={"to": str(old_last)}, after={"status": r.status, "to": str(r.last_day), "days": r.days,
+                                                                  "from_day": str(from_day), "reason": reason.strip(), "days_back_to_work": len(rows),
+                                                                  "substitutes_withdrawn": len(subs)})
+        if emp.user_id:
+            await create_notification(self.session, user_id=emp.user_id, category=NotificationCategory.GENERAL, title="Leave ended early",
+                                      message=f"Your {KINDS[r.kind].lower()} ends before {from_day:%d %b}: {reason.strip()}", link=await self._pay_page(emp.user_id))
+        return self.out(r, emp)
+
     async def _pay_page(self, user_id: uuid.UUID) -> str | None:
         """The person's own "My pay & attendance" page, where the Leave panel is."""
         from app.auth.models import Role, UserRole

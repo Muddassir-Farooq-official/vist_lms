@@ -113,8 +113,27 @@
     if (!r.ok) {
       err.textContent = (r.body && r.body.error && r.body.error.message) || "Could not save the teacher.";
       err.hidden = false;
-      const over = r.body && r.body.error && r.body.error.details && r.body.error.details.kind === "TEACHER_LOAD";
+      const det = (r.body && r.body.error && r.body.error.details) || {};
+      const over = det.kind === "TEACHER_LOAD";
       dialog.querySelector("#tp-override").hidden = !over;
+      // a clash: the teachers who ARE free at this section's times, one press to choose one
+      if (det.free_teachers && det.free_teachers.length) {
+        const box = document.createElement("div");
+        box.className = "clash-free";
+        box.style.marginTop = "8px";
+        det.free_teachers.forEach(function (t) {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "role-btn secondary-btn small-btn"; b.textContent = "Choose " + t.name;
+          b.addEventListener("click", function () {
+            dialog.querySelector("#tp-search") && (dialog.querySelector("#tp-search").value = t.name);
+            const sv = dialog.querySelector("#tp-save");
+            sv.dataset.teacherId = t.id; sv.disabled = false; err.hidden = true;
+            sv.focus();
+          });
+          box.appendChild(b);
+        });
+        err.appendChild(box);
+      }
       return;
     }
     dialog.close();

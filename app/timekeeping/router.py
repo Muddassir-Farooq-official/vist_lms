@@ -199,6 +199,19 @@ async def decide_leave(request_id: uuid.UUID, payload: LeaveDecideIn, current_us
     return await LeaveService(db).decide(request_id, approve=payload.approve, note=payload.note, as_kind=payload.as_kind, actor_id=current_user.id)
 
 
+class LeaveEndIn(BaseModel):
+    from_day: date | None = None                     # the first day back at work (default today)
+    reason: str = Field(min_length=5, max_length=300)
+
+
+@router.post("/leave/{request_id}/end", summary="End approved leave early: from a day on they are expected at work again -- administration")
+async def end_leave_early(request_id: uuid.UUID, payload: LeaveEndIn, current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> dict:
+    from app.core.clock import institute_today
+    from app.timekeeping.leave import LeaveService
+
+    return await LeaveService(db).end_early(request_id, from_day=payload.from_day or institute_today(), reason=payload.reason, actor_id=current_user.id)
+
+
 @router.get("/leave/count", summary="How many leave applications wait for a decision (dashboard)")
 async def leave_waiting_count(current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> dict:
     from app.timekeeping.leave import LeaveService

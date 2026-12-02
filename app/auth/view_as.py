@@ -116,12 +116,15 @@ async def start(body: StartIn, request: Request, response: Response, current_use
     fresh = await _fresh_account(db, str(user.id))
     if fresh is None or not fresh[0]:
         raise BusinessRuleViolationError("This account is not active, so there is nothing to view.")
-    roles, perms = fresh[2], fresh[3]
+    roles, perms, extra = fresh[2], fresh[3], fresh[5]
     if Roles.ADMIN in roles:
         raise AuthorizationError("Administrators cannot be viewed as.")
     if not roles:
         raise BusinessRuleViolationError("This account has no role, so it has no screens to view.")
-    home = home_for_roles(roles) or "/"
+    from app.auth.redirects import home_with_extra
+
+    # a custom role's person (e.g. "Admission officer") is shown the administration pages they were given
+    home = home_with_extra(roles, extra) or "/"
     await AuditService(db).log(actor_user_id=current_user.id, action="view_as.started", entity_type="user", entity_id=user.id,
                                metadata={"viewed_username": user.username, "viewed_roles": roles, "minutes": VIEW_MINUTES},
                                ip=client_ip(request), user_agent=request.headers.get("user-agent"))
