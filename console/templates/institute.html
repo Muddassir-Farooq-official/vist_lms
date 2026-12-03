@@ -68,6 +68,15 @@
         <div class="row-end"><button type="submit" class="primary">Set the password</button></div>
       </form>
 
+      <h3>Reset the sign-in code app (two-step sign-in)</h3>
+      <p class="muted small">For an administrator who lost their phone or deleted the entry in Google Authenticator and now cannot sign in. Their password stays the same; at their next sign-in they scan a new QR code. They are signed out everywhere.</p>
+      <form id="tf-form" class="stack">
+        <label>Administrator<select name="username" id="tf-user" required></select></label>
+        <label>Your 6-digit code (a new one)<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required /></label>
+        <p class="alert bad" id="tf-err" hidden></p>
+        <div class="row-end"><button type="submit" class="primary">Reset their code app</button></div>
+      </form>
+
       <h3>Complete backup package</h3>
       <p class="muted small">One ZIP with a fresh copy of the database, every uploaded file and a restore guide. The server makes it within a few minutes; it is kept for 1 hour. It holds everyone's data: keep it on an encrypted drive.</p>
       <div id="pk-state" class="muted small"></div>

@@ -66,6 +66,37 @@ async def test_a_new_admin_password_from_the_console(console, app_client, admin_
     assert any(h["action"] == "admin.password" for h in hist)
 
 
+async def test_the_console_resets_an_administrators_code_app(console, app_client, admin_user, db_session, monkeypatch):  # noqa: F811
+    """Lost phone / deleted the entry in Google Authenticator: the owner switches the code app off; the password stays,
+    and the next sign-in shows the QR code set-up again."""
+    from app.auth import two_factor as tf
+    from app.core import secretbox
+
+    admin_user.totp_secret_enc = secretbox.seal(tf.new_secret())
+    from datetime import datetime as _dt, timezone as _tz
+
+    admin_user.totp_enabled_at = _dt.now(_tz.utc)
+    await db_session.commit()
+    c = await _signed_in(console)
+    iid = await _linked(c)
+    assert next(a for a in (await c.get(f"/api/institutes/{iid}/admins")).json()["admins"] if a["username"] == ADMIN["username"])["two_step"] is True
+    assert (await c.post(f"/api/institutes/{iid}/admin-two-step-reset", json={"username": ADMIN["username"], "code": "000000"})).status_code == 422
+    r = await c.post(f"/api/institutes/{iid}/admin-two-step-reset", json={"username": ADMIN["username"], "code": _code(console)})
+    assert r.status_code == 200 and r.json()["was_on"] is True, r.text
+    assert next(a for a in (await c.get(f"/api/institutes/{iid}/admins")).json()["admins"] if a["username"] == ADMIN["username"])["two_step"] is False
+    bad = await c.post(f"/api/institutes/{iid}/admin-two-step-reset", json={"username": "nobody", "code": _code(console)})
+    assert bad.status_code in (422, 502)
+    # the same password signs in, and two-step sign-in starts its set-up again (QR code)
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "two_factor_required_for_admins", 1)
+    first = await app_client.post("/api/v1/auth/login", json=ADMIN)
+    assert first.status_code == 200 and first.json()["two_factor"] == "setup", first.text
+    act = (await c.get(f"/api/institutes/{iid}/activity")).json()
+    assert any(a["action"] == "auth.two_factor_reset_by_owner" and a["who"] == "owner console" for a in act["activity"])
+    assert any(h["action"] == "admin.two_step_reset" for h in (await c.get(f"/api/institutes/{iid}")).json()["history"])
+
+
 async def test_messages_reach_the_institute(console, app_client, admin_user):  # noqa: F811
     c = await _signed_in(console)
     iid = await _linked(c)

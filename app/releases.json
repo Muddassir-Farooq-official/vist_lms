@@ -2,7 +2,7 @@
   {
     "version": "1.97.1",
     "date": "2026-12-03",
-    "title": "Two-step sign-in: the QR code scans again",
+    "title": "Two-step sign-in: the QR code scans again; owner console can reset the code app",
     "summary": "The QR code for Google Authenticator was cut off on the sign-in page, so phones could not read it. It now shows whole and scans. Wrong-code messages say what to check.",
     "changes": [
       {
@@ -19,6 +19,11 @@
         "kind": "improved",
         "for": "Administrators",
         "text": "A wrong code now says what to check: use the newest code for this account (delete older entries for it in the app if you set it up more than once), and set the phone's date and time to automatic. A server problem no longer shows as \"That code did not work\"."
+      },
+      {
+        "kind": "new",
+        "for": "Owner",
+        "text": "Owner console → the institute → \"Reset the sign-in code app\": for an administrator who lost their phone or deleted the entry in Google Authenticator. Their password stays the same; they are signed out everywhere and scan a new QR code at their next sign-in. It needs your own 6-digit code and is in the institute's activity log."
       }
     ]
   },

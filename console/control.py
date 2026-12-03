@@ -49,6 +49,12 @@ async def set_admin_password(db: DB, inst: dict, *, username: str, password: str
     return out
 
 
+async def reset_admin_two_step(db: DB, inst: dict, *, username: str) -> dict:
+    out = await service.call(inst, "POST", "/internal/console/admin-two-step-reset", {"username": username})
+    db.log("admin.two_step_reset", f"sign-in code app switched off for {username} (sets it up again at the next sign-in)", inst["id"])
+    return out
+
+
 async def activity(inst: dict) -> dict:
     return await service.call(inst, "GET", "/internal/console/activity")
 
