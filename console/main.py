@@ -111,6 +111,10 @@ class AdminPasswordIn(BaseModel):
     reset_two_step: bool = False
     code: str = Field(max_length=12)
 
+class TwoStepResetIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    code: str = Field(max_length=12)
+
 class MessageIn(BaseModel):
     message: str = Field(min_length=3, max_length=300)
     audience: str = Field(pattern="^(ADMINS|EVERYONE)$")
@@ -701,6 +705,15 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
             raise HTTPException(422, str(e)) from e
         return await via(control.set_admin_password, db, inst, username=body.username, password=body.password,
                          end_sessions=body.end_sessions, reset_two_step=body.reset_two_step)
+
+    @app.post("/api/institutes/{inst_id}/admin-two-step-reset")
+    async def inst_admin_two_step_reset(inst_id: int, body: TwoStepResetIn) -> dict:
+        inst = inst_or_404(inst_id)
+        try:
+            control.check_code(db, cfg.totp_secret, body.code)
+        except control.ControlError as e:
+            raise HTTPException(422, str(e)) from e
+        return await via(control.reset_admin_two_step, db, inst, username=body.username)
 
     @app.get("/api/institutes/{inst_id}/activity")
     async def inst_activity(inst_id: int) -> dict:

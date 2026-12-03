@@ -180,7 +180,8 @@
     const res = await post(url, { challenge: challenge, code: code, remember: remember.checked });
     if (!res.ok) {
       busy(btn, false);
-      err.textContent = errorText(res, "That code did not work. Try the next one.");
+      err.textContent = errorText(res, res.status === 429 ? "Too many tries. Wait 10 minutes and try again."
+        : "Something went wrong on the server (error " + res.status + "), not with your code. Wait a moment and try the same code or the next one.");
       err.hidden = false;
       if (res.status === 401 && /sign in again/i.test(err.textContent)) setTimeout(function () { window.location.reload(); }, 2500);
       input.select();

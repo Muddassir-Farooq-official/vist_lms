@@ -395,6 +395,7 @@
           (u.last_login_at ? " · last in " + esc(ago(u.last_login_at)) : " · never signed in") + "</option>";
       }).join("");
     } catch (e) { $("#pw-user").innerHTML = '<option value="">' + esc(e.message) + "</option>"; }
+    if ($("#tf-user")) $("#tf-user").innerHTML = $("#pw-user").innerHTML;
     drawMessages(id); drawPackage(id);
   }
   async function drawMessages(id) {
@@ -441,6 +442,16 @@
       const b = formData(e.target);
       try { const r = await api("PUT", "/api/institutes/" + id + "/admin-password", b); e.target.reset(); toast("New password set for " + r.username + "."); drawControl(id); }
       catch (err) { $("#pw-err").textContent = err.message; $("#pw-err").hidden = false; }
+    });
+    $("#tf-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#tf-err").hidden = true;
+      const b = formData(e.target);
+      if (!confirm("Switch off the sign-in code app for " + b.username + "? They will scan a new QR code at their next sign-in.")) return;
+      try {
+        const r = await api("POST", "/api/institutes/" + id + "/admin-two-step-reset", b); e.target.reset();
+        toast("Done. " + r.username + " sets up the code app again at their next sign-in" + (r.was_on ? "." : " (it was not on)."));
+        drawControl(id);
+      } catch (err) { $("#tf-err").textContent = err.message; $("#tf-err").hidden = false; }
     });
     $("#msg-form").addEventListener("submit", async function (e) {
       e.preventDefault(); $("#msg-err").hidden = true;

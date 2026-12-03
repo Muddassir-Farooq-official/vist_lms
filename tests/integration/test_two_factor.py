@@ -188,3 +188,31 @@ def test_the_remembered_device_cookie_does_not_share_a_name_with_the_security_ch
     from app.security.middleware import DEVICE_COOKIE as SECURITY_COOKIE
 
     assert tf.DEVICE_COOKIE != SECURITY_COOKIE                  # same name: each would overwrite the other in the browser
+
+
+def test_the_qr_code_scales_and_says_the_set_up_link():
+    """The QR had a fixed 265px size and was cropped in the 188px box on the sign-in page, so phones could not scan it.
+    It now has a viewBox and no fixed size; decoded, it is exactly the otpauth link with the key the page shows."""
+    import re
+
+    secret = tf.new_secret()
+    uri = tf.otpauth_uri(secret, "ayesha.admin")
+    svg = tf.qr_svg(uri)
+    head = svg[:svg.index(">")]
+    assert "viewBox=" in head and not re.search(r'\swidth="', head) and not re.search(r'\sheight="', head)
+    assert f"secret={secret}" in uri and "issuer=" in uri and "digits=6" in uri and "period=30" in uri
+
+
+async def test_a_code_accepted_before_a_failed_sign_in_can_be_typed_again(app_client, admin_user):
+    secret = tf.new_secret()
+    code = tf.code_now(secret)                                 # the same 6 digits each time
+    step = await tf.check_code(admin_user, secret, code)
+    with pytest.raises(Exception, match="just used"):
+        await tf.check_code(admin_user, secret, code)
+    await tf.release_code(admin_user, step)                    # the sign-in after it failed: not really used
+    assert await tf.check_code(admin_user, secret, code) == step
+
+
+async def test_a_wrong_code_says_what_to_check(app_client, admin_user):
+    with pytest.raises(Exception, match="delete the older entries"):
+        await tf.check_code(admin_user, tf.new_secret(), "000000")

@@ -2,6 +2,8 @@
 
 /internal/console/admins               GET   the administrator accounts (username, last sign-in, two-step on, active)
 /internal/console/admin-password       PUT   set an administrator's password (the owner types it); ends their sessions
+/internal/console/admin-two-step-reset POST  switch off an administrator's sign-in code app (lost phone / deleted the entry);
+                                             their password stays; they scan a new QR code at their next sign-in
 /internal/console/activity             GET   recent sign-ins, failed sign-ins, who is active, the latest activity-log lines
 /internal/console/messages             GET   the owner's messages shown here (top bars);  POST  a new one;
 /internal/console/messages/{id}        DELETE  take one down
@@ -95,6 +97,32 @@ async def set_admin_password(body: PasswordIn, db=Depends(get_db)) -> dict:
                                                             "two_step_reset": body.reset_two_step})
     await db.flush()
     return {"ok": True, "username": user.username}
+
+
+class TwoStepResetIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+
+
+@ops.post("/admin-two-step-reset")
+async def reset_admin_two_step(body: TwoStepResetIn, db=Depends(get_db)) -> dict:
+    """An administrator lost the code app (new phone, deleted the entry): switch it off so they set it up again at their
+    next sign-in. The password is not changed. Remembered browsers and open sessions end; wrong-code limits start again."""
+    from app.auth import two_factor as tf
+
+    user = next((u for u in await _admin_users(db) if u.username.lower() == body.username.strip().lower()), None)
+    if user is None:
+        raise HTTPException(status_code=422, detail="No administrator with that username here.")
+    was_on = user.totp_secret_enc is not None
+    await tf.reset(db, user, actor_id=None, how=BY)
+    try:
+        from app.core.redis import get_redis
+
+        await get_redis().delete(f"2fa:fail:{user.id}")
+    except Exception:  # noqa: BLE001 - only a convenience
+        pass
+    await _audit(db, "auth.two_factor_reset_by_owner", user.id, {"username": user.username, "was_on": was_on})
+    await db.flush()
+    return {"ok": True, "username": user.username, "was_on": was_on}
 
 
 # ---------------------------------------------------------------------- sign-ins and activity
