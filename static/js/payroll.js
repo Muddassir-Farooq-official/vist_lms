@@ -120,6 +120,7 @@
       body.appendChild(tr);
     });
     const bar = $("rd-actions"); bar.innerHTML = ""; $("rd-error").hidden = true;
+    Array.prototype.forEach.call(document.querySelectorAll(".rd-bank-note"), function (n) { n.remove(); });
     const add = function (label, cls, fn) { const b = document.createElement("button"); b.type = "button"; b.className = "role-btn small-btn " + cls; b.textContent = label; b.addEventListener("click", fn); bar.appendChild(b); };
     if (d.status === "DRAFT") { add("Recalculate", "secondary-btn", function () { call("recalculate", null, "Worked out again."); }); add("Send for approval", "", function () { call("submit", null, "Sent to the administration for approval."); }); }
     if (d.status === "SUBMITTED" && isApprover) {
@@ -127,6 +128,19 @@
       add("Send back\u2026", "secondary-btn", function () { ask("Send back to the accounts office", "Say what needs correcting. They can adjust the draft and send it again.", "Send back").then(function (t) { if (t) call("send-back", { reason: t }, "Sent back."); }); });
     }
     if (d.status === "APPROVED") add("Pay the salaries\u2026", "", openPay);
+    if (d.status === "APPROVED" || d.status === "PAID") {
+      const a = document.createElement("a"); a.className = "role-btn small-btn secondary-btn"; a.textContent = "Bank salary file (CSV)";
+      a.href = "/api/v1/finance-reports/salary-bank-sheet/" + d.id + ".csv"; a.setAttribute("data-download", "salary-bank-file-" + String(d.month).slice(0, 7) + ".csv"); a.setAttribute("data-label", "CSV");
+      bar.appendChild(a);
+      VA.fetchJson("/api/v1/finance-reports/salary-bank-sheet/" + d.id, { quiet: true }).then(function (r) {
+        if (!r.ok) return;
+        const b = r.body, parts = [b.to_bank + " in the bank file, " + money(b.bank_total) + "."];
+        if (b.without_account.length) parts.push("No bank account on record (pay by cash or cheque): " + b.without_account.join(", ") + ".");
+        if ((b.bad_account || []).length) parts.push("Left out, the account on record is not valid (fix it on their record first): " + b.bad_account.map(function (x) { return x.name + " (" + x.problem.replace(/[.\s]+$/, "") + ")"; }).join("; ") + ".");
+        const note = document.createElement("p"); note.className = "cc-meta rd-bank-note"; note.textContent = parts.join(" ");
+        bar.parentNode.insertBefore(note, bar.nextSibling);
+      });
+    }
     if (d.status === "DRAFT" || d.status === "SUBMITTED" || d.status === "APPROVED") add("Cancel\u2026", "danger-btn", function () { ask("Cancel this payroll run", "Nothing has been paid. You can prepare the month again.", "Cancel it").then(function (t) { if (t) call("cancel", { reason: t }, "Cancelled."); }); });
     if (d.status === "PAID" && isApprover) add("Reverse the payment\u2026", "danger-btn", function () { ask("Reverse this payment", "The salary expense is voided, advances recovered are restored, and the run goes back to Approved.", "Reverse it").then(function (t) { if (t) call("reverse-payment", { reason: t }, "Payment reversed."); }); });
     if (!$("rd-modal").open) $("rd-modal").showModal();
