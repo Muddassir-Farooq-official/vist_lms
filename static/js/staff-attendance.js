@@ -153,7 +153,7 @@
       const tr = document.createElement("tr");
       if (x.absent) tr.className = "row-bad"; else if (x.late || x.early) tr.className = "row-warn";
       tr.innerHTML = "<td><strong>" + esc(x.name) + "</strong><small>" + esc(x.employee_code + " · " + x.job_title) + "</small></td>" +
-        "<td>" + esc(x.timing.in_time + "–" + x.timing.out_time) + "<small>" + esc(x.timing.days_label) + "</small></td>" +
+        "<td>" + esc(x.timing.in_time + "–" + x.timing.out_time) + "<small>" + esc(x.timing.days_label) + "</small><small>Relaxation " + x.timing.grace_in_minutes + " min in / " + x.timing.grace_out_minutes + " min out</small></td>" +
         '<td class="num">' + x.scheduled + '</td><td class="num">' + x.present + (x.excused ? "<small>" + x.excused + " excused</small>" : "") + '</td><td class="num ' + (x.absent ? "bad" : "") + '">' + x.absent +
         '</td><td class="num ' + (x.late ? "warn" : "") + '">' + x.late + '</td><td class="num ' + (x.early ? "warn" : "") + '">' + x.early + '</td><td class="num">' + x.missing_out + "</td>" +
         (pay ? (p ? '<td class="num">' + money(p.gross) + (p.source === "ESTIMATE" ? "<small>estimate</small>" : p.attendance_changed ? '<small class="bad" title="' + esc(p.status_label) + '">out of date: ' + (p.status === "DRAFT" ? "recalculate payroll" : "rest next month") + "</small>" : "<small>" + esc(p.status_label) + "</small>") + '</td><td class="num ' + (p.attendance_deduction ? "bad" : "") + '">' +

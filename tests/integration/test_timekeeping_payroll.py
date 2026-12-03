@@ -41,10 +41,10 @@ def _quiet(monkeypatch):
 def test_the_timing_arithmetic():
     d = datetime(2026, 10, 5, 9, 10, 59)
     assert rules.late_minutes(d, datetime(2026, 1, 1, 9, 0).time(), 10, True) == 0                     # inside the relaxation
-    assert rules.late_minutes(d.replace(minute=11, second=0), datetime(2026, 1, 1, 9, 0).time(), 10, True) == 11   # counted from 09:00
+    assert rules.late_minutes(d.replace(minute=11, second=0), datetime(2026, 1, 1, 9, 0).time(), 10, True) == 1    # counted from 09:10, the end of the relaxation
     assert rules.late_minutes(d.replace(minute=40), datetime(2026, 1, 1, 9, 0).time(), 10, False) == 0                # not a working day
     assert rules.early_minutes(d.replace(hour=16, minute=56), datetime(2026, 1, 1, 17, 0).time(), 5, True) == 0
-    assert rules.early_minutes(d.replace(hour=16, minute=30, second=0), datetime(2026, 1, 1, 17, 0).time(), 5, True) == 30
+    assert rules.early_minutes(d.replace(hour=16, minute=30, second=0), datetime(2026, 1, 1, 17, 0).time(), 5, True) == 25
     assert [rules.marks_to_days(n, 4) for n in (0, 3, 4, 7, 8, 13)] == [0, 0, 1, 1, 2, 3]
 
 
@@ -153,7 +153,7 @@ async def test_corrections_excuses_and_holidays(app_client, admin_user, db_sessi
     t, s, n, codes = await _setup(app_client, db_session)
     day = LAST.replace(day=10).isoformat()
     r = await app_client.put(f"{SA}/days/{t['id']}/{day}", json={"check_in": "09:45", "check_out": "16:30"})
-    assert r.status_code == 200 and r.json()["day"]["late_minutes"] == 45 and r.json()["day"]["early_minutes"] == 30
+    assert r.status_code == 200 and r.json()["day"]["late_minutes"] == 35 and r.json()["day"]["early_minutes"] == 25
     assert (await app_client.put(f"{SA}/days/{t['id']}/{day}", json={"excused": True})).status_code == 422          # needs a reason
     r = await app_client.put(f"{SA}/days/{t['id']}/{day}", json={"excused": True, "excuse_reason": "Official duty: board exams"})
     assert r.json()["day"]["excused"] and r.json()["day"]["late_minutes"] == 0 and r.json()["state"] == "EXCUSED"
