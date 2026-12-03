@@ -75,6 +75,17 @@ async def test_marks_are_locked_and_the_result_is_held_until_the_suspension_is_l
     assert (await db_session.get(Enrollment, e1)).outcome is not None
     held = await db_session.get(Enrollment, e2)
     assert held.outcome is None
+    # no "your result is published" for the held student (nor their parents); the others are told
+    from app.notifications.models import Notification
+    from app.sms.models import SmsMessage
+    from app.students.models import Student
+
+    st1, st2 = await db_session.get(Student, s1), await db_session.get(Student, s2)
+    told = set((await db_session.execute(select(Notification.user_id).where(Notification.title.like("Result published%")))).scalars())
+    assert st1.user_id in told and st2.user_id not in told
+    sms_to = set((await db_session.execute(select(SmsMessage.student_id).where(SmsMessage.event == "RESULTS"))).scalars()) \
+        if hasattr(SmsMessage, "student_id") else set()
+    assert st2.id not in sms_to
     # no result card while suspended (office copy)
     assert (await app_client.get(f"/api/v1/results/students/{s2}/transcript.pdf")).status_code == 422
 

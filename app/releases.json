@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.97.2",
+    "date": "2026-12-03",
+    "title": "Program limits now cover every action on a student; held results are not announced",
+    "summary": "From the Exams / Results and Students / Admissions audit: staff limited to some programs could still edit, reset passwords and print admission slips for other programs' students, and a suspended student whose result is held was told it was published.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration (Access control)",
+        "text": "Someone limited to some programs (Access control → People → limit) could only VIEW those programs' students, but could still edit any student, change their status, reset their password, print their admission slip (which can show the temporary password), change their photo or certificate PDF, set their Reg No, issue certificates, open their documents and clearance, and advance a whole other program's semester. All of these are now limited to their programs too."
+      },
+      {
+        "kind": "fixed",
+        "for": "Students and parents",
+        "text": "When a course result is published, a suspended student's result is held until the suspension is lifted. They (and their parents) were still sent \"your result is published\" by SMS and notification. Now they are told only when their result is actually worked out."
+      }
+    ]
+  },
+  {
     "version": "1.97.1",
     "date": "2026-12-03",
     "title": "Two-step sign-in: the QR code scans again; owner console can reset the code app",

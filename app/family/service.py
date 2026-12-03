@@ -106,7 +106,8 @@ async def parent_ids(session: AsyncSession, student_id: uuid.UUID) -> list[uuid.
 
 
 # ---------------------------------------------------------------------- notices to phones
-async def result_notices(session: AsyncSession, offering_id: uuid.UUID, *, course_code: str, course_title: str, internal_only: bool) -> int:
+async def result_notices(session: AsyncSession, offering_id: uuid.UUID, *, course_code: str, course_title: str, internal_only: bool,
+                         skip: set | None = None) -> int:
     """A course's result was published: tell each student and their parents (a notification, pushed to phones). Never raises."""
     from app.core.config import settings
 
@@ -124,6 +125,8 @@ async def result_notices(session: AsyncSession, offering_id: uuid.UUID, *, cours
                 Enrollment.course_offering_id == offering_id, Enrollment.status != EnrollmentStatus.WITHDRAWN))).scalars().all()
             what = "Internal marks" if internal_only else "Result"
             for s in rows:
+                if skip and s.id in skip:
+                    continue                                       # result held (suspended): told when it is worked out
                 if s.user_id:
                     await create_notification(session, user_id=s.user_id, category=NotificationCategory.RESULT, title=f"{what} published: {course_code}",
                                               message=f"{course_code} {course_title[:60]}: your {what.lower()} can be seen now.", link="/dashboard/student/results")

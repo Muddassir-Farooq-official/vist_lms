@@ -149,8 +149,10 @@ async def revoke_reg_exemption(exemption_id: uuid.UUID, current_user: CurrentUse
 @router.put("/{student_id}/reg-number", summary="Set or clear one student's university Reg No (admin, exam office)")
 async def put_reg_number(student_id: uuid.UUID, payload: RegNoUpdate, current_user: CurrentUser = Depends(regno_access),
                          db=Depends(get_db)) -> dict:
+    from app.students.permissions import assert_student_id_in_scope
     from app.students.service import StudentService
 
+    await assert_student_id_in_scope(db, current_user, student_id)
     s = await StudentService(db).set_reg_number(student_id, payload.reg_number, actor_id=current_user.id)
     return _row(s, await _programs(db))
 

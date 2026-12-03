@@ -37,3 +37,24 @@ async def assert_student_in_scope(db, current_user: CurrentUser, student: Studen
 
     if not allows_student_program(await get_scope(db, current_user), student.program_id):
         raise AuthorizationError("This student is outside the programs you are limited to.")
+
+
+async def assert_student_id_in_scope(db, current_user: CurrentUser, student_id) -> None:
+    """The same limit for actions on one student (edit, status, password reset, admission slip, photo, certificates):
+    someone limited to some programs acts only on their programs' students. Not found -> the usual 404 from the action."""
+    from app.students.models import Student
+
+    student = await db.get(Student, student_id)
+    if student is not None:
+        await assert_student_in_scope(db, current_user, student)
+
+
+async def assert_program_in_scope(db, current_user: CurrentUser, program_id) -> None:
+    """A bulk action over a program (or every program, program_id None) by someone limited to some programs."""
+    from app.access.scope import get_scope
+
+    scope = await get_scope(db, current_user)
+    if scope is None or not scope.programs:
+        return
+    if program_id is None or program_id not in scope.programs:
+        raise AuthorizationError("Choose one of the programs you are limited to.")
