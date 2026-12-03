@@ -35,6 +35,7 @@ class PayItemIn(BaseModel):
     value: Decimal = Field(gt=0, le=10_000_000)
     valid_from: date | None = None
     valid_until: date | None = None
+    tax_free: bool = False                                  # an allowance not counted for income tax
 
 
 class PayItemUpdate(BaseModel):
@@ -43,6 +44,7 @@ class PayItemUpdate(BaseModel):
     is_active: bool | None = None
     valid_from: date | None = None
     valid_until: date | None = None
+    tax_free: bool | None = None
 
 
 class AdvanceIn(BaseModel):
@@ -272,6 +274,68 @@ async def release_security(employee_id: uuid.UUID, payload: PayIn, current_user:
 @router.put("/settings/{employee_id}", summary="One employee's own security % and the deposit already held before this system (administration)")
 async def set_pay_setting(employee_id: uuid.UUID, payload: PaySettingIn, current_user: CurrentUser = Depends(approve), db=Depends(get_db)) -> dict:
     return await PayrollService(db).set_pay_setting(employee_id, payload.model_dump(), actor_id=current_user.id)
+
+
+# ------------------------------------------------------------------ income tax on salary (optional)
+class TaxSlabIn(BaseModel):
+    from_amount: Decimal = Field(ge=0, le=10_000_000_000)
+    fixed_tax: Decimal = Field(ge=0, le=10_000_000_000)
+    rate: Decimal = Field(ge=0, le=100)
+
+
+class TaxSlabsIn(BaseModel):
+    slabs: list[TaxSlabIn] = Field(min_length=1, max_length=20)
+
+
+class TaxModeIn(BaseModel):
+    mode: str = Field(pattern="^(AUTO|EXEMPT|FIXED)$")
+    fixed: Decimal | None = Field(default=None, gt=0, le=10_000_000)
+
+
+@router.get("/tax", summary="Income tax: on or off, the slabs, and who is not taxed or pays a fixed amount")
+async def tax_overview(current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> dict:
+    return await PayrollService(db).tax_overview()
+
+
+@router.put("/tax/slabs", summary="Replace the income tax slabs (administration)")
+async def save_tax_slabs(payload: TaxSlabsIn, current_user: CurrentUser = Depends(approve), db=Depends(get_db)) -> dict:
+    return await PayrollService(db).save_tax_slabs([s.model_dump() for s in payload.slabs], actor_id=current_user.id)
+
+
+@router.put("/tax/employees/{employee_id}", summary="One person's income tax: by the slabs, not taxed, or a fixed amount a month (administration)")
+async def set_tax_mode(employee_id: uuid.UUID, payload: TaxModeIn, current_user: CurrentUser = Depends(approve), db=Depends(get_db)) -> dict:
+    return await PayrollService(db).set_tax_mode(employee_id, payload.mode, payload.fixed, actor_id=current_user.id)
+
+
+def _cert_pdf(c: dict) -> Response:
+    from app.payroll.tax_certificate_pdf import render_tax_certificate_pdf
+
+    return Response(content=render_tax_certificate_pdf(c), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="tax-certificate-{c["employee_code"]}-{c["tax_year"]}.pdf"', **SECURITY})
+
+
+@router.get("/tax/certificate/{employee_id}.pdf", summary="The salary and tax certificate as a PDF")
+async def tax_certificate_pdf(employee_id: uuid.UUID, year: int | None = None, current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> Response:
+    return await run_in_threadpool(_cert_pdf, await PayrollService(db).tax_certificate(employee_id, year))
+
+
+@router.get("/tax/certificate/{employee_id}", summary="Salary paid and tax deducted in a tax year (year = the year it ends, e.g. 2027 = Jul 2026 - Jun 2027)")
+async def tax_certificate(employee_id: uuid.UUID, year: int | None = None, current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> dict:
+    return await PayrollService(db).tax_certificate(employee_id, year)
+
+
+@router.get("/me/tax-certificate.pdf", summary="My own salary and tax certificate for a tax year")
+async def my_tax_certificate_pdf(year: int | None = None, current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> Response:
+    from sqlalchemy import select as _select
+
+    from app.employees.models import Employee
+
+    emp = (await db.execute(_select(Employee).where(Employee.user_id == current_user.id))).scalars().first()
+    if emp is None:
+        from app.core.exceptions import ResourceNotFoundError
+
+        raise ResourceNotFoundError("This is for staff.")
+    return await run_in_threadpool(_cert_pdf, await PayrollService(db).tax_certificate(emp.id, year))
 
 
 # ------------------------------------------------------------------ visiting faculty: paid per lecture
