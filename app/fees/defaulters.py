@@ -310,10 +310,10 @@ def csv_rows(data: dict) -> tuple[list[str], list[list]]:
     from app.reports.finance_service import BUCKETS
 
     header = ["Roll number", "Name", "Father / guardian", "Program", "Semester", "Phone", "Guardian phone", "Oldest due", "Days overdue",
-              *[b + " days" for b in BUCKETS], "Total overdue", "Late fee accrued", "Fines pending", "Promised to pay by", "Admit card exempted",
+              *[b + " days" for b in BUCKETS], "Total overdue", "Late fee accrued", "Fines pending", "Hostel / transport / store charges pending", "Promised to pay by", "Admit card exempted",
               "Last fee SMS"]
     rows = [[s["roll_number"], s["name"], s.get("father") or "", s["program"] or "", s["semester"] or "", s["phone"] or "", s["guardian_phone"] or "",
-             s["oldest_due"], s["days_overdue"], *[s[b] for b in BUCKETS], s["overdue"], s["late_fee_accrued"], s["fines_pending"],
+             s["oldest_due"], s["days_overdue"], *[s[b] for b in BUCKETS], s["overdue"], s["late_fee_accrued"], s["fines_pending"], s.get("charges_pending", 0),
              s["promise"]["promised_date"] if s["promise"] else "", "yes" if s["exempt"] else "",
              s["last_reminder"].astimezone(_tz()).strftime("%Y-%m-%d %H:%M") if s["last_reminder"] else ""] for s in data["students"]]
     return header, rows

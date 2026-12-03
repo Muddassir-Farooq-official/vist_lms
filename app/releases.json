@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.0.1",
+    "date": "2026-12-03",
+    "title": "Defaulters: fines and hostel / transport charges shown apart",
+    "summary": "Fee defaulters and the Finance reports defaulters list showed hostel, mess, transport and store charges as \"fines\". They are now in their own column.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Accounts and administration",
+        "text": "Fee defaulters and Finance reports → Defaulters: \"Fines pending\" now shows real fines only (library, discipline, attendance, late fee). Unpaid hostel, mess, transport and store charges are shown separately, and both CSV downloads have a new column \"Hostel / transport / store charges pending\"."
+      }
+    ]
+  },
+  {
     "version": "2.0.0",
     "date": "2026-12-04",
     "title": "Income tax on salary (optional)",

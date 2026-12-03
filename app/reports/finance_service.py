@@ -71,7 +71,7 @@ class FinanceReportService:
                 p = people.setdefault(student.id, {
                     "student_id": student.id, "name": f"{student.first_name} {student.last_name}", "roll_number": student.roll_number, "program": program_code,
                     "semester": student.current_semester, "phone": student.contact_no, "guardian_phone": None, "father": None, "oldest_due": r["due_date"], "days_overdue": 0,
-                    **{b: 0.0 for b in BUCKETS}, "overdue": 0.0, "late_fee_accrued": 0.0, "fines_pending": 0.0})
+                    **{b: 0.0 for b in BUCKETS}, "overdue": 0.0, "late_fee_accrued": 0.0, "fines_pending": 0.0, "charges_pending": 0.0})
                 days = (today - r["due_date"]).days
                 p[_bucket(max(days, 1))] = round(p[_bucket(max(days, 1))] + r["remaining"], 2)
                 p["overdue"] = round(p["overdue"] + r["remaining"], 2)
@@ -86,9 +86,13 @@ class FinanceReportService:
 
             for sid, g in (await guardian_labels(self.session, list(people))).items():
                 people[sid]["father"] = g["label"]
-            for sid, total in (await self.session.execute(select(Fine.payer_id, func.sum(Fine.amount)).where(
-                    Fine.payer_type == FinePayerType.STUDENT, Fine.status == FineStatus.PENDING, Fine.payer_id.in_(people)).group_by(Fine.payer_id))).all():
-                people[sid]["fines_pending"] = _f(total)
+            from app.fines.models import CHARGE_SOURCES
+
+            # real fines apart from hostel / mess / transport / store charges (which are charges, not fines)
+            is_charge = Fine.source.in_(CHARGE_SOURCES)
+            for sid, charge, total in (await self.session.execute(select(Fine.payer_id, is_charge, func.sum(Fine.amount)).where(
+                    Fine.payer_type == FinePayerType.STUDENT, Fine.status == FineStatus.PENDING, Fine.payer_id.in_(people)).group_by(Fine.payer_id, is_charge))).all():
+                people[sid]["charges_pending" if charge else "fines_pending"] = _f(total)
         rows = [p for p in people.values() if min_amount is None or p["overdue"] >= min_amount]
         for p in rows:
             p["days_overdue"] = max((today - p["oldest_due"]).days, 1)
