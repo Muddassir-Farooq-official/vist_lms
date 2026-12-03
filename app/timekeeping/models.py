@@ -11,6 +11,7 @@ import uuid
 from datetime import date, datetime, time
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Time, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, TimestampMixin, UUIDPKMixin
@@ -31,6 +32,8 @@ class StaffTiming(UUIDPKMixin, TimestampMixin, Base):
     grace_in_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=10)      # relaxation on arrival
     grace_out_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)      # relaxation on leaving
     working_days: Mapped[str] = mapped_column(String(20), nullable=False, default="0,1,2,3,4,5")   # 0 = Monday ... 6 = Sunday
+    # days with their own times, e.g. a short Friday: {"4": ["08:00", "12:30"]} (0 = Monday); other days use in / out_time
+    day_times: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
 
 class StaffAttendance(UUIDPKMixin, TimestampMixin, Base):

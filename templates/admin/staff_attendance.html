@@ -87,6 +87,10 @@
     <div class="form-field"><label for="tm-gin">Relaxation on arrival (minutes)</label><input id="tm-gin" class="text-input" type="number" min="0" max="180" /></div>
     <div class="form-field"><label for="tm-gout">Relaxation on leaving (minutes)</label><input id="tm-gout" class="text-input" type="number" min="0" max="180" /></div>
     <div class="form-field two-span"><label>Working days</label><div id="tm-days" class="dayboxes"></div></div>
+    <details class="sec-more two-span tm-special" id="tm-special"><summary>Different times on some days (e.g. a short Friday)</summary>
+      <p class="panel-hint">Leave a day blank to use the times above. The relaxation is the same every day.</p>
+      <div class="table-scroll"><table class="dash-table compact"><thead><tr><th>Day</th><th>Arrive by</th><th>Leave at</th></tr></thead><tbody id="tm-daytimes"></tbody></table></div>
+    </details>
     <p id="tm-error" class="dash-alert error two-span" hidden></p>
     <div class="form-actions two-span"><button type="submit" class="role-btn">Save</button></div>
   </form>

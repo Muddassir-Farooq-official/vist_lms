@@ -57,11 +57,27 @@ class Timing:
         self.grace_in: int = data["grace_in_minutes"]
         self.grace_out: int = data["grace_out_minutes"]
         self.days: set[int] = rules.parse_days(data["working_days"])
+        self.day_times: dict[int, tuple[time, time]] = {}
+        for k, v in ((getattr(row, "day_times", None) or {}) if row is not None else {}).items():
+            try:
+                self.day_times[int(k)] = (time.fromisoformat(v[0]), time.fromisoformat(v[1]))
+            except (TypeError, ValueError, IndexError):
+                continue
         self.source = source
 
-    def out(self) -> dict:
-        return {"in_time": self.in_time.strftime("%H:%M"), "out_time": self.out_time.strftime("%H:%M"), "grace_in_minutes": self.grace_in,
-                "grace_out_minutes": self.grace_out, "working_days": sorted(self.days), "days_label": rules.describe_days(self.days), "source": self.source}
+    def times(self, day: date) -> tuple[time, time]:
+        """Arrival and leaving time on that day: the day's own times (e.g. a short Friday), else the usual ones."""
+        return self.day_times.get(day.weekday(), (self.in_time, self.out_time))
+
+    def out(self, day: date | None = None) -> dict:
+        """With a day: in_time / out_time are that day's times (the board, today). days_label names the days with their own times."""
+        tin, tout = self.times(day) if day is not None else (self.in_time, self.out_time)
+        special = {d: v for d, v in sorted(self.day_times.items()) if d in self.days}
+        label = rules.describe_days(self.days) + "".join(f" · {rules.DAY_NAMES[d]} {a:%H:%M}–{b:%H:%M}" for d, (a, b) in special.items())
+        return {"in_time": tin.strftime("%H:%M"), "out_time": tout.strftime("%H:%M"), "grace_in_minutes": self.grace_in,
+                "grace_out_minutes": self.grace_out, "working_days": sorted(self.days), "days_label": label, "source": self.source,
+                "usual_in_time": self.in_time.strftime("%H:%M"), "usual_out_time": self.out_time.strftime("%H:%M"),
+                "day_times": {str(d): [a.strftime("%H:%M"), b.strftime("%H:%M")] for d, (a, b) in special.items()}}
 
 
 def _timing_row_out(t: StaffTiming) -> dict:
@@ -121,7 +137,22 @@ class TimekeepingService:
         gi, go = int(data.get("grace_in_minutes") or 0), int(data.get("grace_out_minutes") or 0)
         if not (0 <= gi <= 180 and 0 <= go <= 180):
             raise BusinessRuleViolationError("Relaxation must be between 0 and 180 minutes.")
-        return {"in_time": tin, "out_time": tout, "grace_in_minutes": gi, "grace_out_minutes": go, "working_days": rules.format_days(days)}
+        special = {}
+        for k, v in (data.get("day_times") or {}).items():
+            try:
+                d = int(k)
+                a = v[0] if isinstance(v[0], time) else time.fromisoformat(str(v[0])[:5])
+                b = v[1] if isinstance(v[1], time) else time.fromisoformat(str(v[1])[:5])
+            except (TypeError, ValueError, IndexError):
+                raise BusinessRuleViolationError("Enter each day's own arrival and leaving times as HH:MM.") from None
+            if not 0 <= d <= 6:
+                raise BusinessRuleViolationError("Unknown day.")
+            if b <= a:
+                raise BusinessRuleViolationError(f"{rules.DAY_NAMES[d]}: the leaving time must be after the arrival time.")
+            if d in days and (a, b) != (tin, tout):
+                special[str(d)] = [a.strftime("%H:%M"), b.strftime("%H:%M")]
+        return {"in_time": tin, "out_time": tout, "grace_in_minutes": gi, "grace_out_minutes": go, "working_days": rules.format_days(days),
+                "day_times": special or None}
 
     async def set_timing(self, scope: str, target_id: uuid.UUID | None, data: dict | None, *, actor_id: uuid.UUID) -> int:
         """Set (or, with data=None, remove) the default, a job role's or an employee's timing."""
@@ -212,7 +243,8 @@ class TimekeepingService:
     async def _new_row(self, emp: Employee, day: date) -> StaffAttendance:
         t = (await self.timings_for([emp]))[emp.id]
         working = day.weekday() in t.days
-        row = StaffAttendance(employee_id=emp.id, work_date=day, expected_in=t.in_time, expected_out=t.out_time, grace_in_minutes=t.grace_in,
+        tin, tout = t.times(day)
+        row = StaffAttendance(employee_id=emp.id, work_date=day, expected_in=tin, expected_out=tout, grace_in_minutes=t.grace_in,
                               grace_out_minutes=t.grace_out, is_working_day=working, late_minutes=0, early_minutes=0, excused=False, source="MARKED")
         self.session.add(row)
         return row
@@ -441,7 +473,7 @@ class TimekeepingService:
             if state and st != state:
                 continue
             out.append({"employee_id": e.id, "name": f"{e.first_name} {e.last_name}", "employee_code": e.employee_code, "job_title": title, "department": e.department,
-                        "timing": t.out(), "working_today": day.weekday() in t.days, "state": st, "day": self._row_out(row)})
+                        "timing": t.out(day), "working_today": day.weekday() in t.days, "state": st, "day": self._row_out(row)})
         return out
 
     async def scheduled_days(self, month: date, employees: list[Employee]) -> dict[uuid.UUID, int]:
@@ -546,8 +578,8 @@ class TimekeepingService:
         while d <= last:
             r = rows.get(d)
             working = r.is_working_day if r is not None else d.weekday() in t.days
-            base = self._row_out(r) or {"work_date": d, "check_in": None, "check_out": None, "expected_in": t.in_time.strftime("%H:%M") if working else None,
-                                         "expected_out": t.out_time.strftime("%H:%M") if working else None, "is_working_day": working, "late_minutes": 0,
+            base = self._row_out(r) or {"work_date": d, "check_in": None, "check_out": None, "expected_in": t.times(d)[0].strftime("%H:%M") if working else None,
+                                         "expected_out": t.times(d)[1].strftime("%H:%M") if working else None, "is_working_day": working, "late_minutes": 0,
                                          "early_minutes": 0, "excused": False, "excuse_reason": None, "source": None, "note": None}
             left = getattr(emp, "left_on", None)
             if (emp.hire_date and d < emp.hire_date) or (left and d > left):
@@ -598,15 +630,15 @@ class TimekeepingService:
             return "off"
         if row is not None and (row.check_in_at or row.excused):
             return "recorded"
-        if day == today and moment.time() < t.in_time:
+        if day == today and moment.time() < t.times(day)[0]:
             return "not_started"        # cannot be present before the day has started
         return None
 
     async def _fill_present(self, emp: Employee, t: Timing, row: StaffAttendance | None, day: date, moment: datetime, actor_id: uuid.UUID) -> StaffAttendance:
         if row is None:
             row = await self._new_row(emp, day)
-        tin = row.expected_in or t.in_time
-        tout = row.expected_out or t.out_time
+        tin = row.expected_in or t.times(day)[0]
+        tout = row.expected_out or t.times(day)[1]
         row.check_in_at, row.in_marked_by = at_local(day, tin).astimezone(timezone.utc), actor_id
         # Today: the leaving time is only filled once the day is over, so nobody is marked as having left in the future.
         if day < moment.date() or moment.time() >= tout:
