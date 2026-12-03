@@ -21,7 +21,7 @@
     c.appendChild(el("p", "wr-note", w.note));
     if (w.action && w.action !== "PENDING") c.appendChild(el("p", "wr-decision", "Decision: " + w.action_text +
       (w.fine_amount ? " Rs. " + Math.round(w.fine_amount).toLocaleString("en-PK") : "") + (w.action_note ? " — " + w.action_note : "")));
-    if (w.lifted_at) c.appendChild(el("p", "cc-meta", "Suspension ended on " + day(w.lifted_at) + (w.lift_note ? ": " + w.lift_note : "") + "."));
+    if (w.lifted_at) c.appendChild(el("p", "cc-meta", "Suspension ended on " + day(w.lifted_at) + (w.lift_note ? ": " + String(w.lift_note).replace(/[.\s]+$/, "") : "") + "."));
     if (w.action === "PENDING") c.appendChild(el("p", "wr-decision", "The administration will decide the action on this final warning."));
     if (w.status === "WITHDRAWN") c.appendChild(el("p", "cc-meta", "Withdrawn on " + day(w.withdrawn_at) + ": " + (w.withdraw_reason || "") + ". It does not count."));
     if (w.response) {

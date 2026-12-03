@@ -41,7 +41,12 @@ def _out(slip: Payslip, earn: list[dict], ded: list[dict], *, source: str, statu
     for d in ded:
         by_kind[d["source"]] = by_kind.get(d["source"], 0.0) + d["amount"]
     attendance_cut = sum(v for k, v in by_kind.items() if k in ("ABSENT", "LATE", "LATE_ABSENT", "UNPAID", "UNPAID_LEAVE"))
-    return {"source": source, "status": status, "status_label": STATUS_TEXT.get(status or "", "Estimate"), "run_reference": run_ref,
+    label = STATUS_TEXT.get(status or "", "Estimate")
+    if slip.held:
+        label = "Held \u2013 not paid yet"                    # left out when the month was paid; paid on its own later
+    elif status == "PAID" and getattr(slip, "released_on", None):
+        label = f"Paid separately on {slip.released_on:%d %b %Y}"
+    return {"source": source, "status": status, "status_label": label, "run_reference": run_ref,
             "base_salary": _f(slip.base_salary), "working_days": slip.working_days, "day_rate": round(_f(slip.base_salary) / (slip.working_days or 26), 2),
             "absent_days": _f(slip.absent_days), "casual_leaves": _f(slip.casual_leaves), "late_marks": int(slip.late_marks or 0),
             "attendance_note": slip.attendance_note, "held": bool(slip.held), "held_reason": slip.held_reason,

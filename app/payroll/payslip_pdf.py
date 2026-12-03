@@ -51,7 +51,7 @@ def render_payslip_pdf(p: dict, *, institute_name: str | None = None) -> bytes:
                              ("LINEAFTER", (1, 0), (1, -1), 0.6, LINE), ("BOX", (0, 0), (-1, -1), 0.6, LINE), ("LINEBELOW", (0, 1), (-1, -3), 0.3, LINE), ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#eef2fb")),
                              ("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
     story += [tbl, Spacer(1, 10)]
-    net = Table([[f"NET PAY: Rs. {_m(p['net'])}"], [Paragraph(f"Rupees {amount_in_words(float(p['net']))}", small)]], colWidths=[174 * mm])
+    net = Table([[f"NET PAY: Rs. {_m(p['net'])}"], [Paragraph(amount_in_words(float(p['net'])), small)]], colWidths=[174 * mm])
     net.setStyle(TableStyle([("FONT", (0, 0), (0, 0), "Helvetica-Bold", 14), ("TEXTCOLOR", (0, 0), (0, 0), GREEN), ("BOX", (0, 0), (-1, -1), 1, GREEN), ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f0faf3")),
                              ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
     story.append(net)

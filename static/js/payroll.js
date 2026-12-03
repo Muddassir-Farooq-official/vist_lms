@@ -168,12 +168,14 @@
   let paySecurity = null;   // a security deposit being paid back
   function openPaySecurity(p) {
     paySlip = null; paySecurity = p; payAdvance = null;
+    $("pp-title").textContent = "Pay back a security deposit";
     $("pp-for").textContent = "Security deposit of " + p.name + ": " + money(p.held) + " to pay back";
     $("pp-ref").value = ""; $("pp-date").value = today; $("pp-error").hidden = true; $("pp-modal").showModal();
   }
   function openPay(slip) {
     paySecurity = null; payAdvance = null;
     paySlip = slip && slip.id ? slip : null;
+    $("pp-title").textContent = paySlip ? "Pay a held payslip" : "Pay the salaries";
     $("pp-for").textContent = paySlip ? paySlip.employee_name + " \u00b7 held payslip for " + run.month_label + " \u00b7 " + money(paySlip.net)
       : run.month_label + " \u00b7 " + run.employees_count + " employees \u00b7 " + money(run.total_net); $("pp-ref").value = ""; $("pp-date").value = today; $("pp-error").hidden = true; $("pp-modal").showModal(); }
   $("pp-cancel").addEventListener("click", function () { $("pp-modal").close(); });
@@ -263,6 +265,7 @@
   }
   function openPayAdvance(a) {
     paySlip = null; paySecurity = null; payAdvance = a;
+    $("pp-title").textContent = "Hand over a salary advance";
     $("pp-for").textContent = "Salary advance to " + a.employee_name + ": " + money(a.amount) + " (taken back " + money(a.monthly_recovery) + " a month)";
     $("pp-ref").value = ""; $("pp-date").value = today; $("pp-error").hidden = true; $("pp-modal").showModal();
   }

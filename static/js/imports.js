@@ -126,8 +126,8 @@
       return;
     }
     if (job.status === "FAILED") {
-      uploadStatus.textContent =
-        "Failed — " + (job.failure_reason || "see row errors below") + ". Nothing was imported.";
+      const why = String(job.failure_reason || "see row errors below").replace(/[.\s]+$/, "");
+      uploadStatus.textContent = "Failed — " + why + "." + (/(nothing|no rows) (was|were) imported/i.test(why) ? "" : " Nothing was imported.");
       loadJobHistory();
       return;
     }

@@ -59,9 +59,9 @@
         return '<div class="auth-row"><span class="grow">' + esc(l.label) + '</span><span class="sched"><b' + (att ? ' class="bad"' : "") + ">\u2212" + money(l.amount) + "</b></span></div>";
       }).join("") : '<p class="cc-meta">None</p>';
       $("mm-net").textContent = money(p.net);
-      $("mm-net-label").textContent = p.source === "ESTIMATE" ? "Expected after deductions (so far)" : (p.status === "PAID" ? "Paid after deductions" : "After deductions");
+      $("mm-net-label").textContent = p.source === "ESTIMATE" ? "Expected after deductions (so far)" : (p.status === "PAID" && !p.held ? "Paid after deductions" : "After deductions");
       note.hidden = false;
-      if (p.held) { note.className = "dash-alert error"; note.textContent = "Your payslip is held: " + (p.held_reason || "ask the accounts office") + "."; }
+      if (p.held) { note.className = "dash-alert error"; note.textContent = "Held \u2013 not paid yet: " + String(p.held_reason || "ask the accounts office").replace(/[.\s]+$/, "") + ". It is paid once the accounts office releases it."; }
       else if (p.source === "ESTIMATE") note.textContent = "This is an estimate from your attendance so far, worked out with the payroll rules. It changes as the month goes on; the final amount is on your payslip.";
       else note.textContent = p.status_label + ". " + (p.status === "PAID" ? "Your payslip is below." : "It may still change until it is approved.");
     } else {
