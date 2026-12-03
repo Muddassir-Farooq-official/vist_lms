@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.97.3",
+    "date": "2026-12-04",
+    "title": "A bonus shows on the payroll straight away",
+    "summary": "A bonus given after the month's payroll draft was prepared did not appear on it (or on the staff member's pay page) until someone pressed Recalculate. Now it is added to the draft at once, and the message says where it goes.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration, HR and accounts",
+        "text": "Employees → Pay & bonuses → Give bonus: if this month's payroll is still a draft, the bonus is added to that person's payslip immediately (and to the totals, the Staff attendance Month tab and their own pay page). Before, it only appeared after Recalculate."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration, HR and accounts",
+        "text": "After giving a bonus, the message says what happened: added to this month's draft, added when this month's payroll is prepared, or (when the month is already approved or paid) paid with next month's payroll. The message is scrolled into view, so it is not missed."
+      }
+    ]
+  },
+  {
     "version": "1.97.2",
     "date": "2026-12-03",
     "title": "Program limits now cover every action on a student; held results are not announced",

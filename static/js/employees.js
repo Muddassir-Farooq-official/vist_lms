@@ -954,11 +954,13 @@
     if (!result.ok) {
       modalError.textContent = extractErrorMessage(result.body, "Could not award bonus.");
       modalError.hidden = false;
+      modalError.scrollIntoView({ block: "nearest", behavior: "smooth" });
       return;
     }
 
-    modalSuccess.textContent = "Bonus awarded.";
+    modalSuccess.textContent = "Bonus given. " + ((result.body && result.body.payroll_note) || "");
     modalSuccess.hidden = false;
+    modalSuccess.scrollIntoView({ block: "nearest", behavior: "smooth" });
     bonusAmount.value = "";
     bonusReason.value = "";
     await loadBonuses(activeEmployeeId);

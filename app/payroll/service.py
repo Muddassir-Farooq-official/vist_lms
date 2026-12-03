@@ -594,6 +594,34 @@ class PayrollService:
         await self.audit.log(actor_user_id=actor_id, action="payroll.recalculated", entity_type="payroll_run", entity_id=run.id)
         return run
 
+    async def refresh_for_bonus(self, employee_id: uuid.UUID, day: date) -> str:
+        """A bonus was just given: put it on that month's payslip now if the month's payroll is still a draft (it is only
+        read when a payroll is prepared or recalculated, so an open draft never showed it). Returns what happened, in words."""
+        month = rules.month_start(day)
+        label = f"{month:%B %Y}"
+        run = (await self.session.execute(select(PayrollRun).where(PayrollRun.month == month, PayrollRun.status != S.CANCELLED)
+                                          .order_by(PayrollRun.created_at.desc()))).scalars().first()
+        if run is None:
+            return f"It is added when the {label} payroll is prepared."
+        if run.status != S.DRAFT:
+            nxt = (month.replace(day=28) + timedelta(days=4)).replace(day=1)
+            return f"The {label} payroll is already {run.status.value.lower()}, so it is paid with the {nxt:%B %Y} payroll."
+        slip = (await self.session.execute(select(Payslip).where(Payslip.run_id == run.id, Payslip.employee_id == employee_id))).scalars().first()
+        emp = await self.session.get(Employee, employee_id)
+        if slip is None or emp is None:
+            return f"It is added when the {label} payroll draft is recalculated."
+        from app.payroll.lectures import lecture_rates
+
+        per_lecture = (await lecture_rates(self.session, [emp.id])).get(emp.id)
+        base = Decimal(0) if per_lecture else (await self._salaries([emp.id], run.month)).get(emp.id, Decimal(str(slip.base_salary)))
+        teacher = emp.id in await self._teachers([emp])
+        att = (await self._attendance(run.month, [emp])).get(emp.id)
+        await self._fill(slip, emp, run, base, att, teacher)
+        await ClearanceService(self.session).apply_to_payslip(slip, emp, run.month, teacher=teacher)
+        await self.session.flush()
+        await self._totals(run)
+        return f"Added to {emp.first_name}'s payslip in the {label} payroll draft."
+
     async def update_payslip(self, run_id: uuid.UUID, payslip_id: uuid.UUID, changes: dict, *, actor_id: uuid.UUID) -> Payslip:
         run = await self._run(run_id)
         if run.status != S.DRAFT:
