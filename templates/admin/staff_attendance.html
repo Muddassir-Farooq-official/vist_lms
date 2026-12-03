@@ -49,7 +49,32 @@
   <div class="table-scroll"><table class="dash-table"><thead><tr><th>Employee</th><th>Timing</th><th>Days</th><th>Relaxation in / out</th><th></th></tr></thead><tbody id="tm-emps"></tbody></table></div>
   <p class="empty-state" id="tm-emps-empty" hidden>Nobody has a personal timing.</p>
 </section>
+<section class="sh-card">
+  <h2>Date ranges (e.g. Ramadan or winter timing)</h2>
+  <p class="panel-hint">Other arrival and leaving times between two dates. The usual times come back by themselves the day after. Relaxation and working days stay as usual. It applies to marks made from now on.</p>
+  <div class="toolbar" data-manage-only hidden><button type="button" class="role-btn small-btn" id="tp-add">Add a date range</button></div>
+  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Name</th><th>Dates</th><th>Times</th><th>For</th><th></th></tr></thead><tbody id="tp-body"></tbody></table></div>
+  <p class="empty-state" id="tp-empty" hidden>No date ranges.</p>
+</section>
 </div>
+<dialog id="tp-modal" class="modal"><div class="modal-body">
+  <h2>Add a date range</h2>
+  <form id="tp-form" class="form-grid two-col" novalidate>
+    <div class="form-field two-span"><label for="tp-for">For</label><select id="tp-for" class="text-input"></select></div>
+    <div class="form-field two-span"><label for="tp-label">Name</label><input id="tp-label" class="text-input" maxlength="60" placeholder="e.g. Ramadan timing" required /></div>
+    <div class="form-field"><label for="tp-from">First day</label><input id="tp-from" class="text-input" type="date" required /></div>
+    <div class="form-field"><label for="tp-to">Last day</label><input id="tp-to" class="text-input" type="date" required /></div>
+    <div class="form-field"><label for="tp-in">Arrive by</label><input id="tp-in" class="text-input" type="time" required /></div>
+    <div class="form-field"><label for="tp-out">Leave at</label><input id="tp-out" class="text-input" type="time" required /></div>
+    <div class="form-field"><label for="tp-fri-in">Friday: arrive by <small>(optional)</small></label><input id="tp-fri-in" class="text-input" type="time" /></div>
+    <div class="form-field"><label for="tp-fri-out">Friday: leave at <small>(optional)</small></label><input id="tp-fri-out" class="text-input" type="time" /></div>
+    <label class="check-row tm-apply" id="tp-everyone-wrap"><input type="checkbox" id="tp-everyone" checked /> <span>Everyone, including staff with their own or a job role's timing
+      <small class="field-hint">Untick to cover only staff on the default timing. A person's or job role's own date range always wins.</small></span></label>
+    <p id="tp-error" class="dash-alert error two-span" hidden></p>
+    <div class="two-span"><button type="submit" class="role-btn">Add</button></div>
+  </form>
+  <button id="tp-cancel" class="back-link modal-close-btn" type="button">Cancel</button>
+</div></dialog>
 
 <div class="portal-tab-panel" data-tab-panel="leave" hidden>
 <section class="sh-card" id="lv-panel">

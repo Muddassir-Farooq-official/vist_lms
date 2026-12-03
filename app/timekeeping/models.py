@@ -36,6 +36,24 @@ class StaffTiming(UUIDPKMixin, TimestampMixin, Base):
     day_times: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
 
+class StaffTimingPeriod(UUIDPKMixin, TimestampMixin, Base):
+    """Different arrival / leaving times for a date range (e.g. Ramadan 08:00-13:00, 1-30 March) on one timing; the usual
+    times come back by themselves afterwards. Only the times change: relaxation and working days stay as usual. On the
+    default timing, `everyone` also covers staff with their own or a job role's timing (their own periods still win)."""
+
+    __tablename__ = "staff_timing_periods"
+
+    timing_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("staff_timings.id", ondelete="CASCADE"), nullable=False, index=True)
+    label: Mapped[str] = mapped_column(String(60), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    in_time: Mapped[time] = mapped_column(Time, nullable=False)
+    out_time: Mapped[time] = mapped_column(Time, nullable=False)
+    day_times: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    everyone: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
 class StaffAttendance(UUIDPKMixin, TimestampMixin, Base):
     """One employee, one day."""
 

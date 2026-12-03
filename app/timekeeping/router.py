@@ -214,6 +214,36 @@ async def set_emp(employee_id: uuid.UUID, payload: TimingIn, current_user: Curre
 async def clear_emp(employee_id: uuid.UUID, current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> None:
     await TimekeepingService(db).set_timing("EMPLOYEE", employee_id, None, actor_id=current_user.id)
 
+class PeriodIn(BaseModel):
+    label: str = Field(min_length=1, max_length=60)
+    start_date: date
+    end_date: date
+    in_time: time
+    out_time: time
+    day_times: dict[str, list[time]] | None = None
+    everyone: bool = False                                  # default timing only: also staff with their own / job role timing
+
+
+@router.post("/timings/default/periods", status_code=201, summary="Other times for a date range on the default timing (e.g. Ramadan)")
+async def add_default_period(payload: PeriodIn, current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> dict:
+    return await TimekeepingService(db).add_period("DEFAULT", None, payload.model_dump(), actor_id=current_user.id)
+
+
+@router.post("/timings/job-roles/{job_role_id}/periods", status_code=201, summary="Other times for a date range on a job role's timing")
+async def add_role_period(job_role_id: uuid.UUID, payload: PeriodIn, current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> dict:
+    return await TimekeepingService(db).add_period("JOB_ROLE", job_role_id, payload.model_dump(), actor_id=current_user.id)
+
+
+@router.post("/timings/employees/{employee_id}/periods", status_code=201, summary="Other times for a date range on one employee's own timing")
+async def add_emp_period(employee_id: uuid.UUID, payload: PeriodIn, current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> dict:
+    return await TimekeepingService(db).add_period("EMPLOYEE", employee_id, payload.model_dump(), actor_id=current_user.id)
+
+
+@router.delete("/timings/periods/{period_id}", status_code=204, summary="Remove a date range (the usual times apply again)")
+async def remove_period(period_id: uuid.UUID, current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> None:
+    await TimekeepingService(db).remove_period(period_id, actor_id=current_user.id)
+
+
 # ---------------------------------------------------------------------------
 # Leave applications (app/timekeeping/leave.py)
 # ---------------------------------------------------------------------------
