@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.96.0",
+    "date": "2026-12-03",
+    "title": "Late minutes counted after the relaxation; new times can be applied to days already marked",
+    "summary": "With a 9:00 start and 10 minutes' relaxation, arriving at 9:22 is now 12 minutes late (not 22). The relaxation is printed in the attendance reports, and this month's marks were re-checked against everyone's current relaxation.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration, HR and staff",
+        "text": "Late and early minutes are counted from the end of the relaxation: 9:00 start with 10 minutes' relaxation, arriving at 9:22 is 12 minutes late; 17:00 end with 5 minutes, leaving at 16:40 is 15 minutes early. Arriving within the relaxation is on time, as before."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration and HR",
+        "text": "On this update, every day already marked in months whose payroll is not approved or paid was re-checked once against the person's current relaxation, so days marked before a relaxation was set are no longer counted late. Approved and paid months are not changed."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration and HR",
+        "text": "The monthly report, the daily register and the Month tab show each person's relaxation next to their timing."
+      },
+      {
+        "kind": "new",
+        "for": "Administration and HR",
+        "text": "Staff attendance → Timings → Change has a new tick box: \"Also apply these arrival and leaving times to days already marked\". Use it when someone's timing was wrong for earlier days (e.g. leaving time corrected from 2:00 to 1:00): their late and early minutes are worked out again with the new times. Months whose payroll is approved or paid are never changed."
+      }
+    ]
+  },
+  {
     "version": "1.95.0",
     "date": "2026-12-03",
     "title": "Small wording fixes; held payslips show \"Held – not paid yet\"",

@@ -24,7 +24,7 @@
   <tbody>
   {% for r in rows %}
     <tr><td>{{ loop.index }}</td><td><b>{{ r.name }}</b><div class="small">{{ r.employee_code }}</div></td><td>{{ r.job_title }}</td>
-      <td>{{ r.timing.in_time }}&ndash;{{ r.timing.out_time }}<div class="small">{{ r.timing.days_label }}</div></td>
+      <td>{{ r.timing.in_time }}&ndash;{{ r.timing.out_time }}<div class="small">{{ r.timing.days_label }}</div><div class="small">Relaxation {{ r.timing.grace_in_minutes }} min in / {{ r.timing.grace_out_minutes }} min out</div></td>
       <td class="n">{{ r.scheduled }}</td><td class="n">{{ r.present }}</td><td class="n">{{ r.excused or '' }}</td>
       <td class="n {% if r.absent %}bad{% endif %}">{{ r.absent }}</td><td class="n {% if r.late %}warn{% endif %}">{{ r.late }}</td>
       <td class="n {% if r.early %}warn{% endif %}">{{ r.early }}</td><td class="n">{{ r.missing_out or '' }}</td>

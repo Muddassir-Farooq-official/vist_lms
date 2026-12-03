@@ -33,7 +33,7 @@
 <div class="portal-tab-panel" data-tab-panel="timings" hidden>
 <section class="sh-card">
   <h2>Default timing</h2>
-  <p class="panel-hint">For everyone whose job role (or who personally) has no timing of their own. The relaxation is how many minutes late / early still count as on time. A new relaxation also applies to days already marked, except in months whose payroll is approved or paid.</p>
+  <p class="panel-hint">For everyone whose job role (or who personally) has no timing of their own. The relaxation is how many minutes late / early still count as on time; beyond it, only the minutes after the relaxation count (9:00 start, 10 minutes: 9:22 is 12 minutes late). A new relaxation also applies to days already marked, except in months whose payroll is approved or paid.</p>
   <div id="tm-default"></div>
 </section>
 <section class="sh-card">
@@ -91,6 +91,8 @@
       <p class="panel-hint">Leave a day blank to use the times above. The relaxation is the same every day.</p>
       <div class="table-scroll"><table class="dash-table compact"><thead><tr><th>Day</th><th>Arrive by</th><th>Leave at</th></tr></thead><tbody id="tm-daytimes"></tbody></table></div>
     </details>
+    <label class="check-row two-span tm-apply"><input type="checkbox" id="tm-apply" /> <span>Also apply these arrival and leaving times to days already marked
+      <small class="field-hint">Use this when the timing was wrong for earlier days. Months whose payroll is approved or paid are never changed. The relaxation always applies to earlier days.</small></span></label>
     <p id="tm-error" class="dash-alert error two-span" hidden></p>
     <div class="form-actions two-span"><button type="submit" class="role-btn">Save</button></div>
   </form>

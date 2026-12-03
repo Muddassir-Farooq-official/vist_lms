@@ -42,10 +42,10 @@ async def test_a_short_friday(app_client, admin_user, db_session):
     days = {x["work_date"]: x for x in month["days"]}
     assert (days[fri[0].isoformat()]["late_minutes"], days[fri[0].isoformat()]["early_minutes"]) == (0, 0)
     assert days[fri[0].isoformat()]["expected_in"] == "08:00" and days[fri[0].isoformat()]["expected_out"] == "12:30"
-    assert days[fri[1].isoformat()]["late_minutes"] == 25
-    assert days[fri[2].isoformat()]["early_minutes"] == 30
+    assert days[fri[1].isoformat()]["late_minutes"] == 15                                 # 08:25, relaxation to 08:10
+    assert days[fri[2].isoformat()]["early_minutes"] == 25
     assert (days[mon[0].isoformat()]["late_minutes"], days[mon[0].isoformat()]["early_minutes"]) == (0, 0)
-    assert days[mon[1].isoformat()]["early_minutes"] == 270
+    assert days[mon[1].isoformat()]["early_minutes"] == 265
     # unmarked Fridays show Friday's expected times in the calendar
     cal = {c["work_date"]: c for c in month["calendar"]} if isinstance(month["calendar"], list) else {}
     if cal and fri[3].isoformat() in cal:

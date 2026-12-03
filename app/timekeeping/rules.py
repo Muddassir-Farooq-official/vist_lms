@@ -27,20 +27,20 @@ def _at(moment: datetime, clock: time) -> datetime:
 
 
 def late_minutes(arrived: datetime, expected_in: time | None, grace: int, working_day: bool) -> int:
-    """Minutes after the expected arrival time. Arriving within the relaxation counts as on time;
-    after it, the lateness is counted from the expected time (the relaxation only forgives small delays)."""
+    """Minutes late, counted from the end of the relaxation: 9:00 start, 10 minutes' relaxation -> arriving at 9:08 is on
+    time and 9:22 is 12 minutes late."""
     if not working_day or expected_in is None:
         return 0
     minutes = int((arrived - _at(arrived, expected_in)).total_seconds() // 60)
-    return 0 if minutes <= grace else minutes
+    return max(0, minutes - max(0, grace or 0))
 
 
 def early_minutes(left: datetime, expected_out: time | None, grace: int, working_day: bool) -> int:
-    """Minutes before the expected leaving time, beyond the relaxation, or 0."""
+    """Minutes left early, beyond the relaxation (17:00 end, 10 minutes' relaxation: leaving at 16:40 is 10 minutes early), or 0."""
     if not working_day or expected_out is None:
         return 0
     minutes = int((_at(left, expected_out) - left).total_seconds() // 60)
-    return 0 if minutes <= grace else minutes
+    return max(0, minutes - max(0, grace or 0))
 
 
 def marks_to_days(marks: int, per_day: int) -> int:
