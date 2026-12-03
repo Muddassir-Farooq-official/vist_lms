@@ -101,3 +101,37 @@ async def test_the_same_task_goes_to_several_people_each_with_their_own_copy(app
     assert sum(1 for t in sent if t["title"] == "Submit the stock count") == 2
     told = (await db_session.execute(select(Notification.user_id).where(Notification.title.like("New task from%")))).scalars().all()
     assert {users[a_user], users[b.json()["username"]]} <= set(told)
+
+async def test_a_salary_entered_from_the_wrong_date_can_be_moved_earlier(app_client, admin_user, db_session):
+    """Warda: joined with no salary; 60,000 was entered from a later date than it should start. Setting it again from
+    the earlier date replaces the later entry (even with the same amount). Not before the joining date, and not into a
+    month whose payroll is approved or paid for them."""
+    from tests.integration.test_timekeeping_payroll import _approve
+
+    eid = await _new_employee(app_client, db_session, cnic="83001-0000005-5", base_salary=None)
+    late = await app_client.post(f"/api/v1/employees/{eid}/salary", json={"amount": 60000, "effective_from": "2026-10-20", "reason": "By MD Sir"})
+    assert late.status_code == 200, late.text
+    assert await _paid(db_session, eid, date(2026, 9, 1)) == 0
+    before_hire = await app_client.post(f"/api/v1/employees/{eid}/salary", json={"amount": 60000, "effective_from": "2026-07-01", "reason": "By MD Sir"})
+    assert before_hire.status_code == 422 and "joined" in before_hire.text
+    fix = await app_client.post(f"/api/v1/employees/{eid}/salary", json={"amount": 60000, "effective_from": "2026-09-01", "reason": "By MD Sir, from September"})
+    assert fix.status_code == 200, fix.text
+    assert fix.json()["change_type"] == "CORRECTED"
+    assert await _paid(db_session, eid, date(2026, 8, 1)) == 0
+    assert await _paid(db_session, eid, date(2026, 9, 1)) == 60000
+    assert await _paid(db_session, eid, date(2026, 11, 1)) == 60000
+    hist = await _history(app_client, eid)
+    replaced = [h for h in hist if h["effective_to"] and h["effective_to"] < h["effective_from"]]
+    assert [h["effective_from"] for h in replaced] == ["2026-10-20"]                         # kept on record as replaced
+    assert [h["effective_from"] for h in hist if h["effective_to"] is None] == ["2026-09-01"]
+
+    # September payroll approved: the salary can no longer be moved into September or earlier
+    run = await app_client.post("/api/v1/payroll/runs", json={"month": "2026-09-01"})
+    assert run.status_code in (200, 201), run.text
+    assert any(p["employee_id"] == eid for p in run.json()["payslips"])
+    assert (await _approve(app_client, run.json()["id"])).status_code == 200
+    blocked = await app_client.post(f"/api/v1/employees/{eid}/salary", json={"amount": 65000, "effective_from": "2026-08-15", "reason": "Correction"})
+    assert blocked.status_code == 422 and "September 2026" in blocked.text and "01 Oct 2026" in blocked.text
+    ok = await app_client.post(f"/api/v1/employees/{eid}/salary", json={"amount": 65000, "effective_from": "2026-10-01", "reason": "Raise"})
+    assert ok.status_code == 200, ok.text
+    assert await _paid(db_session, eid, date(2026, 9, 1)) == 60000 and await _paid(db_session, eid, date(2026, 10, 1)) == 65000

@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.97.0",
+    "date": "2026-12-03",
+    "title": "A salary entered from the wrong date can be corrected",
+    "summary": "Set exact salary now accepts an earlier start date (from the joining date) to correct a salary entered from a later date than it should have started.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration, HR and accounts",
+        "text": "On an employee's Pay & bonuses tab, \"Set exact salary\" can now start before the salary on record, as early as the joining date. For example, 60,000 entered from 3 December can be set again from 1 November. Later entries are kept in the history marked \"replaced by a correction\"."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration, HR and accounts",
+        "text": "It is refused only for a month whose payroll is already approved or paid for that person, because that payslip cannot change; the message says to set it from the next month and pay the difference as a bonus."
+      }
+    ]
+  },
+  {
     "version": "1.96.0",
     "date": "2026-12-03",
     "title": "Late minutes counted after the relaxation; new times can be applied to days already marked",
