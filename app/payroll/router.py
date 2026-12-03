@@ -307,16 +307,16 @@ async def set_tax_mode(employee_id: uuid.UUID, payload: TaxModeIn, current_user:
     return await PayrollService(db).set_tax_mode(employee_id, payload.mode, payload.fixed, actor_id=current_user.id)
 
 
-def _cert_pdf(c: dict) -> Response:
+async def _cert_pdf(c: dict) -> Response:
     from app.payroll.tax_certificate_pdf import render_tax_certificate_pdf
 
-    return Response(content=render_tax_certificate_pdf(c), media_type="application/pdf",
+    return Response(content=await run_in_threadpool(render_tax_certificate_pdf, c), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="tax-certificate-{c["employee_code"]}-{c["tax_year"]}.pdf"', **SECURITY})
 
 
 @router.get("/tax/certificate/{employee_id}.pdf", summary="The salary and tax certificate as a PDF")
 async def tax_certificate_pdf(employee_id: uuid.UUID, year: int | None = None, current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> Response:
-    return await run_in_threadpool(_cert_pdf, await PayrollService(db).tax_certificate(employee_id, year))
+    return await _cert_pdf(await PayrollService(db).tax_certificate(employee_id, year))
 
 
 @router.get("/tax/certificate/{employee_id}", summary="Salary paid and tax deducted in a tax year (year = the year it ends, e.g. 2027 = Jul 2026 - Jun 2027)")
@@ -335,7 +335,7 @@ async def my_tax_certificate_pdf(year: int | None = None, current_user: CurrentU
         from app.core.exceptions import ResourceNotFoundError
 
         raise ResourceNotFoundError("This is for staff.")
-    return await run_in_threadpool(_cert_pdf, await PayrollService(db).tax_certificate(emp.id, year))
+    return await _cert_pdf(await PayrollService(db).tax_certificate(emp.id, year))
 
 
 # ------------------------------------------------------------------ visiting faculty: paid per lecture
