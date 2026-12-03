@@ -36,9 +36,9 @@ def amount_in_words(amount: float) -> str:
             parts.append(_below_1000(rupees // size) + " " + name); rupees %= size
     if rupees:
         parts.append(_below_1000(rupees))
-    text = "Rupees " + " ".join(parts) if parts else "Rupees"
+    text = "Rupees " + " ".join(parts) if parts else ""
     if paisa:
-        text += f" and {_below_1000(paisa)} Paisa"
+        text += (" and " if text else "") + f"{_below_1000(paisa)} Paisa"
     return text.strip() + " Only"
 
 

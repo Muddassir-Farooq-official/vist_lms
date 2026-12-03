@@ -893,7 +893,7 @@ class PayrollService:
             return []
         rows = (await self.session.execute(select(Payslip, PayrollRun).join(PayrollRun, PayrollRun.id == Payslip.run_id).where(Payslip.employee_id == emp.id, PayrollRun.status == S.PAID, Payslip.held.is_(False))
                                            .order_by(PayrollRun.month.desc()))).all()
-        return [{"id": s.id, "month": r.month, "month_label": r.month.strftime("%B %Y"), "gross": _f(s.gross), "deductions": _f(s.deductions), "net": _f(s.net), "paid_date": r.paid_date} for s, r in rows]
+        return [{"id": s.id, "month": r.month, "month_label": r.month.strftime("%B %Y"), "gross": _f(s.gross), "deductions": _f(s.deductions), "net": _f(s.net), "paid_date": s.released_on or r.paid_date} for s, r in rows]
     # ------------------------------------------------------------------ security deposits
     async def my_security(self, user_id: uuid.UUID) -> dict | None:
         """One person's own security deposit: what is held now, the target (one basic salary), each month's cut, and any pay-back."""

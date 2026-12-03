@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.95.0",
+    "date": "2026-12-03",
+    "title": "Small wording fixes; held payslips show \"Held – not paid yet\"",
+    "summary": "A held payslip no longer shows as Paid, the payslip PDF no longer says \"Rupees Rupees\", and a few messages read properly.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Staff, accounts",
+        "text": "A payslip held back when the month was paid now shows \"Held – not paid yet\" (on My pay, the Month tab and reports) instead of \"Paid\". Once it is paid on its own, it shows \"Paid separately on …\" and My payslips shows that date."
+      },
+      {
+        "kind": "fixed",
+        "for": "Staff",
+        "text": "The amount in words on the payslip PDF said \"Rupees Rupees …\"; it now says \"Rupees … Only\" once. Amounts under one rupee read \"Fifty Paisa Only\"."
+      },
+      {
+        "kind": "fixed",
+        "for": "Accounts",
+        "text": "The payment dialog's title now matches what is being paid: \"Hand over a salary advance\", \"Pay a held payslip\" or \"Pay back a security deposit\", not always \"Pay the salaries\"."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "A failed student CSV import no longer says \"…No rows were imported.. Nothing was imported.\"; it says it once. Messages ending in a reason no longer show two full stops."
+      }
+    ]
+  },
+  {
     "version": "1.94.0",
     "date": "2026-12-02",
     "title": "Different staff timings on some days (e.g. a short Friday)",
