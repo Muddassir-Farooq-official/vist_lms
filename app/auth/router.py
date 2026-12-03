@@ -144,7 +144,7 @@ async def two_factor_verify(payload: _TwoFactorCodeIn, request: Request, respons
     if not secret:
         raise AuthenticationError("Two-step sign-in was reset for this account. Please sign in again to set it up.")
     try:
-        await tf.check_code(user, secret, payload.code)
+        step = await tf.check_code(user, secret, payload.code)
     except AuthenticationError:
         from app.core.side_log import committed_now
 
@@ -152,11 +152,15 @@ async def two_factor_verify(payload: _TwoFactorCodeIn, request: Request, respons
             await AuditService(side).log(actor_user_id=user.id, action="auth.two_factor_failed", entity_type="user", entity_id=user.id,
                                          ip=client_ip(request), user_agent=request.headers.get("user-agent"))
         raise
-    if payload.remember:
-        _remember_cookie(response, await tf.remember_device(db, user.id, request.headers.get("user-agent")))
-    service = AuthService(db)
-    tokens = await service.start_session(user, ip=client_ip(request), user_agent=request.headers.get("user-agent"))
-    return await _signed_in(db, response, service, user, tokens, request)
+    try:
+        if payload.remember:
+            _remember_cookie(response, await tf.remember_device(db, user.id, request.headers.get("user-agent")))
+        service = AuthService(db)
+        tokens = await service.start_session(user, ip=client_ip(request), user_agent=request.headers.get("user-agent"))
+        return await _signed_in(db, response, service, user, tokens, request)
+    except Exception:
+        await tf.release_code(user, step)       # not signed in: the same code may be tried again
+        raise
 
 
 @router.post("/2fa/setup", summary="Set-up step 1: the QR code (and the key, to type in by hand) for the authenticator app")
@@ -179,15 +183,19 @@ async def two_factor_setup_confirm(payload: _TwoFactorCodeIn, request: Request, 
     if user.totp_secret_enc is not None:
         raise AuthenticationError("Two-step sign-in is already set up. Please sign in again.")
     secret = tf.check_setup_secret_valid(tf.pending_secret(user) if user.totp_pending_enc else None)
-    await tf.check_code(user, secret, payload.code)
-    tf.enable(user, secret)
-    await AuditService(db).log(actor_user_id=user.id, action="auth.two_factor_enabled", entity_type="user", entity_id=user.id,
-                               ip=client_ip(request), user_agent=request.headers.get("user-agent"))
-    if payload.remember:
-        _remember_cookie(response, await tf.remember_device(db, user.id, request.headers.get("user-agent")))
-    service = AuthService(db)
-    tokens = await service.start_session(user, ip=client_ip(request), user_agent=request.headers.get("user-agent"))
-    return await _signed_in(db, response, service, user, tokens, request)
+    step = await tf.check_code(user, secret, payload.code)
+    try:
+        tf.enable(user, secret)
+        await AuditService(db).log(actor_user_id=user.id, action="auth.two_factor_enabled", entity_type="user", entity_id=user.id,
+                                   ip=client_ip(request), user_agent=request.headers.get("user-agent"))
+        if payload.remember:
+            _remember_cookie(response, await tf.remember_device(db, user.id, request.headers.get("user-agent")))
+        service = AuthService(db)
+        tokens = await service.start_session(user, ip=client_ip(request), user_agent=request.headers.get("user-agent"))
+        return await _signed_in(db, response, service, user, tokens, request)
+    except Exception:
+        await tf.release_code(user, step)       # not set up: the same code may be tried again
+        raise
 
 
 @router.post("/refresh", response_model=TokenResponse, summary="Rotate refresh token, issue new access token")

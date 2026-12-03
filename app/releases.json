@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.97.1",
+    "date": "2026-12-03",
+    "title": "Two-step sign-in: the QR code scans again",
+    "summary": "The QR code for Google Authenticator was cut off on the sign-in page, so phones could not read it. It now shows whole and scans. Wrong-code messages say what to check.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Set up two-step sign-in: the QR code was drawn larger than its box, so its right and bottom edges were cut off and Google Authenticator could not scan it. It now fits its box (a little larger) and scans."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "If signing in failed after a right code was accepted, typing the same code again said it was already used. Now it can be typed again."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "A wrong code now says what to check: use the newest code for this account (delete older entries for it in the app if you set it up more than once), and set the phone's date and time to automatic. A server problem no longer shows as \"That code did not work\"."
+      }
+    ]
+  },
+  {
     "version": "1.97.0",
     "date": "2026-12-03",
     "title": "A salary entered from the wrong date can be corrected",

@@ -79,7 +79,9 @@ def qr_svg(uri: str) -> str:
     import segno
 
     out = io.BytesIO()
-    segno.make(uri, error="m").save(out, kind="svg", scale=5, border=2, xmldecl=False, svgns=True, dark="#0f172a", light="#ffffff")
+    # omitsize: a viewBox and no fixed width / height, so the page can scale the code down. With a fixed 265px size the
+    # 188px box on the sign-in page cropped the right and bottom of the code, and phones could not read it.
+    segno.make(uri, error="m").save(out, kind="svg", scale=5, border=4, xmldecl=False, svgns=True, dark="#000000", light="#ffffff", omitsize=True)
     return out.getvalue().decode()
 
 
@@ -167,18 +169,33 @@ async def _wrong(user) -> None:
         await r.expire(key, 600)
 
 
-async def check_code(user, secret: str, code: str) -> None:
-    """Raises unless the code is right and has not been used before."""
+WRONG_CODE = ("That code is not right. Use the newest code for this account in the app (if you set it up more than once, "
+              "delete the older entries). If it still fails, set your phone's date and time to automatic.")
+
+
+async def check_code(user, secret: str, code: str) -> int:
+    """Raises unless the code is right and has not been used before. Returns its time step (see release_code)."""
     from app.core.redis import get_redis
 
     await _guard(user)
     step = matching_step(secret, code)
     if step is None:
         await _wrong(user)
-        raise AuthenticationError("That code is not right. Check the 6 digits in your authenticator app and try again.")
+        raise AuthenticationError(WRONG_CODE)
     if not await get_redis().set(f"2fa:used:{user.id}:{step}", "1", nx=True, ex=STEP * 4):
         raise AuthenticationError("That code was just used. Wait for the next code (it changes every 30 seconds).")
     await get_redis().delete(f"2fa:fail:{user.id}")
+    return step
+
+
+async def release_code(user, step: int) -> None:
+    """Sign-in failed after the code was accepted: the same code may be typed again (it was never really used)."""
+    from app.core.redis import get_redis
+
+    try:
+        await get_redis().delete(f"2fa:used:{user.id}:{step}")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ---------------------------------------------------------------------------- setting up and resetting
