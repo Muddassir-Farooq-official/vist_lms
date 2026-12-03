@@ -283,6 +283,7 @@
         '" /></td><td><input class="text-input" type="time" aria-label="' + dname + ' leave at" value="' + esc(v[1]) + '" /></td></tr>';
     }).join("");
     $("tm-special").open = Object.keys(own).length > 0;
+    $("tm-apply").checked = false;
     $("tm-error").hidden = true;
     $("tm-modal").showModal();
   }
@@ -295,7 +296,7 @@
     $("tm-form").addEventListener("submit", async function (e) {
       e.preventDefault();
       const days = Array.prototype.map.call($("tm-days").querySelectorAll("input:checked"), function (c) { return parseInt(c.value, 10); });
-      const body = { in_time: $("tm-in").value, out_time: $("tm-out").value, grace_in_minutes: parseInt($("tm-gin").value || "0", 10), grace_out_minutes: parseInt($("tm-gout").value || "0", 10), working_days: days, day_times: {} };
+      const body = { in_time: $("tm-in").value, out_time: $("tm-out").value, grace_in_minutes: parseInt($("tm-gin").value || "0", 10), grace_out_minutes: parseInt($("tm-gout").value || "0", 10), working_days: days, day_times: {}, apply_to_marked: $("tm-apply").checked };
       let half = null;
       Array.prototype.forEach.call($("tm-daytimes").querySelectorAll("tr"), function (tr) {
         const inp = tr.querySelectorAll("input"), a = inp[0].value, b = inp[1].value;
@@ -305,7 +306,7 @@
       if (half) { $("tm-error").textContent = half + ": enter both the arrival and the leaving time, or leave both blank."; $("tm-error").hidden = false; return; }
       const r = await VA.fetchJson(API + "/timings/" + timingTarget, json("PUT", body));
       if (!r.ok && r.status !== 204) { $("tm-error").textContent = msg(r, "Could not save it."); $("tm-error").hidden = false; return; }
-      $("tm-modal").close(); VA.toast("Saved. New times apply from the next mark; a new relaxation also applies to days already marked (not in approved or paid months)."); loadTimings();
+      $("tm-modal").close(); VA.toast(body.apply_to_marked ? "Saved. The new times and relaxation were applied to days already marked (not in approved or paid months)." : "Saved. New times apply from the next mark; a new relaxation also applies to days already marked (not in approved or paid months)."); loadTimings();
     });
     $("tm-close").addEventListener("click", function () { $("tm-modal").close(); });
     let empTimer = null;

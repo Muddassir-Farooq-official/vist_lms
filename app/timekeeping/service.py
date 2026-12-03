@@ -155,7 +155,9 @@ class TimekeepingService:
                 "day_times": special or None}
 
     async def set_timing(self, scope: str, target_id: uuid.UUID | None, data: dict | None, *, actor_id: uuid.UUID) -> int:
-        """Set (or, with data=None, remove) the default, a job role's or an employee's timing."""
+        """Set (or, with data=None, remove) the default, a job role's or an employee's timing. With apply_to_marked in
+        data, the new arrival / leaving times are also applied to days already marked (not in approved / paid months)."""
+        apply_times = bool(data.pop("apply_to_marked", False)) if data else False
         if scope == "DEFAULT":
             row = await self._default_row()
         elif scope == "JOB_ROLE":
@@ -183,13 +185,13 @@ class TimekeepingService:
                 for k, v in clean.items():
                     setattr(row, k, v)
         await self.session.flush()
-        changed = await self._reapply_relaxation(scope, target_id)
+        changed = await self._reapply_relaxation(scope, target_id, times=apply_times)
         await self.audit.log(actor_user_id=actor_id, action="timekeeping.timing_set" if data else "timekeeping.timing_removed", entity_type="staff_timing",
                              entity_id=target_id, before=before, metadata={"scope": scope, "after": {k: str(v) for k, v in (data or {}).items()},
                                                                             "earlier_days_updated": changed})
         return changed
 
-    async def _reapply_relaxation(self, scope: str, target_id: uuid.UUID | None) -> int:
+    async def _reapply_relaxation(self, scope: str, target_id: uuid.UUID | None, *, times: bool = False) -> int:
         """A new relaxation (arrival / leaving minutes) also counts for days already marked, so someone given relaxation is
         not left counted late / early for earlier days. Only the relaxation is re-applied (the start and end times stay as
         they were when marked), and never in a month whose payroll is approved or paid. Returns how many days changed."""
@@ -213,9 +215,15 @@ class TimekeepingService:
         changed = 0
         for row in (await self.session.execute(q)).scalars():
             t = timing[row.employee_id]
-            if row.work_date.replace(day=1) in locked or (row.grace_in_minutes == t.grace_in and row.grace_out_minutes == t.grace_out):
+            if row.work_date.replace(day=1) in locked:
+                continue
+            tin, tout = t.times(row.work_date)
+            same_times = not times or not row.is_working_day or (row.expected_in == tin and row.expected_out == tout)
+            if same_times and row.grace_in_minutes == t.grace_in and row.grace_out_minutes == t.grace_out:
                 continue
             row.grace_in_minutes, row.grace_out_minutes = t.grace_in, t.grace_out
+            if not same_times:                              # asked for: the new arrival / leaving times for days already marked
+                row.expected_in, row.expected_out = tin, tout
             self._recompute(row)
             changed += 1
         if changed:

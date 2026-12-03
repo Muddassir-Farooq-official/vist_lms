@@ -27,6 +27,7 @@ class TimingIn(BaseModel):
     grace_out_minutes: int = Field(default=0, ge=0, le=180)
     working_days: list[int] = Field(min_length=1, max_length=7)
     day_times: dict[str, list[time]] | None = None          # days with their own times, e.g. {"4": ["08:00", "12:30"]} (0 = Monday)
+    apply_to_marked: bool = False                           # also use these times for days already marked (not approved / paid months)
 
 
 class MarkIn(BaseModel):

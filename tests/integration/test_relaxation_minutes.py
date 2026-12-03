@@ -72,3 +72,27 @@ async def test_minutes_after_the_relaxation_and_the_one_time_recheck(app_client,
     db_session.expire_all()
     row = (await db_session.execute(select(StaffAttendance).where(StaffAttendance.employee_id == sid, StaffAttendance.work_date == d2))).scalars().one()
     assert row.late_minutes == 8
+
+
+async def test_new_times_for_days_already_marked_when_asked(app_client, admin_user, db_session):
+    """Aisha: marked under 08:30-14:00 with no relaxation, then her timing is set to 08:30-13:00 with 5 / 30 minutes.
+    Without the tick box only the relaxation reaches earlier days; with it, the times do too."""
+    from tests.integration.test_timekeeping_payroll import ALL_WEEK
+
+    t, s, n, codes = await _setup(app_client, db_session)
+    old = {**ALL_WEEK, "in_time": "08:30", "out_time": "14:00", "grace_in_minutes": 0, "grace_out_minutes": 0}
+    assert (await app_client.put(f"{SA}/timings/employees/{s['id']}", json=old)).status_code == 204
+    day = LAST.replace(day=2)
+    r = await app_client.put(f"{SA}/days/{s['id']}/{day}", json={"check_in": "08:35", "check_out": "12:58"})
+    assert (r.json()["day"]["late_minutes"], r.json()["day"]["early_minutes"]) == (5, 62)
+
+    new = {**old, "out_time": "13:00", "grace_in_minutes": 5, "grace_out_minutes": 30}
+    assert (await app_client.put(f"{SA}/timings/employees/{s['id']}", json=new)).status_code == 204
+    d = (await app_client.get(f"{SA}/month/{s['id']}", params={"month": LAST.isoformat()})).json()
+    row = next(x for x in d["days"] if x["work_date"] == day.isoformat())
+    assert (row["expected_out"], row["late_minutes"], row["early_minutes"]) == ("14:00", 0, 32)     # relaxation only
+
+    assert (await app_client.put(f"{SA}/timings/employees/{s['id']}", json={**new, "apply_to_marked": True})).status_code == 204
+    d = (await app_client.get(f"{SA}/month/{s['id']}", params={"month": LAST.isoformat()})).json()
+    row = next(x for x in d["days"] if x["work_date"] == day.isoformat())
+    assert (row["expected_out"], row["late_minutes"], row["early_minutes"]) == ("13:00", 0, 0)

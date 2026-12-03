@@ -4657,3 +4657,5 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 .tm-special .dash-table td, .tm-special .dash-table th { padding: 4px 6px; }
 .tm-special input[type="time"] { min-width: 0; width: 100%; padding: 6px 8px; }
 #tm-form > * { min-width: 0; }
+.tm-apply { grid-column: 1 / -1; display: flex; gap: 8px; align-items: flex-start; }
+.tm-apply small { display: block; }

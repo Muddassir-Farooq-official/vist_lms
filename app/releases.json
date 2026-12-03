@@ -2,7 +2,7 @@
   {
     "version": "1.96.0",
     "date": "2026-12-03",
-    "title": "Late minutes counted after the relaxation; relaxation shown in reports",
+    "title": "Late minutes counted after the relaxation; new times can be applied to days already marked",
     "summary": "With a 9:00 start and 10 minutes' relaxation, arriving at 9:22 is now 12 minutes late (not 22). The relaxation is printed in the attendance reports, and this month's marks were re-checked against everyone's current relaxation.",
     "changes": [
       {
@@ -19,6 +19,11 @@
         "kind": "improved",
         "for": "Administration and HR",
         "text": "The monthly report, the daily register and the Month tab show each person's relaxation next to their timing."
+      },
+      {
+        "kind": "new",
+        "for": "Administration and HR",
+        "text": "Staff attendance → Timings → Change has a new tick box: \"Also apply these arrival and leaving times to days already marked\". Use it when someone's timing was wrong for earlier days (e.g. leaving time corrected from 2:00 to 1:00): their late and early minutes are worked out again with the new times. Months whose payroll is approved or paid are never changed."
       }
     ]
   },
