@@ -489,9 +489,12 @@ class EmployeeService:
         employee = await self.get_employee(employee_id)
         current = await self.repo.get_current_salary(employee_id)
         effective_from = data.effective_from or institute_today()
-        if current is not None:
-            if effective_from < current.effective_from:
-                raise BusinessRuleViolationError(f"The salary on record starts on {current.effective_from:%d %b %Y}; a change cannot start before that.")
+        if current is not None and effective_from < current.effective_from:
+            # An earlier date corrects the history (e.g. the right salary from the joining month was entered later, from
+            # a later date): every entry from that date on is replaced. Not into a month already paid to them.
+            await self._backdate_salary(employee, effective_from)
+            correction = True
+        elif current is not None:
             if round(float(current.base_salary), 2) == round(float(data.amount), 2):
                 raise BusinessRuleViolationError("That is already the basic salary.")
             correction = effective_from == current.effective_from
@@ -510,6 +513,33 @@ class EmployeeService:
                              before={"base_salary": before}, after={"base_salary": float(new_row.base_salary)},
                              metadata={"effective_from": effective_from.isoformat(), "correction": correction, "reason": data.reason.strip()})
         return new_row
+
+    async def _backdate_salary(self, employee: Employee, start: date) -> None:
+        """Make room for a salary starting before the current one: entries starting on or after `start` are marked
+        "replaced by a correction" (ended the day before they started, so they never apply), and the entry running on
+        `start` ends there. Refused before the joining date or into a month whose payroll is approved / paid for them
+        (that payslip cannot change: set it from the next month and pay the difference as a bonus)."""
+        from app.payroll.models import PayrollRun, PayrollStatus, Payslip
+
+        if employee.hire_date and start < employee.hire_date:
+            raise BusinessRuleViolationError(f"{employee.first_name} joined on {employee.hire_date:%d %b %Y}; the salary cannot start before that.")
+        paid = (await self.session.execute(
+            select(PayrollRun.month).join(Payslip, Payslip.run_id == PayrollRun.id)
+            .where(Payslip.employee_id == employee.id, PayrollRun.status.in_((PayrollStatus.APPROVED, PayrollStatus.PAID)),
+                   PayrollRun.month >= start.replace(day=1))
+            .order_by(PayrollRun.month.desc()).limit(1))).scalar_one_or_none()
+        if paid is not None:
+            nxt = (paid.replace(day=28) + timedelta(days=4)).replace(day=1)
+            raise BusinessRuleViolationError(
+                f"{paid:%B %Y} payroll is already approved or paid for {employee.first_name}, and that payslip cannot change. "
+                f"Set the salary from {nxt:%d %b %Y} and pay any difference for earlier months as a bonus.")
+        for row in await self.repo.get_salary_history(employee.id):
+            if row.effective_to is not None and row.effective_to < row.effective_from:
+                continue                                    # already replaced by an earlier correction
+            if row.effective_from >= start:
+                row.effective_to = row.effective_from - timedelta(days=1)
+            elif row.effective_to is None or row.effective_to > start:
+                row.effective_to = start
 
     async def award_bonus(
         self, employee_id: uuid.UUID, data: BonusCreateRequest, *, actor_id: uuid.UUID
