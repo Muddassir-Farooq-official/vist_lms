@@ -97,6 +97,18 @@ async def test_the_console_resets_an_administrators_code_app(console, app_client
     assert any(h["action"] == "admin.two_step_reset" for h in (await c.get(f"/api/institutes/{iid}")).json()["history"])
 
 
+async def test_an_institute_on_an_older_version_is_not_reported_as_a_wrong_key(console, app_client, admin_user):  # noqa: F811
+    """The institute answers 404 to a wrong key and to an address it does not have yet. With the right key (its status
+    answers), the console says its server is on an older version and how to update it, not "refused the key"."""
+    from console import service
+
+    inst = {"url": "http://lms", "token": TOKEN}
+    with pytest.raises(service.InstituteError, match="does not have this yet"):
+        await service.call(inst, "POST", "/internal/console/no-such-feature", {})
+    with pytest.raises(service.InstituteError, match="refused the key"):
+        await service.call({**inst, "token": "wrong-key"}, "POST", "/internal/console/no-such-feature", {})
+
+
 async def test_messages_reach_the_institute(console, app_client, admin_user):  # noqa: F811
     c = await _signed_in(console)
     iid = await _linked(c)

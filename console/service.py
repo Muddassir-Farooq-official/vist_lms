@@ -30,6 +30,20 @@ async def call(inst: dict, method: str, path: str, body: dict | None = None) -> 
     except httpx.HTTPError as e:
         raise InstituteError(f"Could not reach it: {type(e).__name__}") from e
     if r.status_code == 404:
+        # The institute answers 404 both to a wrong key and to an address it does not have. If its status still answers,
+        # the key is right: its server is on an older version without this (updates wait for "Roll out to everyone").
+        if path != "/internal/console/status":
+            try:
+                async with client_for(inst) as c:
+                    st = await c.get("/internal/console/status")
+                if st.status_code == 200:
+                    ver = (st.json() or {}).get("version") or "an older version"
+                    raise InstituteError(f"This institute's server is on {ver}, which does not have this yet. Update it "
+                                         "(Updates \u2192 Roll out to everyone, or sites.sh rollout approve), then try again.")
+            except httpx.HTTPError:
+                pass
+            except ValueError:
+                pass
         raise InstituteError("It refused the key (404): check the address and the key from sites.sh console-link.")
     if r.status_code >= 400:
         try:
