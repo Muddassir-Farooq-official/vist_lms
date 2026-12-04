@@ -82,7 +82,7 @@
       return '<tr data-id="' + s.student_id + '" data-name="' + esc(name) + '"><td><input type="checkbox" class="fd-pick" aria-label="Select ' + esc(s.name) + '"' + (chosen.has(s.student_id) ? " checked" : "") + "></td>" +
         "<td><strong>" + esc(s.name) + "</strong><small>" + esc((s.father ? s.father + " · " : "") + (s.roll_number || "—")) + "</small></td>" +
         "<td>" + esc((s.program || "—") + (s.semester ? " · Sem " + s.semester : "")) + "</td>" +
-        '<td class="num"><b>' + money(s.overdue) + "</b>" + (s.fines_pending ? "<small>+ fines " + money(s.fines_pending) + "</small>" : "") + "</td>" +
+        '<td class="num"><b>' + money(s.overdue) + "</b>" + (s.fines_pending ? "<small>+ fines " + money(s.fines_pending) + "</small>" : "") + (s.charges_pending ? "<small>+ hostel / transport charges " + money(s.charges_pending) + "</small>" : "") + "</td>" +
         "<td>" + esc(day(s.oldest_due)) + "<small>" + s.days_overdue + " days</small></td>" +
         "<td>" + esc(s.phone || "—") + (s.guardian_phone ? "<small>Parent " + esc(s.guardian_phone) + "</small>" : "") + "</td>" +
         "<td>" + followUp(s) + "</td>" +
