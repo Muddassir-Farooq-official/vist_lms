@@ -1,7 +1,7 @@
 [
   {
     "version": "2.0.0",
-    "date": "2026-12-03",
+    "date": "2026-12-04",
     "title": "Income tax on salary (optional)",
     "summary": "Payroll can now deduct income tax on salary by the FBR slabs. It is off until you turn it on in Settings → Payroll, and the slabs, each person's tax and tax-free allowances can all be customised. A yearly salary and tax certificate is added for staff.",
     "changes": [
