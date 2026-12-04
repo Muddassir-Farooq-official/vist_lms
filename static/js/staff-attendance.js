@@ -10,6 +10,7 @@
   const json = function (method, data) { return { method: method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }; };
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const ymd = function (d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const day = function (iso) { const d = new Date(String(iso).slice(0, 10) + "T00:00:00"); return isNaN(d) ? String(iso) : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); };
   const human = function (m) { const h = Math.floor(m / 60); return h ? h + " h " + (m % 60) + " min" : m + " min"; };
   let canManage = false, canMark = false, canView = false, today = null, timer = null, timingTarget = null, dayTarget = null, monthCache = null;
 
@@ -270,7 +271,44 @@
       emps.appendChild(tr);
     });
     $("tm-emps-empty").hidden = r.body.employees.length > 0;
+    loadPeriods(r.body);
   }
+
+  // ------------------------------------------------------------------ date ranges (e.g. Ramadan)
+  function loadPeriods(b) {
+    const all = [], owners = [{ target: "default", name: "Default timing" }];
+    (b.default.periods || []).forEach(function (p) { all.push([p, p.everyone ? "Everyone" : "Staff on the default timing"]); });
+    b.job_roles.forEach(function (j) {
+      if (!j.timing) return;
+      owners.push({ target: "job-roles/" + j.job_role_id, name: "Job role: " + j.title });
+      (j.timing.periods || []).forEach(function (p) { all.push([p, "Job role: " + j.title]); });
+    });
+    b.employees.forEach(function (x) {
+      owners.push({ target: "employees/" + x.employee_id, name: x.name + " (" + x.employee_code + ")" });
+      (x.timing.periods || []).forEach(function (p) { all.push([p, x.name]); });
+    });
+    all.sort(function (a, c) { return String(a[0].start_date).localeCompare(String(c[0].start_date)); });
+    const body = $("tp-body"); body.innerHTML = "";
+    all.forEach(function (row) {
+      const p = row[0], tr = document.createElement("tr");
+      const fri = p.day_times && p.day_times["4"] ? " · Fri " + p.day_times["4"][0] + "–" + p.day_times["4"][1] : "";
+      tr.innerHTML = "<td><strong>" + esc(p.label) + "</strong></td><td>" + esc(day(p.start_date) + " – " + day(p.end_date)) + "</td><td>" + esc(p.in_time + "–" + p.out_time + fri) +
+        "</td><td>" + esc(row[1]) + '</td><td class="row-actions"></td>';
+      if (canManage) {
+        const c = document.createElement("button"); c.type = "button"; c.className = "role-btn small-btn secondary-btn"; c.textContent = "Remove";
+        c.addEventListener("click", async function () {
+          if (!(await VA.confirm("Remove \u201c" + p.label + "\u201d? The usual times apply to marks made from now on.", "Remove"))) return;
+          const r = await VA.fetchJson(API + "/timings/periods/" + p.id, { method: "DELETE" });
+          if (r.ok) { VA.toast("Removed."); loadTimings(); }
+        });
+        tr.querySelector(".row-actions").appendChild(c);
+      }
+      body.appendChild(tr);
+    });
+    $("tp-empty").hidden = all.length > 0;
+    $("tp-for").innerHTML = owners.map(function (o) { return '<option value="' + esc(o.target) + '">' + esc(o.name) + "</option>"; }).join("");
+  }
+  function periodFor() { $("tp-everyone-wrap").hidden = $("tp-for").value !== "default"; }
   function openTiming(target, title, t) {
     timingTarget = target;
     $("tm-title").textContent = "Timing: " + title;
@@ -293,6 +331,22 @@
     VA.toast("Removed."); loadTimings();
   }
   if ($("tm-form")) {
+    $("tp-add").addEventListener("click", function () {
+      $("tp-form").reset(); $("tp-everyone").checked = true; $("tp-error").hidden = true; periodFor(); $("tp-modal").showModal();
+    });
+    $("tp-for").addEventListener("change", periodFor);
+    $("tp-cancel").addEventListener("click", function () { $("tp-modal").close(); });
+    $("tp-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const fi = $("tp-fri-in").value, fo = $("tp-fri-out").value;
+      if ((fi && !fo) || (!fi && fo)) { $("tp-error").textContent = "Friday: enter both times, or leave both blank."; $("tp-error").hidden = false; return; }
+      const body = { label: $("tp-label").value.trim(), start_date: $("tp-from").value, end_date: $("tp-to").value, in_time: $("tp-in").value, out_time: $("tp-out").value,
+        day_times: fi ? { "4": [fi, fo] } : null, everyone: $("tp-for").value === "default" && $("tp-everyone").checked };
+      if (!body.label || !body.start_date || !body.end_date || !body.in_time || !body.out_time) { $("tp-error").textContent = "Fill in the name, both dates and both times."; $("tp-error").hidden = false; return; }
+      const r = await VA.fetchJson(API + "/timings/" + $("tp-for").value + "/periods", json("POST", body));
+      if (!r.ok) { $("tp-error").textContent = msg(r, "That did not work."); $("tp-error").hidden = false; return; }
+      $("tp-modal").close(); VA.toast("Added. Marks from " + day(body.start_date) + " to " + day(body.end_date) + " use these times."); loadTimings();
+    });
     $("tm-form").addEventListener("submit", async function (e) {
       e.preventDefault();
       const days = Array.prototype.map.call($("tm-days").querySelectorAll("input:checked"), function (c) { return parseInt(c.value, 10); });

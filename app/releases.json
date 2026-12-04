@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.99.0",
+    "date": "2026-12-04",
+    "title": "Date-range timings (e.g. Ramadan or winter timing)",
+    "summary": "Staff attendance → Timings → Date ranges: other arrival and leaving times between two dates, for the default, a job role or one person. The usual times come back by themselves.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration and HR",
+        "text": "Staff attendance → Timings → \"Add a date range\": a name (e.g. Ramadan timing), first and last day, arrival and leaving times, and optionally Friday's own times. Late arrivals and early leavings in those days are judged against these times; relaxation and working days stay as usual. The day after the last day the usual times apply again, with nothing to change back."
+      },
+      {
+        "kind": "new",
+        "for": "Administration and HR",
+        "text": "A date range on the default timing can cover everyone (ticked by default), including staff with their own or a job role's timing. A person's or job role's own date range always wins. The Daily board shows the date range's name and times on those days."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration and HR",
+        "text": "Date ranges apply to marks made from now on, like any timing change. Up to 4 months each; date ranges on the same timing cannot overlap."
+      }
+    ]
+  },
+  {
     "version": "1.98.0",
     "date": "2026-12-04",
     "title": "Bank salary file on the payroll month",

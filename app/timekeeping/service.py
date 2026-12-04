@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.core.exceptions import BusinessRuleViolationError, ResourceNotFoundError
 from app.employees.models import Employee, EmployeeStatus, JobRole
 from app.timekeeping import rules
-from app.timekeeping.models import StaffAttendance, StaffTiming
+from app.timekeeping.models import StaffAttendance, StaffTiming, StaffTimingPeriod
 from app.core.csvtext import decode_csv
 
 ACTIVE = (EmployeeStatus.ACTIVE, EmployeeStatus.ON_LEAVE)
@@ -64,10 +64,19 @@ class Timing:
             except (TypeError, ValueError, IndexError):
                 continue
         self.source = source
+        self.periods: list[StaffTimingPeriod] = []          # date ranges with other times, the one that wins first
 
     def times(self, day: date) -> tuple[time, time]:
-        """Arrival and leaving time on that day: the day's own times (e.g. a short Friday), else the usual ones."""
+        """Arrival and leaving time on that day: a period's times (e.g. Ramadan) if one covers the day, else the day's own
+        times (e.g. a short Friday), else the usual ones."""
+        for p in self.periods:
+            if p.start_date <= day <= p.end_date:
+                own = _day_times(p.day_times)
+                return own.get(day.weekday(), (p.in_time, p.out_time))
         return self.day_times.get(day.weekday(), (self.in_time, self.out_time))
+
+    def period_on(self, day: date) -> StaffTimingPeriod | None:
+        return next((p for p in self.periods if p.start_date <= day <= p.end_date), None)
 
     def out(self, day: date | None = None) -> dict:
         """With a day: in_time / out_time are that day's times (the board, today). days_label names the days with their own times."""
@@ -77,7 +86,24 @@ class Timing:
         return {"in_time": tin.strftime("%H:%M"), "out_time": tout.strftime("%H:%M"), "grace_in_minutes": self.grace_in,
                 "grace_out_minutes": self.grace_out, "working_days": sorted(self.days), "days_label": label, "source": self.source,
                 "usual_in_time": self.in_time.strftime("%H:%M"), "usual_out_time": self.out_time.strftime("%H:%M"),
-                "day_times": {str(d): [a.strftime("%H:%M"), b.strftime("%H:%M")] for d, (a, b) in special.items()}}
+                "day_times": {str(d): [a.strftime("%H:%M"), b.strftime("%H:%M")] for d, (a, b) in special.items()},
+                "period": (lambda p: {"label": p.label, "start_date": p.start_date, "end_date": p.end_date} if p else None)(self.period_on(day) if day is not None else None)}
+
+
+def _day_times(raw: dict | None) -> dict[int, tuple[time, time]]:
+    out = {}
+    for k, v in (raw or {}).items():
+        try:
+            out[int(k)] = (time.fromisoformat(v[0]), time.fromisoformat(v[1]))
+        except (TypeError, ValueError, IndexError):
+            continue
+    return out
+
+
+def _period_out(p: StaffTimingPeriod) -> dict:
+    return {"id": p.id, "label": p.label, "start_date": p.start_date, "end_date": p.end_date, "in_time": p.in_time.strftime("%H:%M"),
+            "out_time": p.out_time.strftime("%H:%M"), "day_times": {str(d): [a.strftime("%H:%M"), b.strftime("%H:%M")] for d, (a, b) in sorted(_day_times(p.day_times).items())},
+            "everyone": p.everyone}
 
 
 def _timing_row_out(t: StaffTiming) -> dict:
@@ -100,14 +126,24 @@ class TimekeepingService:
         own = {t.employee_id: t for t in (await self.session.execute(select(StaffTiming).where(StaffTiming.employee_id.in_(ids or [uuid.uuid4()])))).scalars()}
         by_role = {t.job_role_id: t for t in (await self.session.execute(select(StaffTiming).where(StaffTiming.job_role_id.in_(roles or {uuid.uuid4()})))).scalars()}
         default = await self._default_row()
+        rows = [*own.values(), *by_role.values(), *([default] if default is not None else [])]
+        periods: dict[uuid.UUID, list[StaffTimingPeriod]] = {}
+        if rows:
+            for pr in (await self.session.execute(select(StaffTimingPeriod).where(StaffTimingPeriod.timing_id.in_([r.id for r in rows]))
+                                                  .order_by(StaffTimingPeriod.start_date))).scalars():
+                periods.setdefault(pr.timing_id, []).append(pr)
+        for_all = [pr for pr in periods.get(default.id, []) if pr.everyone] if default is not None else []
         out = {}
         for e in employees:
             if e.id in own:
-                out[e.id] = Timing(own[e.id], "EMPLOYEE")
+                t = out[e.id] = Timing(own[e.id], "EMPLOYEE")
+                t.periods = periods.get(own[e.id].id, []) + for_all
             elif e.job_role_id in by_role:
-                out[e.id] = Timing(by_role[e.job_role_id], "JOB_ROLE")
+                t = out[e.id] = Timing(by_role[e.job_role_id], "JOB_ROLE")
+                t.periods = periods.get(by_role[e.job_role_id].id, []) + for_all
             else:
-                out[e.id] = Timing(default, "DEFAULT")
+                t = out[e.id] = Timing(default, "DEFAULT")
+                t.periods = list(periods.get(default.id, [])) if default is not None else []
         return out
 
     async def timings(self) -> dict:
@@ -116,10 +152,64 @@ class TimekeepingService:
         role_rows = {t.job_role_id: t for t in (await self.session.execute(select(StaffTiming).where(StaffTiming.scope == "JOB_ROLE"))).scalars()}
         emp_rows = (await self.session.execute(select(StaffTiming, Employee).join(Employee, Employee.id == StaffTiming.employee_id)
                                                .where(StaffTiming.scope == "EMPLOYEE").order_by(Employee.first_name))).all()
-        return {"default": Timing(default, "DEFAULT").out(),
+        ids = [t.id for t in role_rows.values()] + [t.id for t, _ in emp_rows] + ([default.id] if default is not None else [])
+        periods: dict[uuid.UUID, list[dict]] = {}
+        if ids:
+            for pr in (await self.session.execute(select(StaffTimingPeriod).where(StaffTimingPeriod.timing_id.in_(ids)).order_by(StaffTimingPeriod.start_date))).scalars():
+                periods.setdefault(pr.timing_id, []).append(_period_out(pr))
+        return {"default": {**Timing(default, "DEFAULT").out(), "periods": periods.get(default.id, []) if default is not None else []},
                 "job_roles": [{"job_role_id": r.id, "title": r.title, "is_teacher": r.default_role_code == "TEACHER",
-                               "timing": _timing_row_out(role_rows[r.id]) if r.id in role_rows else None} for r in roles],
-                "employees": [{"employee_id": e.id, "name": f"{e.first_name} {e.last_name}", "employee_code": e.employee_code, "timing": _timing_row_out(t)} for t, e in emp_rows]}
+                               "timing": {**_timing_row_out(role_rows[r.id]), "periods": periods.get(role_rows[r.id].id, [])} if r.id in role_rows else None} for r in roles],
+                "employees": [{"employee_id": e.id, "name": f"{e.first_name} {e.last_name}", "employee_code": e.employee_code,
+                               "timing": {**_timing_row_out(t), "periods": periods.get(t.id, [])}} for t, e in emp_rows]}
+
+    # ------------------------------------------------------------------ date-range timings (e.g. Ramadan)
+    async def _timing_row(self, scope: str, target_id: uuid.UUID | None, *, create: bool) -> StaffTiming | None:
+        if scope == "DEFAULT":
+            row = await self._default_row()
+            if row is None and create:                      # never saved: start from the built-in default
+                row = StaffTiming(scope="DEFAULT", **FALLBACK)
+                self.session.add(row)
+                await self.session.flush()
+            return row
+        col = StaffTiming.job_role_id if scope == "JOB_ROLE" else StaffTiming.employee_id
+        return (await self.session.execute(select(StaffTiming).where(col == target_id))).scalars().first()
+
+    async def add_period(self, scope: str, target_id: uuid.UUID | None, data: dict, *, actor_id: uuid.UUID) -> dict:
+        """Other arrival / leaving times for a date range on a timing (only the times change; relaxation and working days
+        stay). Applies to marks made from now on, like any timing change. A job role / person needs their own timing first."""
+        row = await self._timing_row(scope, target_id, create=True)
+        if row is None:
+            raise BusinessRuleViolationError("Set this timing first; a date range changes the times of an existing timing.")
+        start, end = data["start_date"], data["end_date"]
+        if end < start:
+            raise BusinessRuleViolationError("The last day must be on or after the first day.")
+        if (end - start).days > 120:
+            raise BusinessRuleViolationError("A date range can be at most 4 months; for a lasting change, change the timing itself.")
+        label = (data.get("label") or "").strip()
+        if not label:
+            raise BusinessRuleViolationError("Give the date range a name, e.g. Ramadan timing.")
+        clean = self._clean({"in_time": data["in_time"], "out_time": data["out_time"], "working_days": list(range(7)), "day_times": data.get("day_times")})
+        clash = (await self.session.execute(select(StaffTimingPeriod).where(
+            StaffTimingPeriod.timing_id == row.id, StaffTimingPeriod.start_date <= end, StaffTimingPeriod.end_date >= start))).scalars().first()
+        if clash is not None:
+            raise BusinessRuleViolationError(f"It overlaps \u201c{clash.label}\u201d ({clash.start_date:%d %b} \u2013 {clash.end_date:%d %b %Y}). Change or remove that one first.")
+        p = StaffTimingPeriod(timing_id=row.id, label=label[:60], start_date=start, end_date=end, in_time=clean["in_time"], out_time=clean["out_time"],
+                              day_times=clean["day_times"], everyone=bool(data.get("everyone")) and scope == "DEFAULT", created_by=actor_id)
+        self.session.add(p)
+        await self.session.flush()
+        await self.audit.log(actor_user_id=actor_id, action="timekeeping.timing_period_added", entity_type="staff_timing", entity_id=row.id,
+                             metadata={"scope": scope, "period": {k: str(v) for k, v in _period_out(p).items()}})
+        return _period_out(p)
+
+    async def remove_period(self, period_id: uuid.UUID, *, actor_id: uuid.UUID) -> None:
+        p = await self.session.get(StaffTimingPeriod, period_id)
+        if p is None:
+            raise ResourceNotFoundError("Date range not found.")
+        before = {k: str(v) for k, v in _period_out(p).items()}
+        await self.session.delete(p)
+        await self.session.flush()
+        await self.audit.log(actor_user_id=actor_id, action="timekeeping.timing_period_removed", entity_type="staff_timing", entity_id=p.timing_id, before=before)
 
     @staticmethod
     def _clean(data: dict) -> dict:
