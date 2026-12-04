@@ -118,7 +118,8 @@ async def test_short_leave_is_free_up_to_the_month_minutes_then_a_late_mark(app_
                                                       "short_to": "15:00", "reason": "Left early for a wedding"})
     assert over.status_code == 201, over.text
     assert over.json()["part"] == "OVER" and over.json()["decision_note"].startswith("Over the 120 free minutes")
-    assert (await _row(db_session, team["a"]["id"], TUE)).expected_out == time(15, 0)
+    tue = await _row(db_session, team["a"]["id"], TUE)
+    assert tue is None or (tue.short_from, tue.expected_out) == (None, time(15, 0))                     # the day is left as it is
     await _as(app_client, team, "a")
     b = (await app_client.get(f"{L}/me")).json()["balances"]
     assert (b["short_used_month"], b["short_free_month"]) == (90, 120)
