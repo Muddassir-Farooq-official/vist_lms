@@ -125,3 +125,17 @@ def tax_year(day: date) -> tuple[date, date]:
     """Pakistan's tax year: 1 July - 30 June. Tax year 2027 = 1 Jul 2026 - 30 Jun 2027."""
     start = date(day.year if day.month >= 7 else day.year - 1, 7, 1)
     return start, date(start.year + 1, 6, 30)
+
+
+def salary_in_month(history: list[tuple], month: date) -> Decimal | None:
+    """The basic salary in force during a month, from (effective_from, effective_to, amount) rows sorted by effective_from with
+    the open row last on the same start: the latest change that had started by the month's last day and had not ended before
+    it began. A row ending before it starts was replaced by a correction and never applied. Same rule as PayrollService._salaries."""
+    start, end = month_start(month), month_end(month)
+    out = None
+    for frm, to, amount in history:
+        if frm > end or (to is not None and to < frm):
+            continue
+        if to is None or to >= start:
+            out = Decimal(str(amount))
+    return out

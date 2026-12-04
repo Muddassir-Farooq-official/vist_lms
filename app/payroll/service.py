@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.accounts.models import AccountCategory, EntryKind, Expense, ExpenseSource, ExpenseStatus, PaymentMethod
@@ -483,6 +483,10 @@ class PayrollService:
             take = min(rules.q2(Decimal(str(base)) * pct / 100), rules.q2(base) - held)
             if take > 0:
                 ded.append((LineKind.DEDUCTION, "SECURITY", f"Security deposit ({float(pct):g}% of basic): Rs. {float(held + take):,.0f} of Rs. {float(base):,.0f} held after this", take, None))
+        if not rate and not leaving_here:
+            arrears = await self._arrears(emp.id, run, gross_now=sum((l[3] for l in earn), Decimal(0)) - sum((l[3] for l in ded), Decimal(0)))
+            earn += [a for a in arrears if a[0] == LineKind.EARNING]
+            ded += [a for a in arrears if a[0] == LineKind.DEDUCTION]
         tax = await self._income_tax(setting, earn, ded, tax_free)
         if tax is not None:
             ded.append(tax)
@@ -498,6 +502,56 @@ class PayrollService:
             self.session.add(PayslipLine(payslip_id=slip.id, position=n, kind=kind, source=source, label=label, amount=amount, ref_id=ref))
         slip.gross, slip.deductions = gross, sum((l[3] for l in ded), Decimal(0))
         slip.net = gross - slip.deductions
+
+    # Pay that moves with the basic salary on an earlier payslip: the basic itself, "% of basic" items, and the per-day cuts
+    BASE_LINKED = ("BASE", "ABSENT", "LATE", "UNPAID", "UNPAID_LEAVE")
+
+    async def _arrears(self, employee_id: uuid.UUID, run: PayrollRun, gross_now: Decimal) -> list[tuple]:
+        """Arrears (or a recovery) for earlier months whose payslip was worked out on a basic salary that has since been changed
+        for that month (a raise or a correction dated back). Each earlier payslip owes: what its salary lines would have been on the
+        right basic, less what they were, less arrears already put on later payslips for it -- so it is settled exactly once, and
+        a recovery too large for this month carries on to the next."""
+        since = rules.month_start(run.month - timedelta(days=366))        # a year back at most
+        rows = (await self.session.execute(
+            select(Payslip, PayrollRun.month).join(PayrollRun, PayrollRun.id == Payslip.run_id)
+            .where(Payslip.employee_id == employee_id, PayrollRun.status.in_((S.APPROVED, S.PAID)), PayrollRun.month < run.month,
+                   PayrollRun.month >= since).order_by(PayrollRun.month))).all()
+        if not rows:
+            return []
+        history = (await self.session.execute(select(EmployeeSalaryHistory).where(EmployeeSalaryHistory.employee_id == employee_id)
+                                              .order_by(EmployeeSalaryHistory.effective_from, EmployeeSalaryHistory.effective_to.is_(None)))).scalars().all()
+        settled_by = dict((await self.session.execute(
+            select(PayslipLine.ref_id, func.sum(case((PayslipLine.kind == LineKind.EARNING, PayslipLine.amount), else_=-PayslipLine.amount)))
+            .join(Payslip, Payslip.id == PayslipLine.payslip_id).join(PayrollRun, PayrollRun.id == Payslip.run_id)
+            .where(Payslip.employee_id == employee_id, PayslipLine.source == "ARREARS", PayrollRun.status != S.CANCELLED, PayrollRun.id != run.id)
+            .group_by(PayslipLine.ref_id))).all())
+        out: list[tuple] = []
+        left = gross_now                                     # what a recovery may take this month without going below nothing
+        for slip, month in rows:
+            old = Decimal(str(slip.base_salary))
+            right = rules.salary_in_month([(r.effective_from, r.effective_to, r.base_salary) for r in history], month)
+            settled = Decimal(str(settled_by.get(slip.id) or 0))
+            if right is None or old <= 0 or (right == old and settled == 0):
+                continue
+            lines = (await self.session.execute(select(PayslipLine).where(PayslipLine.payslip_id == slip.id))).scalars().all()
+            if any(l.source in ("NOTICE", "LECTURES") for l in lines):
+                continue
+            linked = sum((Decimal(str(l.amount)) * (1 if l.kind == LineKind.EARNING else -1) for l in lines
+                          if l.source in self.BASE_LINKED or (l.source in ("ALLOWANCE", "DEDUCTION") and l.label.endswith("% of basic)"))), Decimal(0))
+            owed = rules.q2(linked * right / old - linked - settled)
+            if abs(owed) < 1:
+                continue
+            how = f"basic Rs. {float(old):,.0f} → Rs. {float(right):,.0f}"
+            if owed > 0:
+                out.append((LineKind.EARNING, "ARREARS", f"Arrears for {month:%B %Y} ({how})", owed, slip.id))
+                left += owed
+            else:
+                take = min(-owed, max(Decimal(0), left))
+                if take > 0:
+                    rest = -owed - take
+                    out.append((LineKind.DEDUCTION, "ARREARS", f"Recovery for {month:%B %Y} ({how})" + (f", Rs. {float(rest):,.0f} next month" if rest >= 1 else ""), take, slip.id))
+                    left -= take
+        return out
 
     REGULAR = ("BASE", "ALLOWANCE", "LECTURES")             # pay earned every month, taxed as a twelfth of the year
     PAY_CUTS = ("ABSENT", "LATE", "LATE_ABSENT", "UNPAID", "UNPAID_LEAVE", "NOTICE", "LECTURE_MISSED", "LECTURE_COVERED", "LECTURE_OFFICE")
@@ -521,7 +575,7 @@ class PayrollService:
         regular = sum((l[3] for l in earn if l[1] in self.REGULAR), Decimal(0)) - tax_free \
             - sum((l[3] for l in ded if l[1] in self.PAY_CUTS), Decimal(0))
         one_off = sum((l[3] for l in earn if l[1] not in self.REGULAR), Decimal(0)) \
-            - sum((l[3] for l in ded if l[1] == "ADJUSTMENT"), Decimal(0))
+            - sum((l[3] for l in ded if l[1] in ("ADJUSTMENT", "ARREARS")), Decimal(0))
         amt = rules.monthly_tax(regular, one_off, await self.tax_slabs())
         if amt <= 0:
             return None
