@@ -1,7 +1,7 @@
 [
   {
     "version": "1.98.0",
-    "date": "2026-12-03",
+    "date": "2026-12-04",
     "title": "Bank salary file on the payroll month",
     "summary": "An approved or paid payroll month now has a \"Bank salary file (CSV)\" button, with a payment reference on each line. Invalid accounts are left out and named.",
     "changes": [
