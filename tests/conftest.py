@@ -82,6 +82,7 @@ from app.substitutes import models as _substitutes_models  # noqa: F401
 from app.clinical import models as _clinical_models  # noqa: F401
 from app.transport import models as _transport_models  # noqa: F401
 from app.monthly_charges import models as _monthly_charges_models  # noqa: F401
+from app.charge_challans import models as _charge_challans_models  # noqa: F401
 from app.paperfiles import models as _paperfiles_models  # noqa: F401
 from app.alumni import models as _alumni_models  # noqa: F401
 from app.mentoring import models as _mentoring_models  # noqa: F401

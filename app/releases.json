@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.0.5",
+    "date": "2026-12-04",
+    "title": "Hostel, mess and transport challans",
+    "summary": "Each month's hostel, mess and transport charges now come on one challan per student, due on the 10th with no late fee. It is payable at any bank through 1Bill, or at the accounts counter.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Students and parents",
+        "text": "My Fees → Hostel / transport challans: one challan a month with its consumer number, what is still due and the due date (the 10th). Print it for the bank, or pay through 1Bill at any bank or app. You are told when it is ready."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Monthly charges → Challans: each month's challans with what is still due. \"Paid at the counter…\" pays every charge on a challan, each with its own receipt (cash, bank deposit slip, transfer or cheque). A charge paid on its own under Fines comes off its challan, and a challan with nothing left is closed."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Approving a hostel or transport month makes the challans. Hostel and transport approved separately go on the same challan while it is unpaid. A month approved after the 10th is due a week later. Charges added before this update stay payable at the counter as before."
+      }
+    ]
+  },
+  {
     "version": "2.0.4",
     "date": "2026-12-04",
     "title": "Half-day leave and short leave for staff",

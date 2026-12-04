@@ -14,5 +14,13 @@
   <div class="table-scroll"><table class="dash-table"><thead><tr><th>Roll no.</th><th>Student</th><th>Charge</th><th class="num">Amount</th><th></th></tr></thead><tbody id="mc-lines"></tbody></table></div>
   <div class="decision-bar" id="mc-actions"><button type="button" class="role-btn" id="mc-approve">Approve and add to dues</button> <button type="button" class="role-btn secondary-btn" id="mc-discard">Send back…</button></div>
 </section>
+<section class="sh-card" id="cc-admin" hidden>
+  <h2 class="panel-title">Challans</h2>
+  <p class="panel-hint">Approving a month puts each student's charges on one challan for the month (hostel, mess and transport together), due on the 10th, with no late fee. Students pay at the bank through 1Bill or here at the counter. A charge paid on its own (Fines) comes off its challan.</p>
+  <div class="toolbar"><label class="field-label-sm" for="cc-month">Month</label><input id="cc-month" class="text-input" type="month" />
+    <label class="field-label-sm" for="cc-status">Show</label><select id="cc-status" class="text-input"><option value="PENDING">Unpaid</option><option value="">All</option><option value="PAID">Paid</option><option value="CLOSED">Closed</option></select></div>
+  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Roll no.</th><th>Student</th><th>Consumer number</th><th class="num">Still due</th><th>Due date</th><th>Status</th><th></th></tr></thead><tbody id="cc-admin-body"></tbody></table></div>
+  <p class="empty-state" id="cc-admin-empty" hidden>No challans.</p>
+</section>
 {% endblock %}
-{% block extra_scripts %}<script src="/static/js/monthly-charges.js"></script>{% endblock %}
+{% block extra_scripts %}<script src="/static/js/monthly-charges.js"></script><script src="/static/js/charge-challans.js"></script>{% endblock %}
