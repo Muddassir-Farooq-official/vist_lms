@@ -369,11 +369,42 @@ class TimekeepingService:
             row.check_out_at, row.out_marked_by = moment.astimezone(timezone.utc), actor_id
         else:
             raise BusinessRuleViolationError("Choose in or out.")
+        was = (row.late_minutes or 0, row.early_minutes or 0)
         self._recompute(row)
         await self.session.flush()
+        await self._late_alert(emp, row, was)
         await self.audit.log(actor_user_id=actor_id, action=f"timekeeping.marked_{action.lower()}", entity_type="staff_attendance", entity_id=row.id,
                              metadata={"employee": emp.employee_code, "at": moment.strftime("%Y-%m-%d %H:%M"), "late_minutes": row.late_minutes, "early_minutes": row.early_minutes})
         return (await self.board(day=today, q=None, employee_ids=[emp.id]))[0]
+
+    async def _late_alert(self, emp: Employee, row: StaffAttendance, was: tuple[int, int]) -> None:
+        """Tell the person the same day they were marked late or left early (not for earlier days, e.g. a month's
+        biometric file), with how many late / early marks they have this month and what that costs."""
+        if row.work_date != now_local().date() or emp.user_id is None:
+            return
+        late = (row.late_minutes or 0) > 0 and was[0] == 0
+        early = (row.early_minutes or 0) > 0 and was[1] == 0
+        if not (late or early):
+            return
+        from app.notifications.models import NotificationCategory
+        from app.notifications.service import create_notification
+
+        first = row.work_date.replace(day=1)
+        marks = (await self.session.execute(select(func.count()).select_from(StaffAttendance).where(
+            StaffAttendance.employee_id == emp.id, StaffAttendance.work_date >= first, StaffAttendance.work_date <= row.work_date,
+            StaffAttendance.excused.is_(False), (StaffAttendance.late_minutes > 0) | (StaffAttendance.early_minutes > 0)))).scalar_one()
+        what = f"late today ({row.late_minutes} min)" if late else f"leaving early today ({row.early_minutes} min)"
+        per = int(settings.payroll_late_marks_per_day or 0)
+        rule = (f" Every {per} late / early marks cost one day's pay ({marks % per or per} of {per} towards the next)."
+                if per and settings.payroll_attendance_deductions else "")
+        await create_notification(self.session, user_id=emp.user_id, category=NotificationCategory.PAYROLL,
+                                  title=f"Marked {what}", message=f"{marks} late / early mark{'s' if marks != 1 else ''} this month.{rule} "
+                                  "If this is wrong, ask the administration to correct it.", link=await self._pay_link(emp.user_id))
+
+    async def _pay_link(self, user_id) -> str:
+        from app.payroll.service import PayrollService
+
+        return await PayrollService(self.session)._link_for(user_id)
 
     async def undo(self, employee_id: uuid.UUID, *, actor_id: uuid.UUID, admin: bool) -> dict:
         """Take back today's latest mark: your own within 10 minutes (the administration any time)."""
@@ -426,8 +457,10 @@ class TimekeepingService:
         if data.get("note") is not None:
             row.note = data["note"].strip() or None
         row.source = "CORRECTED"
+        was = (row.late_minutes or 0, row.early_minutes or 0)
         self._recompute(row)
         await self.session.flush()
+        await self._late_alert(emp, row, was)
         await self.audit.log(actor_user_id=actor_id, action="timekeeping.day_corrected", entity_type="staff_attendance", entity_id=row.id, before=before,
                              after=self._audit_view(row), metadata={"employee": emp.employee_code, "day": str(day)})
         return (await self.board(day=day, q=None, employee_ids=[emp.id]))[0]
@@ -528,7 +561,11 @@ class TimekeepingService:
                 row.check_in_at = at_local(day, tin).astimezone(timezone.utc)
                 row.check_out_at = at_local(day, tout).astimezone(timezone.utc) if tout else None
                 row.source = "IMPORTED"
+                was = (row.late_minutes or 0, row.early_minutes or 0)
                 self._recompute(row)
+                if day == now_local().date():
+                    await self.session.flush()
+                    await self._late_alert(emp, row, was)
         if not dry_run:
             await self.session.flush()
             await self.audit.log(actor_user_id=actor_id, action="timekeeping.imported", entity_type="staff_attendance", entity_id=None, metadata={"rows": ok, "errors": len(errors)})
