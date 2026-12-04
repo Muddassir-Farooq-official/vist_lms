@@ -86,3 +86,42 @@ def casual_allowance(allowed, absent_dates: list[date] | None, absent_days, mont
     else:
         eligible = Decimal(0)
     return max(Decimal(0), min(eligible, allowed))
+
+
+# FBR salaried slabs, tax year 2027 (1 Jul 2026 - 30 Jun 2027): (yearly taxable income from, fixed tax, % on the amount above).
+# Used when no slabs are saved; the institute edits its own copy in Payroll -> Income tax.
+DEFAULT_TAX_SLABS = [(Decimal(0), Decimal(0), Decimal(0)), (Decimal(600_000), Decimal(0), Decimal(1)), (Decimal(1_200_000), Decimal(6_000), Decimal(11)),
+                     (Decimal(2_200_000), Decimal(116_000), Decimal(20)), (Decimal(3_200_000), Decimal(316_000), Decimal(25)),
+                     (Decimal(4_100_000), Decimal(541_000), Decimal(29)), (Decimal(5_600_000), Decimal(976_000), Decimal(32)),
+                     (Decimal(7_000_000), Decimal(1_424_000), Decimal(35))]
+
+
+def yearly_tax(income, slabs) -> Decimal:
+    """Tax on a yearly taxable income: the highest slab it reaches, its fixed tax plus its % of the amount above it."""
+    income = Decimal(str(income))
+    if income <= 0:
+        return Decimal(0)
+    best = None
+    for frm, fixed, rate in sorted(slabs, key=lambda s: Decimal(str(s[0]))):
+        if income > Decimal(str(frm)):
+            best = (Decimal(str(frm)), Decimal(str(fixed)), Decimal(str(rate)))
+    if best is None:
+        return Decimal(0)
+    frm, fixed, rate = best
+    return q2(fixed + (income - frm) * rate / 100)
+
+
+def monthly_tax(regular, irregular, slabs) -> Decimal:
+    """Income tax for one month's pay: the regular pay (basic + taxable allowances, less absence / late / unpaid days) is
+    taxed as if earned for 12 months, a twelfth of that year's tax; one-off pay (bonuses, class covers, additions) is
+    taxed at what it adds to the year's tax, not multiplied by 12."""
+    yearly = max(Decimal(0), Decimal(str(regular))) * 12
+    extra = max(Decimal(0), Decimal(str(irregular)))
+    base = yearly_tax(yearly, slabs)
+    return q2(base / 12 + (yearly_tax(yearly + extra, slabs) - base))
+
+
+def tax_year(day: date) -> tuple[date, date]:
+    """Pakistan's tax year: 1 July - 30 June. Tax year 2027 = 1 Jul 2026 - 30 Jun 2027."""
+    start = date(day.year if day.month >= 7 else day.year - 1, 7, 1)
+    return start, date(start.year + 1, 6, 30)

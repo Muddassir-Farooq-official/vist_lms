@@ -204,6 +204,10 @@ POLICY: tuple[Policy, ...] = (
            "Paid sick leave per calendar year, given through leave applications. Beyond it, leave can be approved as unpaid."),
     Policy("payroll_casual_leaves_teacher", "Casual leaves per month: teachers", "Payroll", int, 0, 10,
            "Set it to 0 to deduct every absence."),
+    Policy("payroll_income_tax", "Deduct income tax on salary (1 = yes, 0 = no)", "Payroll", int, 0, 1,
+           "Off until you turn it on. Uses the tax slabs and each person's tax setting in Payroll -> Income tax: basic plus taxable "
+           "allowances, less absence and late deductions, taxed as a twelfth of the year's tax; bonuses at what they add. "
+           "Remove any income tax you added by hand as a deduction item first, or it is taken twice."),
     Policy("payroll_probation_months", "Probation after joining (months): no casual leave", "Payroll", int, 0, 24,
            "During probation every absence is deducted and casual leave cannot be applied for. Counted from the joining date "
            "(joined 15 September, 3 months: casual leave from 15 December). 0 = no probation."),

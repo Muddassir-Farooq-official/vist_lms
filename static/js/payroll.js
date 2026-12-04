@@ -32,6 +32,10 @@
       html += '<div class="cc-note warn"><strong>Staff attendance changed after this payroll was worked out</strong><span>' + who + ". " +
         (d.status === "DRAFT" ? "Press <strong>Recalculate</strong> to include it." : "It is taken in next month's payroll.") + "</span></div>";
     }
+    if ((d.double_tax || []).length && d.status !== "PAID" && d.status !== "CANCELLED") {
+      html += '<div class="cc-note warn"><strong>Income tax may be taken twice</strong><span>' + d.double_tax.map(esc).join(", ") +
+        " also have a tax deduction added by hand (Allowances &amp; deductions). Switch that item off, or set them to a fixed amount in Income tax.</span></div>";
+    }
     const nm = d.no_marks || [];
     if (nm.length && d.status !== "PAID" && d.status !== "CANCELLED") {
       html += '<div class="cc-note warn"><strong>No attendance marks this month: every working day counted absent</strong><span>' + nm.map(esc).join(", ") +
@@ -227,7 +231,7 @@
     const r = await VA.fetchJson(API + "/items?employee_id=" + itemEmployee.id);
     if (!r.ok) return;
     $("it-body").innerHTML = r.body.map(function (i) {
-      return "<tr><td><strong>" + esc(i.name) + "</strong></td><td>" + (i.kind === "ALLOWANCE" ? "Allowance" : "Deduction") + "</td><td>" + (i.calc === "PERCENT_OF_BASE" ? i.value + "% of basic" : "Fixed") + '</td><td class="num"><b>' + (i.calc === "PERCENT_OF_BASE" ? money(itemEmployee.base_salary * i.value / 100) : money(i.value)) + '</b></td><td><label class="check-row"><input type="checkbox" data-item="' + i.id + '"' + (i.is_active ? " checked" : "") + " /> <span>" + (i.is_active ? "On" : "Off") + "</span></label></td></tr>";
+      return "<tr><td><strong>" + esc(i.name) + "</strong></td><td>" + (i.kind === "ALLOWANCE" ? "Allowance" : "Deduction") + "</td><td>" + (i.calc === "PERCENT_OF_BASE" ? i.value + "% of basic" : "Fixed") + (i.tax_free ? " \u00b7 not taxed" : "") + '</td><td class="num"><b>' + (i.calc === "PERCENT_OF_BASE" ? money(itemEmployee.base_salary * i.value / 100) : money(i.value)) + '</b></td><td><label class="check-row"><input type="checkbox" data-item="' + i.id + '"' + (i.is_active ? " checked" : "") + " /> <span>" + (i.is_active ? "On" : "Off") + "</span></label></td></tr>";
     }).join("") || '<tr><td colspan="5" class="cc-meta">No allowances or deductions yet.</td></tr>';
     $("it-body").querySelectorAll("input[data-item]").forEach(function (c) {
       c.addEventListener("change", async function () { const x = await VA.fetchJson(API + "/items/" + c.getAttribute("data-item"), json("PATCH", { is_active: c.checked })); if (x.ok) loadItems(); else VA.toast(msg(x.body, "Could not change it."), "error"); });
@@ -239,9 +243,9 @@
     if (!itemEmployee) return fail("it-error", "Choose the employee first.");
     if ($("it-name").value.trim().length < 2) return fail("it-error", "Give it a name.");
     if (!($("it-value").value > 0)) return fail("it-error", "Enter the amount or percentage.");
-    const r = await VA.fetchJson(API + "/items", json("POST", { employee_id: itemEmployee.id, kind: $("it-kind").value, name: $("it-name").value.trim(), calc: $("it-calc").value, value: $("it-value").value }));
+    const r = await VA.fetchJson(API + "/items", json("POST", { employee_id: itemEmployee.id, kind: $("it-kind").value, name: $("it-name").value.trim(), calc: $("it-calc").value, value: $("it-value").value, tax_free: $("it-kind").value === "ALLOWANCE" && $("it-taxfree").checked }));
     if (!r.ok) return fail("it-error", msg(r.body, "Could not add it."));
-    $("it-name").value = ""; $("it-value").value = ""; VA.toast("Added."); loadItems();
+    $("it-name").value = ""; $("it-value").value = ""; $("it-taxfree").checked = false; VA.toast("Added."); loadItems();
   });
 
   // ------------------------------------------------------------------ advances
@@ -343,6 +347,76 @@
     });
   }
   document.querySelectorAll('.portal-tab[data-tab="security"]').forEach(function (t) { t.addEventListener("click", loadSecurity); });
+
+  // ------------------------------------------------------------------ income tax
+  async function loadTax() {
+    const r = await VA.fetchJson(API + "/tax");
+    if (!r.ok) return;
+    const t = r.body;
+    $("tx-status").innerHTML = t.enabled ? "<b>On.</b> Income tax is deducted on payslips by the slabs below. Turn it off in Settings &rarr; Payroll &rarr; Income tax."
+      : "<b>Off.</b> Nothing is deducted. Turn it on in Settings &rarr; Payroll &rarr; Income tax, after removing any income tax added by hand as a deduction.";
+    slabRows(t.slabs);
+    const tb = $("tx-people"); tb.innerHTML = "";
+    t.people.forEach(function (p) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td><strong>" + esc(p.name) + "</strong><small>" + esc(p.employee_code) + "</small></td><td>" + (p.mode === "EXEMPT" ? "Not taxed" : "Fixed " + money(p.fixed) + " a month") + '</td><td class="row-actions"></td>';
+      if (isApprover) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "role-btn small-btn secondary-btn"; b.textContent = "Use the slabs";
+        b.addEventListener("click", function () { setTax(p.employee_id, "AUTO", null); });
+        tr.lastElementChild.appendChild(b);
+      }
+      tb.appendChild(tr);
+    });
+    if (!t.people.length) tb.innerHTML = '<tr><td colspan="3" class="cc-meta">Everyone is taxed by the slabs.</td></tr>';
+    const y = new Date(t.tax_year.end).getFullYear();
+    $("tc-year").innerHTML = [y, y - 1, y - 2].map(function (v) { return '<option value="' + v + '">Tax year ' + v + " (Jul " + (v - 1) + " \u2013 Jun " + v + ")</option>"; }).join("");
+    document.querySelectorAll("[data-approve-only]").forEach(function (x) { x.hidden = !isApprover; });
+  }
+  function slabRows(slabs) {
+    $("tx-slabs").innerHTML = slabs.map(function (s) {
+      const ro = isApprover ? "" : " readonly";
+      return '<tr><td class="num"><input class="text-input" type="number" min="0" step="1" value="' + s.from_amount + '"' + ro + ' /></td><td class="num"><input class="text-input" type="number" min="0" step="1" value="' + s.fixed_tax +
+        '"' + ro + ' /></td><td class="num"><input class="text-input" type="number" min="0" max="100" step="0.01" value="' + s.rate + '"' + ro + " /></td><td>" + (isApprover ? '<button type="button" class="role-btn small-btn secondary-btn" data-del>Remove</button>' : "") + "</td></tr>";
+    }).join("");
+    $("tx-slabs").querySelectorAll("[data-del]").forEach(function (b) { b.addEventListener("click", function () { b.closest("tr").remove(); }); });
+  }
+  async function setTax(id, mode, fixed) {
+    const r = await VA.fetchJson(API + "/tax/employees/" + id, json("PUT", { mode: mode, fixed: fixed }));
+    if (!r.ok) return VA.toast(msg(r.body, "Could not save it."), "error");
+    VA.toast("Saved. It applies when a draft payroll is recalculated."); loadTax();
+  }
+  $("tx-row").addEventListener("click", function () {
+    const cur = Array.prototype.map.call($("tx-slabs").querySelectorAll("tr"), function (tr) { const i = tr.querySelectorAll("input"); return { from_amount: i[0].value, fixed_tax: i[1].value, rate: i[2].value }; });
+    cur.push({ from_amount: "", fixed_tax: "", rate: "" }); slabRows(cur);
+  });
+  $("tx-save").addEventListener("click", async function () {
+    $("tx-error").hidden = true;
+    const slabs = Array.prototype.map.call($("tx-slabs").querySelectorAll("tr"), function (tr) { const i = tr.querySelectorAll("input"); return { from_amount: Number(i[0].value || 0), fixed_tax: Number(i[1].value || 0), rate: Number(i[2].value || 0) }; });
+    const r = await VA.fetchJson(API + "/tax/slabs", json("PUT", { slabs: slabs }));
+    if (!r.ok) return fail("tx-error", msg(r.body, "Could not save the slabs."));
+    VA.toast("Slabs saved. They apply when a draft payroll is recalculated."); loadTax();
+  });
+  let taxEmployee = null;
+  picker($("tx-emp"), $("tx-emp-list"), function (e) {
+    taxEmployee = e; $("tx-set").hidden = !e;
+    if (e) { $("tx-who").textContent = e.name; $("tx-mode").value = "EXEMPT"; $("tx-fixed").value = ""; $("tx-fixed").disabled = true; }
+  });
+  $("tx-mode").addEventListener("change", function () { $("tx-fixed").disabled = $("tx-mode").value !== "FIXED"; });
+  $("tx-set-save").addEventListener("click", function () {
+    if (!taxEmployee) return;
+    const fixed = $("tx-mode").value === "FIXED" ? Number($("tx-fixed").value) : null;
+    if ($("tx-mode").value === "FIXED" && !(fixed > 0)) return VA.toast("Enter the fixed monthly tax.", "error");
+    setTax(taxEmployee.id, $("tx-mode").value, fixed);
+    taxEmployee = null; $("tx-set").hidden = true; $("tx-emp").value = "";
+  });
+  let certEmployee = null;
+  function certLink() {
+    $("tc-pdf").hidden = !certEmployee;
+    if (certEmployee) { $("tc-pdf").href = API + "/tax/certificate/" + certEmployee.id + ".pdf?year=" + $("tc-year").value; $("tc-pdf").setAttribute("data-download", "tax-certificate-" + certEmployee.employee_code + "-" + $("tc-year").value + ".pdf"); }
+  }
+  picker($("tc-emp"), $("tc-emp-list"), function (e) { certEmployee = e; certLink(); });
+  $("tc-year").addEventListener("change", certLink);
+  document.querySelectorAll('.portal-tab[data-tab="tax"]').forEach(function (t) { t.addEventListener("click", loadTax); });
 
   document.addEventListener("vistadmin:ready", async function () {
     const me = await VA.fetchJson("/api/v1/auth/me", { quiet: true });

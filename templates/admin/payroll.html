@@ -13,6 +13,7 @@
   <button class="portal-tab" data-tab="security" role="tab" aria-selected="false"><span>Security deposits</span></button>
   <button class="portal-tab" data-tab="visiting" role="tab" aria-selected="false"><span>Visiting faculty</span></button>
   <button class="portal-tab" data-tab="clearance" role="tab" aria-selected="false"><span>Pay clearance</span></button>
+  <button class="portal-tab" data-tab="tax" role="tab" aria-selected="false"><span>Income tax</span></button>
 </div>
 
 <div class="portal-tab-panel" data-tab-panel="runs">
@@ -38,6 +39,7 @@
         <div class="form-field"><label for="it-name">Name</label><input id="it-name" class="text-input" maxlength="80" placeholder="e.g. House rent, Provident fund" /></div>
         <div class="form-field"><label for="it-calc">Worked out as</label><select id="it-calc" class="select-input"><option value="FIXED">A fixed amount (Rs.)</option><option value="PERCENT_OF_BASE">A percentage of basic salary (%)</option></select></div>
         <div class="form-field"><label for="it-value">Value</label><input id="it-value" class="text-input" type="number" min="0.01" step="0.01" /></div>
+        <label class="check-row two-span" id="it-taxfree-wrap"><input type="checkbox" id="it-taxfree" /> <span>Not taxed <small class="field-hint">Only matters when income tax is on: this allowance is left out of taxable pay.</small></span></label>
         <p id="it-error" class="dash-alert error two-span" hidden></p>
         <div class="form-actions two-span"><button type="button" class="role-btn" id="it-add" data-need="payroll.manage">Add to this employee's pay</button></div>
       </form>
@@ -91,6 +93,40 @@
   </section>
 </div>
 
+<div class="portal-tab-panel" data-tab-panel="tax" hidden>
+  <section class="sh-card">
+    <h2>Income tax on salary</h2>
+    <p class="panel-hint" id="tx-status"></p>
+    <p class="panel-hint">Taxable pay is basic plus allowances (except those marked Not taxed), less absence, late and unpaid-day deductions. Each month takes a twelfth of the year's tax on that pay; a bonus, class cover or addition is taxed at what it adds to the year. Press Recalculate on a draft to apply a change.</p>
+  </section>
+  <section class="sh-card">
+    <h2>Tax slabs (yearly taxable income)</h2>
+    <p class="panel-hint">Pre-filled with the FBR salaried slabs for tax year 2027 (July 2026 &ndash; June 2027). Change them when the budget does. On income above &ldquo;From&rdquo;: the fixed tax plus the rate on the amount above it.</p>
+    <div class="table-scroll"><table class="tk-table"><thead><tr><th class="num">From (Rs. a year)</th><th class="num">Fixed tax (Rs.)</th><th class="num">Rate on the amount above (%)</th><th></th></tr></thead><tbody id="tx-slabs"></tbody></table></div>
+    <p id="tx-error" class="dash-alert error" hidden></p>
+    <div class="form-actions" data-approve-only hidden><button type="button" class="role-btn secondary-btn small-btn" id="tx-row">Add a slab</button> <button type="button" class="role-btn" id="tx-save">Save the slabs</button></div>
+  </section>
+  <section class="sh-card">
+    <h2>People taxed differently</h2>
+    <p class="panel-hint">Everyone else is taxed by the slabs. Set someone as not taxed (e.g. tax deducted by another employer) or to a fixed amount a month.</p>
+    <div class="form-field" data-approve-only hidden><label for="tx-emp">Employee</label><input id="tx-emp" class="text-input" type="search" placeholder="Search by name or employee code&hellip;" autocomplete="off" /><div id="tx-emp-list" class="picker-list"></div></div>
+    <div class="form-grid two-col" id="tx-set" hidden>
+      <div class="form-field"><label for="tx-mode">Income tax for <span id="tx-who"></span></label><select id="tx-mode" class="select-input"><option value="EXEMPT">Not taxed</option><option value="FIXED">A fixed amount a month</option></select></div>
+      <div class="form-field"><label for="tx-fixed">Amount (Rs. a month)</label><input id="tx-fixed" class="text-input" type="number" min="1" step="1" /></div>
+      <div class="form-actions two-span"><button type="button" class="role-btn" id="tx-set-save">Save</button></div>
+    </div>
+    <div class="table-scroll"><table class="tk-table"><thead><tr><th>Employee</th><th>Income tax</th><th></th></tr></thead><tbody id="tx-people"></tbody></table></div>
+  </section>
+  <section class="sh-card">
+    <h2>Yearly certificate</h2>
+    <p class="panel-hint">Salary paid and income tax deducted in a tax year (July &ndash; June), month by month, from paid payrolls. Staff can download their own from their pay page.</p>
+    <div class="form-grid two-col">
+      <div class="form-field"><label for="tc-emp">Employee</label><input id="tc-emp" class="text-input" type="search" placeholder="Search by name or employee code&hellip;" autocomplete="off" /><div id="tc-emp-list" class="picker-list"></div></div>
+      <div class="form-field"><label for="tc-year">Tax year</label><select id="tc-year" class="select-input"></select></div>
+    </div>
+    <p><a class="role-btn small-btn" id="tc-pdf" href="#" hidden data-download="tax-certificate.pdf" data-label="PDF">Download the certificate</a></p>
+  </section>
+</div>
 <div class="portal-tab-panel" data-tab-panel="clearance" hidden>
   <section class="sh-card">
     <h2 class="panel-title">Pay clearance: who is clear to be paid</h2>

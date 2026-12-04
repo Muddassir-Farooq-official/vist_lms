@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.0.0",
+    "date": "2026-12-04",
+    "title": "Income tax on salary (optional)",
+    "summary": "Payroll can now deduct income tax on salary by the FBR slabs. It is off until you turn it on in Settings → Payroll, and the slabs, each person's tax and tax-free allowances can all be customised. A yearly salary and tax certificate is added for staff.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Accounts and administration",
+        "text": "Payroll → Income tax: the tax slabs (pre-filled with the FBR salaried slabs for tax year 2027, July 2026 – June 2027, editable when the budget changes), and people taxed differently: not taxed, or a fixed amount a month."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "When turned on (Settings → Payroll → Income tax), each payslip gets an \"Income tax\" deduction: basic plus taxable allowances, less absence, late and unpaid-day deductions, taxed as a twelfth of the year's tax; a bonus, class cover or addition is taxed at what it adds to the year. Allowances can be marked \"Not taxed\" in Allowances & deductions."
+      },
+      {
+        "kind": "improved",
+        "for": "Accounts",
+        "text": "A payroll draft warns if someone also has a tax deduction added by hand, so tax is not taken twice."
+      },
+      {
+        "kind": "new",
+        "for": "Staff",
+        "text": "My payslips → \"Salary & tax certificate\": salary paid and income tax deducted from July to June, month by month, as a PDF for your tax return. The accounts office can download it for anyone from Payroll → Income tax."
+      }
+    ]
+  },
+  {
     "version": "1.99.0",
     "date": "2026-12-04",
     "title": "Date-range timings (e.g. Ramadan or winter timing)",

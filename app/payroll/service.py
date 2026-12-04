@@ -112,7 +112,7 @@ class PayrollService:
         if employee_id:
             stmt = stmt.where(EmployeePayItem.employee_id == employee_id)
         return [{"id": i.id, "employee_id": e.id, "employee_name": f"{e.first_name} {e.last_name}", "employee_code": e.employee_code, "kind": i.kind, "name": i.name, "calc": i.calc,
-                 "value": _f(i.value), "is_active": i.is_active, "valid_from": i.valid_from, "valid_until": i.valid_until} for i, e in (await self.session.execute(stmt.limit(1000))).all()]
+                 "value": _f(i.value), "is_active": i.is_active, "valid_from": i.valid_from, "valid_until": i.valid_until, "tax_free": bool(i.tax_free)} for i, e in (await self.session.execute(stmt.limit(1000))).all()]
 
     @staticmethod
     def _check_item(calc: PayItemCalc, value, valid_from, valid_until) -> None:
@@ -424,6 +424,7 @@ class PayrollService:
         else:
             earn.append((LineKind.EARNING, "BASE", "Basic salary" + (f" ({payable} of {dim} days)" if payable < dim else ""), rules.prorate(base, payable, dim), None))
         items = (await self.session.execute(select(EmployeePayItem).where(EmployeePayItem.employee_id == emp.id, EmployeePayItem.is_active.is_(True)).order_by(EmployeePayItem.name))).scalars().all()
+        tax_free = Decimal(0)                               # allowances not counted for income tax
         for it in items:
             if (it.valid_from and it.valid_from > rules.month_end(month)) or (it.valid_until and it.valid_until < rules.month_start(month)):
                 continue
@@ -432,6 +433,8 @@ class PayrollService:
                 amt = rules.prorate(amt, payable, dim) if it.kind == PayItemKind.ALLOWANCE else amt
             label = it.name + (f" ({float(it.value):g}% of basic)" if it.calc == PayItemCalc.PERCENT_OF_BASE else "")
             (earn if it.kind == PayItemKind.ALLOWANCE else ded).append((LineKind.EARNING if it.kind == PayItemKind.ALLOWANCE else LineKind.DEDUCTION, "ALLOWANCE" if it.kind == PayItemKind.ALLOWANCE else "DEDUCTION", label, amt, None))
+            if it.kind == PayItemKind.ALLOWANCE and getattr(it, "tax_free", False):
+                tax_free += amt
         for b in await self._bonuses_for(emp.id, month, run.id):
             earn.append((LineKind.EARNING, "BONUS", f"Bonus: {b.reason}", rules.q2(b.amount), b.id))
         from app.teaching.service import covers_payable    # classes taken for an absent teacher (Attendance -> Teachers)
@@ -480,6 +483,9 @@ class PayrollService:
             take = min(rules.q2(Decimal(str(base)) * pct / 100), rules.q2(base) - held)
             if take > 0:
                 ded.append((LineKind.DEDUCTION, "SECURITY", f"Security deposit ({float(pct):g}% of basic): Rs. {float(held + take):,.0f} of Rs. {float(base):,.0f} held after this", take, None))
+        tax = await self._income_tax(setting, earn, ded, tax_free)
+        if tax is not None:
+            ded.append(tax)
         gross = sum((l[3] for l in earn), Decimal(0))
         available = gross - sum((l[3] for l in ded), Decimal(0))
         advances = (await self.session.execute(select(SalaryAdvance).where(SalaryAdvance.employee_id == emp.id, SalaryAdvance.status == AdvanceStatus.ACTIVE).order_by(SalaryAdvance.granted_on))).scalars().all()
@@ -492,6 +498,106 @@ class PayrollService:
             self.session.add(PayslipLine(payslip_id=slip.id, position=n, kind=kind, source=source, label=label, amount=amount, ref_id=ref))
         slip.gross, slip.deductions = gross, sum((l[3] for l in ded), Decimal(0))
         slip.net = gross - slip.deductions
+
+    REGULAR = ("BASE", "ALLOWANCE", "LECTURES")             # pay earned every month, taxed as a twelfth of the year
+    PAY_CUTS = ("ABSENT", "LATE", "LATE_ABSENT", "UNPAID", "UNPAID_LEAVE", "NOTICE", "LECTURE_MISSED", "LECTURE_COVERED", "LECTURE_OFFICE")
+
+    async def tax_slabs(self) -> list[tuple[Decimal, Decimal, Decimal]]:
+        from app.payroll.models import IncomeTaxSlab
+
+        rows = (await self.session.execute(select(IncomeTaxSlab).order_by(IncomeTaxSlab.from_amount))).scalars().all()
+        return [(Decimal(str(r.from_amount)), Decimal(str(r.fixed_tax)), Decimal(str(r.rate))) for r in rows] or list(rules.DEFAULT_TAX_SLABS)
+
+    async def _income_tax(self, setting, earn: list, ded: list, tax_free: Decimal):
+        """The income tax line for a payslip, or None (turned off, exempt, or nothing to tax)."""
+        if not settings.payroll_income_tax:
+            return None
+        mode = (getattr(setting, "tax_mode", None) or "AUTO") if setting is not None else "AUTO"
+        if mode == "EXEMPT":
+            return None
+        if mode == "FIXED":
+            amt = rules.q2(Decimal(str(getattr(setting, "tax_fixed", None) or 0)))
+            return (LineKind.DEDUCTION, "TAX", "Income tax (fixed amount)", amt, None) if amt > 0 else None
+        regular = sum((l[3] for l in earn if l[1] in self.REGULAR), Decimal(0)) - tax_free \
+            - sum((l[3] for l in ded if l[1] in self.PAY_CUTS), Decimal(0))
+        one_off = sum((l[3] for l in earn if l[1] not in self.REGULAR), Decimal(0)) \
+            - sum((l[3] for l in ded if l[1] == "ADJUSTMENT"), Decimal(0))
+        amt = rules.monthly_tax(regular, one_off, await self.tax_slabs())
+        if amt <= 0:
+            return None
+        taxable = max(Decimal(0), regular) + max(Decimal(0), one_off)
+        return (LineKind.DEDUCTION, "TAX", f"Income tax (FBR slabs, on Rs. {float(taxable):,.0f} taxable this month)", amt, None)
+
+    # ------------------------------------------------------------------ income tax: slabs, each person's setting, certificate
+    async def tax_overview(self) -> dict:
+        from app.payroll.models import IncomeTaxSlab
+
+        rows = (await self.session.execute(select(IncomeTaxSlab).order_by(IncomeTaxSlab.from_amount))).scalars().all()
+        slabs = [{"from_amount": _f(r.from_amount), "fixed_tax": _f(r.fixed_tax), "rate": _f(r.rate)} for r in rows] or \
+            [{"from_amount": float(a), "fixed_tax": float(f), "rate": float(r)} for a, f, r in rules.DEFAULT_TAX_SLABS]
+        people = (await self.session.execute(select(EmployeePayrollSetting, Employee).join(Employee, Employee.id == EmployeePayrollSetting.employee_id)
+                                             .where(EmployeePayrollSetting.tax_mode.in_(("EXEMPT", "FIXED"))).order_by(Employee.first_name))).all()
+        start, end = rules.tax_year(institute_today())
+        return {"enabled": bool(settings.payroll_income_tax), "slabs": slabs, "tax_year": {"start": start, "end": end, "label": f"Tax year {end.year}"},
+                "people": [{"employee_id": e.id, "name": f"{e.first_name} {e.last_name}", "employee_code": e.employee_code, "mode": s.tax_mode,
+                            "fixed": _f(s.tax_fixed) if s.tax_fixed is not None else None} for s, e in people]}
+
+    async def save_tax_slabs(self, slabs: list[dict], *, actor_id: uuid.UUID) -> dict:
+        from app.payroll.models import IncomeTaxSlab
+
+        clean = sorted(((Decimal(str(s["from_amount"])), Decimal(str(s["fixed_tax"])), Decimal(str(s["rate"]))) for s in slabs), key=lambda x: x[0])
+        if not clean or clean[0][0] != 0:
+            raise BusinessRuleViolationError("The first slab must start at 0 (the tax-free band, usually 0%).")
+        if len({c[0] for c in clean}) != len(clean):
+            raise BusinessRuleViolationError("Two slabs start at the same amount.")
+        if any(not (0 <= c[2] <= 100) or c[1] < 0 for c in clean):
+            raise BusinessRuleViolationError("A rate is between 0 and 100%, and the fixed tax cannot be below 0.")
+        before = (await self.tax_overview())["slabs"]
+        await self.session.execute(IncomeTaxSlab.__table__.delete())
+        for a, f, r in clean:
+            self.session.add(IncomeTaxSlab(from_amount=a, fixed_tax=f, rate=r))
+        await self.session.flush()
+        await self.audit.log(actor_user_id=actor_id, action="payroll.tax_slabs_saved", entity_type="income_tax_slabs", entity_id=None,
+                             before={"slabs": before}, after={"slabs": [[float(a), float(f), float(r)] for a, f, r in clean]})
+        return await self.tax_overview()
+
+    async def set_tax_mode(self, employee_id: uuid.UUID, mode: str, fixed, *, actor_id: uuid.UUID) -> dict:
+        emp = await self._employee(employee_id)
+        self._not_own_pay(emp, actor_id, "change the income tax")
+        if mode not in ("AUTO", "EXEMPT", "FIXED"):
+            raise BusinessRuleViolationError("Choose by the slabs, not taxed, or a fixed amount.")
+        if mode == "FIXED" and (fixed is None or Decimal(str(fixed)) <= 0):
+            raise BusinessRuleViolationError("Enter the fixed monthly tax.")
+        s = await self.session.get(EmployeePayrollSetting, employee_id)
+        if s is None:
+            s = EmployeePayrollSetting(employee_id=employee_id)
+            self.session.add(s)
+        before = {"mode": s.tax_mode, "fixed": _f(s.tax_fixed) if s.tax_fixed is not None else None}
+        s.tax_mode = None if mode == "AUTO" else mode
+        s.tax_fixed = Decimal(str(fixed)) if mode == "FIXED" else None
+        await self.session.flush()
+        await self.audit.log(actor_user_id=actor_id, action="payroll.tax_mode_set", entity_type="employee", entity_id=employee_id,
+                             before=before, after={"mode": mode, "fixed": float(fixed) if mode == "FIXED" else None})
+        return {"employee_id": employee_id, "mode": mode, "fixed": float(fixed) if mode == "FIXED" else None}
+
+    async def tax_certificate(self, employee_id: uuid.UUID, year_end: int | None = None) -> dict:
+        """Salary paid and income tax deducted in one tax year (1 July - 30 June), month by month, from paid payrolls."""
+        emp = await self._employee(employee_id)
+        if year_end is None:
+            year_end = rules.tax_year(institute_today())[1].year
+        start, end = date(year_end - 1, 7, 1), date(year_end, 6, 30)
+        rows = (await self.session.execute(select(Payslip, PayrollRun).join(PayrollRun, PayrollRun.id == Payslip.run_id).where(
+            Payslip.employee_id == employee_id, PayrollRun.status == S.PAID, PayrollRun.month >= start, PayrollRun.month <= end,
+            Payslip.held.is_(False) | Payslip.released_on.is_not(None)).order_by(PayrollRun.month))).all()
+        tax = {}
+        if rows:
+            for sid, amt in (await self.session.execute(select(PayslipLine.payslip_id, PayslipLine.amount).where(
+                    PayslipLine.payslip_id.in_([s.id for s, _ in rows]), PayslipLine.source == "TAX"))).all():
+                tax[sid] = tax.get(sid, Decimal(0)) + Decimal(str(amt))
+        months = [{"month": r.month, "label": r.month.strftime("%B %Y"), "gross": _f(s.gross), "tax": _f(tax.get(s.id, 0)), "net": _f(s.net)} for s, r in rows]
+        return {"employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}", "employee_code": emp.employee_code, "cnic": getattr(emp, "cnic", None),
+                "tax_year": year_end, "from": start, "to": end, "months": months,
+                "total_gross": round(sum(m["gross"] for m in months), 2), "total_tax": round(sum(m["tax"] for m in months), 2)}
 
     async def _totals(self, run: PayrollRun) -> None:
         slips = [s for s in await self._payslips(run.id) if not s.held]
@@ -899,6 +1005,13 @@ class PayrollService:
             row["attendance_changed"] = changed.get(row["employee_id"])
         out["attendance_changed"] = [{"employee_name": names[k], **v} for k, v in changed.items()]
         out["no_marks"] = [s.employee_name for s in slips if not s.attendance_override and (s.attendance_note or "").startswith(NO_MARKS)]
+        out["double_tax"] = []
+        if settings.payroll_income_tax and slips:
+            taxed = {s.employee_id for s in slips}
+            manual = (await self.session.execute(select(EmployeePayItem.employee_id).where(
+                EmployeePayItem.employee_id.in_(taxed), EmployeePayItem.is_active.is_(True), EmployeePayItem.kind == PayItemKind.DEDUCTION,
+                EmployeePayItem.name.ilike("%tax%")))).scalars().all()
+            out["double_tax"] = sorted({names[e] for e in manual if e in names})
         return out
 
     async def payslip_detail(self, payslip_id: uuid.UUID, *, viewer_user_id: uuid.UUID, can_view_all: bool) -> dict:

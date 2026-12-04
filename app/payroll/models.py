@@ -58,6 +58,8 @@ class EmployeePayItem(UUIDPKMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     valid_from: Mapped[date | None] = mapped_column(Date, nullable=True)
     valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # an allowance not counted for income tax (e.g. a conveyance or medical allowance the law exempts)
+    tax_free: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
 
 class SalaryAdvance(UUIDPKMixin, TimestampMixin, Base):
@@ -175,6 +177,20 @@ class EmployeePayrollSetting(TimestampMixin, Base):
     # Visiting faculty (employment type VISITING) with a rate are paid per lecture they take, not a monthly basic
     # (app/payroll/lectures.py). Empty = not paid per lecture.
     lecture_rate: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+    # Income tax on salary (when turned on in Settings -> Payroll): empty / AUTO = the slabs, EXEMPT = none, FIXED = tax_fixed a month
+    tax_mode: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    tax_fixed: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+
+
+class IncomeTaxSlab(UUIDPKMixin, TimestampMixin, Base):
+    """One band of the yearly salary tax table (FBR salaried slabs): on yearly taxable income above from_amount, fixed_tax
+    plus rate % of the amount above from_amount. Edited in Payroll -> Income tax when the budget changes them."""
+
+    __tablename__ = "income_tax_slabs"
+
+    from_amount: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, unique=True)
+    fixed_tax: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0)
+    rate: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False)
 
 
 class PayClearanceExcuse(UUIDPKMixin, TimestampMixin, Base):
