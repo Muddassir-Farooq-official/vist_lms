@@ -1,7 +1,7 @@
 [
   {
     "version": "1.99.0",
-    "date": "2026-12-03",
+    "date": "2026-12-04",
     "title": "Date-range timings (e.g. Ramadan or winter timing)",
     "summary": "Staff attendance → Timings → Date ranges: other arrival and leaving times between two dates, for the default, a job role or one person. The usual times come back by themselves.",
     "changes": [
