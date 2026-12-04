@@ -144,6 +144,9 @@ async def id_cards(payload: IdCardsIn, current_user: CurrentUser = Depends(issue
 
 @router.post("/students/{student_id}/certificates/{kind}", summary="Issue a bonafide, character or completion certificate (a PDF)")
 async def student_certificate(student_id: uuid.UUID, kind: str, override_reason: str | None = Form(default=None), current_user: CurrentUser = Depends(issue), db=Depends(get_db)) -> Response:
+    from app.students.permissions import assert_student_id_in_scope
+
+    await assert_student_id_in_scope(db, current_user, student_id)
     return await _certificate_pdf(await RecordsService(db).issue_student_certificate(student_id, kind, actor_id=current_user.id, override_reason=override_reason))
 
 
@@ -159,26 +162,41 @@ async def revoke(issued_id: uuid.UUID, payload: ReasonIn, current_user: CurrentU
 
 @router.get("/students/{student_id}/degree-audit", summary="A student's degree progress against their program")
 async def student_audit(student_id: uuid.UUID, current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> dict:
+    from app.students.permissions import assert_student_id_in_scope
+
+    await assert_student_id_in_scope(db, current_user, student_id)
     return await RecordsService(db).degree_audit(student_id)
+
+
+async def _in_scope(db, current_user, owner_type: str, owner_id) -> None:
+    """Someone limited to some programs (Access control) works only on those programs' students' files."""
+    if owner_type == "STUDENT":
+        from app.students.permissions import assert_student_id_in_scope
+
+        await assert_student_id_in_scope(db, current_user, owner_id)
 
 
 @router.get("/{owner_kind}/{owner_id}/clearance", summary="Anything still outstanding before this person can be cleared")
 async def clearance(owner_kind: OwnerKind, owner_id: uuid.UUID, current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> dict:
+    await _in_scope(db, current_user, OWNER[owner_kind], owner_id)
     return await RecordsService(db).clearance(OWNER[owner_kind], owner_id)
 
 
 @router.get("/{owner_kind}/{owner_id}/issued", summary="Certificates and cards issued to this person")
 async def issued(owner_kind: OwnerKind, owner_id: uuid.UUID, current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> list[dict]:
+    await _in_scope(db, current_user, OWNER[owner_kind], owner_id)
     return await RecordsService(db).issued_for(OWNER[owner_kind], owner_id)
 
 
 @router.get("/{owner_kind}/{owner_id}/documents", summary="Documents on file")
 async def documents(owner_kind: OwnerKind, owner_id: uuid.UUID, include_archived: bool = False, current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> list[dict]:
+    await _in_scope(db, current_user, OWNER[owner_kind], owner_id)
     return await RecordsService(db).list_documents(OWNER[owner_kind], owner_id, include_archived=include_archived)
 
 
 @router.get("/{owner_kind}/{owner_id}/documents/all.pdf", summary="Everything on this person's file as one PDF (cover page + every document)")
 async def documents_bundle(owner_kind: OwnerKind, owner_id: uuid.UUID, current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> Response:
+    await _in_scope(db, current_user, OWNER[owner_kind], owner_id)
     from app.core.clock import institute_now
     from app.records.bundle import build_bundle
 
@@ -193,12 +211,14 @@ async def documents_bundle(owner_kind: OwnerKind, owner_id: uuid.UUID, current_u
 
 @router.get("/{owner_kind}/{owner_id}/profile-files", summary="The photo and combined certificate PDF on this person's profile")
 async def profile_files(owner_kind: OwnerKind, owner_id: uuid.UUID, current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> dict:
+    await _in_scope(db, current_user, OWNER[owner_kind], owner_id)
     return await RecordsService(db).profile_files(OWNER[owner_kind], owner_id)
 
 
 @router.post("/{owner_kind}/{owner_id}/documents", status_code=201, summary="Add a document to someone's file")
 async def add_document(owner_kind: OwnerKind, owner_id: uuid.UUID, kind: str = Form(...), title: str | None = Form(default=None), file: UploadFile = File(...),
                        current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> dict:
+    await _in_scope(db, current_user, OWNER[owner_kind], owner_id)
     return await RecordsService(db).add_document(OWNER[owner_kind], owner_id, kind=kind, title=title, content=await file.read(MAX_ATTACHMENT_BYTES + 1), filename=file.filename or "file",
                                                  content_type=file.content_type, actor_id=current_user.id)
 
@@ -207,7 +227,9 @@ async def add_document(owner_kind: OwnerKind, owner_id: uuid.UUID, kind: str = F
 async def document_file(document_id: uuid.UUID, current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> Response:
     svc = RecordsService(db)
     d = await svc.document(document_id)
-    if Permissions.RECORDS_DOCUMENTS not in current_user.permissions:
+    if Permissions.RECORDS_DOCUMENTS in current_user.permissions:
+        await _in_scope(db, current_user, d.owner_type, d.owner_id)
+    else:
         try:
             own = await svc.owner_of_user(current_user.id)
         except ResourceNotFoundError:
@@ -223,11 +245,15 @@ async def document_file(document_id: uuid.UUID, current_user: CurrentUser = Depe
 
 @router.post("/documents/{document_id}/verify", summary="Mark a document as checked against the original")
 async def verify_document(document_id: uuid.UUID, current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> dict:
+    d = await RecordsService(db).document(document_id)
+    await _in_scope(db, current_user, d.owner_type, d.owner_id)
     return await RecordsService(db).verify_document(document_id, actor_id=current_user.id)
 
 
 @router.post("/documents/{document_id}/archive", summary="Archive a document (kept on record)")
 async def archive_document(document_id: uuid.UUID, payload: ReasonIn, current_user: CurrentUser = Depends(manage), db=Depends(get_db)) -> dict:
+    d = await RecordsService(db).document(document_id)
+    await _in_scope(db, current_user, d.owner_type, d.owner_id)
     return await RecordsService(db).archive_document(document_id, payload.reason, actor_id=current_user.id)
 
 # ------------------------------------------------------------------ certificates on request (app/records/requests.py)

@@ -514,6 +514,7 @@ class BonusOut(BaseModel):
     amount: float
     reason: str
     awarded_at: date
+    payroll_note: str | None = None          # where it goes: this month's draft now, or the next payroll
 
 
 class SalaryHistoryEntry(BaseModel):

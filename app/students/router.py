@@ -30,7 +30,7 @@ from app.core.storage import (
     save_uploaded_file,
 )
 from app.students.models import Student, StudentStatus
-from app.students.permissions import assert_can_view_student, assert_student_in_scope
+from app.students.permissions import assert_can_view_student, assert_program_in_scope, assert_student_id_in_scope, assert_student_in_scope
 from app.students.repository import StudentRepository
 from app.students.schemas import (
     AdvanceSemesterRequest,
@@ -253,6 +253,7 @@ async def admission_slip(
     temporary password ONLY while the account still has
     must_change_password=True (i.e. the student has not logged in yet) --
     afterwards the slip shows the username only, never a stale password."""
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     import html
 
     from fastapi.responses import HTMLResponse
@@ -325,6 +326,7 @@ async def update_student(
     current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
     db=Depends(get_db),
 ) -> StudentAdminDetail:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     student = await StudentService(db).update_student(student_id, payload, actor_id=current_user.id)
     return await _to_admin_detail(db, student)
 
@@ -337,6 +339,7 @@ async def correct_identity(
     current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
     db=Depends(get_db),
 ) -> StudentAdminDetail:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     student = await StudentService(db).correct_identity(student_id, payload, actor_id=current_user.id)
     return await _to_admin_detail(db, student)
 
@@ -348,6 +351,7 @@ async def change_status(
     current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
     db=Depends(get_db),
 ) -> StudentAdminDetail:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     student = await StudentService(db).change_status(
         student_id, new_status=payload.new_status, reason=payload.reason, actor_id=current_user.id, keep_future_fees=payload.keep_future_fees,
         may_undo=Roles.ADMIN in current_user.roles,
@@ -362,6 +366,7 @@ class MissedFeesIn(BaseModel):
 @router.get("/{student_id}/missed-fees", summary="Class fees assigned while this student was suspended, which they still do not have")
 async def missed_fees(student_id: uuid.UUID, current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
                       db=Depends(get_db)) -> list[dict]:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     from app.fees.status_rules import missed_while_suspended
 
     return await missed_while_suspended(db, student_id)
@@ -370,6 +375,7 @@ async def missed_fees(student_id: uuid.UUID, current_user: CurrentUser = Depends
 @router.post("/{student_id}/missed-fees", summary="Assign the fees they missed while suspended")
 async def assign_missed_fees(student_id: uuid.UUID, payload: MissedFeesIn,
                              current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)), db=Depends(get_db)) -> dict:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     from app.fees.status_rules import assign_missed
 
     return {"assigned": await assign_missed(db, student_id, payload.fee_structure_ids, actor_id=current_user.id)}
@@ -381,6 +387,7 @@ async def reset_student_password(
     current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
     db=Depends(get_db),
 ) -> None:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     await StudentService(db).reset_password(student_id, actor_id=current_user.id)
 
 
@@ -393,6 +400,7 @@ async def reactivate_after_attendance_fine(
     current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
     db=Depends(get_db),
 ) -> None:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     await StudentService(db).reactivate_after_attendance_fine(student_id, actor_id=current_user.id)
 
 
@@ -406,6 +414,7 @@ async def advance_semester_bulk(
     current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
     db=Depends(get_db),
 ) -> AdvanceSemesterResponse:
+    await assert_program_in_scope(db, current_user, payload.program_id)
     result = await StudentService(db).advance_semester_bulk(payload, actor_id=current_user.id)
     return AdvanceSemesterResponse(**result)
 
@@ -526,6 +535,7 @@ async def admin_upload_photo(
     student_id: uuid.UUID, file: UploadFile,
     current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)), db=Depends(get_db),
 ) -> StudentAdminDetail:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     student = await StudentService(db).get_student(student_id)
     return await _upload_photo(db, student, file, current_user.id)
 
@@ -544,6 +554,7 @@ async def admin_get_photo(
 async def admin_delete_photo(
     student_id: uuid.UUID, current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)), db=Depends(get_db),
 ) -> None:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     student = await StudentService(db).get_student(student_id)
     delete_file(student.photo_storage_key)
     student.photo_storage_key = None
@@ -555,6 +566,7 @@ async def admin_upload_certificate(
     student_id: uuid.UUID, file: UploadFile,
     current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)), db=Depends(get_db),
 ) -> StudentAdminDetail:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     student = await StudentService(db).get_student(student_id)
     return await _upload_certificate(db, student, file, current_user.id)
 
@@ -573,6 +585,7 @@ async def admin_get_certificate(
 async def admin_delete_certificate(
     student_id: uuid.UUID, current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)), db=Depends(get_db),
 ) -> None:
+    await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
     student = await StudentService(db).get_student(student_id)
     delete_file(student.certificate_storage_key)
     student.certificate_storage_key = None

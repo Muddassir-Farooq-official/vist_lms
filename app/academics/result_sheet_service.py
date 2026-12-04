@@ -217,8 +217,16 @@ class ResultSheetService:
         from app.sms.service import SmsService
 
         sms = SmsService(self.session)
-        for sid in (await self.session.execute(select(Enrollment.student_id).where(Enrollment.course_offering_id == offering_id,
-                                                                                  Enrollment.status != EnrollmentStatus.WITHDRAWN))).scalars():
+        sids = list((await self.session.execute(select(Enrollment.student_id).where(Enrollment.course_offering_id == offering_id,
+                                                                                    Enrollment.status != EnrollmentStatus.WITHDRAWN))).scalars())
+        from app.students.models import StudentStatus
+        from app.students.standing import locked_ids
+
+        # a suspended student's result is held (worked out when the suspension is lifted): no "your result is published" yet
+        held = await locked_ids(self.session, sids, only=(StudentStatus.SUSPENDED,))
+        for sid in sids:
+            if sid in held:
+                continue
             if affiliated:
                 await sms.queue_for_student(sid, event="RESULTS", body=f"{settings.app_name}: internal marks for {course.code} {course.title[:40]} "
                                                                        f"({offering.term_label}) are published. See My Results.")
@@ -227,7 +235,7 @@ class ResultSheetService:
                                         body=f"{settings.app_name}: result for {course.code} {course.title[:40]} ({offering.term_label}) is published. See My Results.")
         from app.family.service import result_notices
 
-        await result_notices(self.session, offering_id, course_code=course.code, course_title=course.title, internal_only=affiliated)   # to phones; never raises
+        await result_notices(self.session, offering_id, course_code=course.code, course_title=course.title, internal_only=affiliated, skip=held)   # to phones; never raises
         await self.audit.log(actor_user_id=actor_id, action="result_sheet.published", entity_type="result_sheet", entity_id=sheet.id, metadata={"students": decided})
         teacher = await self._teacher_user(offering)
         if teacher:

@@ -545,7 +545,10 @@ async def award_bonus(
     db=Depends(get_db),
 ) -> BonusOut:
     bonus = await EmployeeService(db).award_bonus(employee_id, payload, actor_id=current_user.id)
-    return BonusOut.model_validate(bonus)
+    from app.payroll.service import PayrollService
+
+    note = await PayrollService(db).refresh_for_bonus(employee_id, bonus.awarded_at)
+    return BonusOut.model_validate(bonus).model_copy(update={"payroll_note": note})
 
 
 # ---------------------------------------------------------------------------
