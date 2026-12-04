@@ -1,7 +1,7 @@
 [
   {
     "version": "2.0.1",
-    "date": "2026-12-03",
+    "date": "2026-12-04",
     "title": "Defaulters: fines and hostel / transport charges shown apart",
     "summary": "Fee defaulters and the Finance reports defaulters list showed hostel, mess, transport and store charges as \"fines\". They are now in their own column.",
     "changes": [
