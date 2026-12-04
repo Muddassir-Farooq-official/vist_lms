@@ -261,17 +261,25 @@ class FinanceReportService:
             raise ResourceNotFoundError("Payroll run not found.")
         rows = (await self.session.execute(
             select(Payslip, Employee).join(Employee, Employee.id == Payslip.employee_id).where(Payslip.run_id == run_id, Payslip.held.is_(False)).order_by(Payslip.employee_name))).all()
-        lines, without = [], []
+        from app.employees.schemas import iban_problem
+
+        lines, without, problems = [], [], []
         for slip, emp in rows:
             if _f(slip.net) <= 0:
                 continue
-            if emp.bank_iban:
-                lines.append({"employee_code": slip.employee_code, "name": slip.employee_name, "account_title": emp.bank_account_title or slip.employee_name,
-                              "bank": emp.bank_name or "", "iban": emp.bank_iban, "amount": _f(slip.net)})
-            else:
+            iban = "".join((emp.bank_iban or "").split()).upper().replace("-", "")
+            problem = iban_problem(iban)
+            if not iban:
                 without.append(slip.employee_name)
+                continue
+            if problem:                                     # left out: money sent to a wrong account is hard to get back
+                problems.append({"name": slip.employee_name, "employee_code": slip.employee_code, "problem": problem})
+                continue
+            lines.append({"no": len(lines) + 1, "employee_code": slip.employee_code, "name": slip.employee_name,
+                          "account_title": emp.bank_account_title or slip.employee_name, "bank": emp.bank_name or "", "iban": iban,
+                          "amount": _f(slip.net), "reference": f"Salary {run.month:%b %Y} {slip.employee_code}"})
         return {"run_id": run_id, "month": run.month, "status": run.status.value, "to_bank": len(lines), "bank_total": round(sum(l["amount"] for l in lines), 2),
-                "lines": lines, "without_account": without}
+                "lines": lines, "without_account": without, "bad_account": problems}
 
     async def deductions(self, year: int) -> dict:
         return await PayrollService(self.session).withholdings(year)

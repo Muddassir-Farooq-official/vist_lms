@@ -35,7 +35,8 @@ async def test_the_four_steps(app_client, admin_user, db_session):
     six = await _students(app_client, db_session, progs["bsn"], 6, ["A", "A", "B"])
     eight = await _students(app_client, db_session, progs["bsn"], 8, ["A"])
     # one student failed a 6th-semester subject (carry-over)
-    off = (await db_session.execute(select(CourseOffering).where(CourseOffering.term_label == "BSN 6th Fall 2026", CourseOffering.section_label == "A"))).scalars().first()
+    off = (await db_session.execute(select(CourseOffering).where(CourseOffering.term_label == "BSN 6th Fall 2026", CourseOffering.section_label == "A",
+                                                                  CourseOffering.course_id == uuid.UUID(str(courses["N601"]))))).scalars().one()
     db_session.add(Enrollment(student_id=six[0], course_offering_id=off.id, status=EnrollmentStatus.ENROLLED, outcome=EnrollmentOutcome.FAILED,
                               enrolled_at=datetime.now(timezone.utc)))
     await db_session.commit()

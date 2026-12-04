@@ -79,6 +79,26 @@ def _clean_employment_type(v: str | None) -> str | None:
 JOB_ROLE_ASSIGNABLE_ROLE_CODES = tuple(r for r in Roles.ALL if r not in (Roles.ADMIN, Roles.STUDENT))
 
 
+
+def iban_problem(v: str | None) -> str | None:
+    """Why a bank account can't be paid into, or None: a Pakistani IBAN (PK, 2 check digits, 4-letter bank code, 16
+    digits, check digits right) or a plain account number of 6-20 digits."""
+    import re as _re
+
+    v = "".join((v or "").split()).upper().replace("-", "")
+    if not v:
+        return "No IBAN or account number."
+    if v.startswith("PK"):
+        if not _re.fullmatch(r"PK\d{2}[A-Z]{4}\d{16}", v):
+            return "A Pakistani IBAN is PK, 2 digits, the 4-letter bank code and 16 digits (24 characters)."
+        moved = v[4:] + v[:4]
+        if int("".join(str(int(c, 36)) for c in moved)) % 97 != 1:
+            return "This IBAN's check digits are wrong. Copy it again from the bank letter or cheque book."
+        return None
+    if not v.isdigit() or not 6 <= len(v) <= 20:
+        return "Give the IBAN (starts with PK) or the account number (digits only)."
+    return None
+
 class JobRoleCreate(BaseModel):
     code: str = Field(min_length=1, max_length=30)
     title: str = Field(min_length=1, max_length=100)
@@ -358,17 +378,9 @@ class EmployeeUpdateRequest(BaseModel):
         v = "".join(v.split()).upper().replace("-", "")
         if not v:
             return ""
-        if v.startswith("PK"):
-            import re as _re
-
-            if not _re.fullmatch(r"PK\d{2}[A-Z]{4}\d{16}", v):
-                raise ValueError("A Pakistani IBAN is PK, 2 digits, the 4-letter bank code and 16 digits (24 characters).")
-            moved = v[4:] + v[:4]
-            if int("".join(str(int(c, 36)) for c in moved)) % 97 != 1:
-                raise ValueError("This IBAN's check digits are wrong. Copy it again from the bank letter or cheque book.")
-            return v
-        if not v.isdigit() or not 6 <= len(v) <= 20:
-            raise ValueError("Give the IBAN (starts with PK) or the account number (digits only).")
+        problem = iban_problem(v)
+        if problem:
+            raise ValueError(problem)
         return v
 
     @field_validator("contact_no")

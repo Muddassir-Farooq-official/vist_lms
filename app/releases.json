@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.98.0",
+    "date": "2026-12-04",
+    "title": "Bank salary file on the payroll month",
+    "summary": "An approved or paid payroll month now has a \"Bank salary file (CSV)\" button, with a payment reference on each line. Invalid accounts are left out and named.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Payroll → open a month → \"Bank salary file (CSV)\" (approved or paid months). One line per person: No., employee code, name, account title, bank, IBAN / account, amount and a reference such as \"Salary Nov 2026 EMP-0001\". Upload it to your bank's bulk-payment portal (its columns can be matched to the bank's template). The same file is still in Finance reports."
+      },
+      {
+        "kind": "improved",
+        "for": "Accounts",
+        "text": "Under the button: how many people and how much go to the bank, who has no bank account (pay by cash or cheque), and whose IBAN is not valid (left out of the file, because money sent to a wrong account is hard to get back; fix it on their record first). Held payslips are never in the file."
+      }
+    ]
+  },
+  {
     "version": "1.97.3",
     "date": "2026-12-04",
     "title": "A bonus shows on the payroll straight away",

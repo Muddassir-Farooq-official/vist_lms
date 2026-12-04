@@ -92,8 +92,8 @@ async def deductions_csv(year: int | None = None, current_user: CurrentUser = De
 @router.get("/salary-bank-sheet/{run_id}.csv", summary="The bank transfer sheet as a spreadsheet")
 async def salary_bank_sheet_csv(run_id: uuid.UUID, current_user: CurrentUser = Depends(require_permission(Permissions.PAYROLL_VIEW)), db=Depends(get_db)) -> Response:
     r = await FinanceReportService(db).salary_bank_sheet(run_id)
-    rows = [[l["employee_code"], l["name"], l["account_title"], l["bank"], l["iban"], l["amount"]] for l in r["lines"]]
-    return _csv(rows, ["Employee code", "Name", "Account title", "Bank", "IBAN / account", "Amount"], f"salary-bank-sheet-{r['month']:%Y-%m}.csv")
+    rows = [[l["no"], l["employee_code"], l["name"], l["account_title"], l["bank"], l["iban"], l["amount"], l["reference"]] for l in r["lines"]]
+    return _csv(rows, ["No.", "Employee code", "Name", "Account title", "Bank", "IBAN / account", "Amount", "Reference"], f"salary-bank-sheet-{r['month']:%Y-%m}.csv")
 
 
 @router.get("/salary-bank-sheet/{run_id}", summary="Who to pay by bank transfer for one payroll run")

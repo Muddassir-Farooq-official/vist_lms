@@ -112,7 +112,8 @@
       VA.fetchJson(API + "/salary-bank-sheet/" + run, { quiet: true }).then(function (r) {
         if (!r.ok) { $("ex-bank-note").textContent = ""; return; }
         $("ex-bank-note").textContent = r.body.to_bank + " employees, " + money(r.body.bank_total) + " to the bank." +
-          (r.body.without_account.length ? " No bank account on record (pay by cash or cheque): " + r.body.without_account.join(", ") + "." : "");
+          (r.body.without_account.length ? " No bank account on record (pay by cash or cheque): " + r.body.without_account.join(", ") + "." : "") +
+          ((r.body.bad_account || []).length ? " Left out, the account on record is not valid (fix it on their record first): " + r.body.bad_account.map(function (b) { return b.name; }).join(", ") + "." : "");
       });
     }
   }
