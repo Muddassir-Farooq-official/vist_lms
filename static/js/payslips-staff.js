@@ -74,7 +74,7 @@
       const label = d.status === "EXCUSED" ? "Excused" + (d.excuse_reason ? ": " + d.excuse_reason : "") : st[0];
       return '<tr class="' + st[1] + '"><td>' + esc(d.weekday + " " + day(d.work_date)) + "</td><td>" + esc(d.expected_in ? d.expected_in + "–" + d.expected_out : "") + "</td><td>" + esc(d.check_in || "\u2014") +
         "</td><td>" + esc(d.check_out || "\u2014") + '</td><td class="num">' + (d.status !== "EXCUSED" && d.late_minutes ? d.late_minutes : "") + '</td><td class="num">' +
-        (d.status !== "EXCUSED" && d.early_minutes ? d.early_minutes : "") + "</td><td><b>" + esc(label) + "</b>" + (d.note && d.status !== "EXCUSED" ? "<small>" + esc(d.note) + "</small>" : "") + "</td></tr>";
+        (d.status !== "EXCUSED" && d.early_minutes ? d.early_minutes : "") + "</td><td><b>" + esc(label) + "</b>" + (d.leave_note ? "<small>" + esc(d.leave_note) + "</small>" : "") + (d.note && d.status !== "EXCUSED" ? "<small>" + esc(d.note) + "</small>" : "") + "</td></tr>";
     }).join("");
   }
   (function () {

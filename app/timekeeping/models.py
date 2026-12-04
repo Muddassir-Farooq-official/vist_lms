@@ -79,6 +79,12 @@ class StaffAttendance(UUIDPKMixin, TimestampMixin, Base):
     in_marked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     out_marked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Approved part-day leave (app/timekeeping/leave.py, migration b8d0f2a4c6e8): half_off AM / PM = that half is leave, the
+    # other half is worked (expected_in / expected_out moved to the middle of the day); short_from / short_to = short leave
+    # (arriving late or leaving early by arrangement, within the month's free minutes).
+    half_off: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    short_from: Mapped[time | None] = mapped_column(Time, nullable=True)
+    short_to: Mapped[time | None] = mapped_column(Time, nullable=True)
 
 class LeaveRequest(UUIDPKMixin, TimestampMixin, Base):
     """A member of staff asks for leave; an administrator approves or refuses it (app/timekeeping/leave.py).
@@ -104,3 +110,8 @@ class LeaveRequest(UUIDPKMixin, TimestampMixin, Base):
     note_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
     note_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     note_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Part of one day (migration b8d0f2a4c6e8): AM / PM = half day (casual or unpaid, counts 0.5); kind SHORT = short leave
+    # from short_from to short_to (not a day of leave; free up to Settings -> Payroll -> short leave a month).
+    part: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    short_from: Mapped[time | None] = mapped_column(Time, nullable=True)
+    short_to: Mapped[time | None] = mapped_column(Time, nullable=True)

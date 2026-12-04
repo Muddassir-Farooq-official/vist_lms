@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.0.4",
+    "date": "2026-12-04",
+    "title": "Half-day leave and short leave for staff",
+    "summary": "Staff can apply for half a day off (morning or afternoon) as casual or unpaid leave, and for short leave of up to 2 hours. The office can also record either on the day.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Staff",
+        "text": "My pay & attendance → Leave → How long: whole days, half day (morning off) or half day (afternoon off). A half day counts as 0.5 of your casual leave, or 0.5 of a day's pay if unpaid. You are expected for the other half: arrive by the middle of the day, or leave from it."
+      },
+      {
+        "kind": "new",
+        "for": "Staff",
+        "text": "Kind of leave → Short leave: up to 2 hours at the start or end of the day, applied for in advance. Up to 2 hours a month are not counted late or early. Beyond that it is approved but counts as a late / early mark. Your leave panel shows the minutes used this month."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Staff attendance → Leave requests → Record leave for someone: a half day, short leave or whole day, approved at once with the same allowances. Approved half days and short leave can be taken back. The month view shows \"Half day off: morning\" or \"Short leave 09:00–10:30\" on the day."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Settings → Payroll → Short leave a month (not counted late): 120 minutes by default."
+      }
+    ]
+  },
+  {
     "version": "2.0.3",
     "date": "2026-12-04",
     "title": "Arrears paid automatically on the next payslip",

@@ -307,7 +307,7 @@ class TimekeepingService:
             t = timing[row.employee_id]
             if row.work_date.replace(day=1) in locked:
                 continue
-            tin, tout = t.times(row.work_date)
+            tin, tout = rules.leave_times(*t.times(row.work_date), row.half_off, row.short_from, row.short_to)   # part-day leave kept
             same_times = not times or not row.is_working_day or (row.expected_in == tin and row.expected_out == tout)
             if same_times and row.grace_in_minutes == t.grace_in and row.grace_out_minutes == t.grace_out:
                 continue
@@ -512,6 +512,27 @@ class TimekeepingService:
                              metadata={"from": str(first), "to": str(last), "days": count, "reason": reason})
         return count
 
+    async def part_day(self, employee_id: uuid.UUID, day: date, *, half_off: str | None = None, short: tuple[time, time] | None = None,
+                       clear: bool = False) -> StaffAttendance:
+        """Approved part-day leave on one day (or taken off again with clear): half a day off (AM / PM) moves the arrival or
+        leaving time to the middle of the day; short leave at the start or end of the day moves it to the end / start of the
+        short leave. Late / early minutes are worked out again; marks already made are kept."""
+        emp = await self._employee(employee_id)
+        row = await self._row(emp.id, day) or await self._new_row(emp, day)
+        if clear:
+            row.half_off, row.short_from, row.short_to = None, None, None
+        else:
+            if half_off is not None:
+                row.half_off = half_off
+            if short is not None:
+                row.short_from, row.short_to = short
+        t = (await self.timings_for([emp]))[emp.id]
+        if row.is_working_day:
+            row.expected_in, row.expected_out = rules.leave_times(*t.times(day), row.half_off, row.short_from, row.short_to)
+        self._recompute(row)
+        await self.session.flush()
+        return row
+
     async def my_month(self, user_id: uuid.UUID, month: date) -> dict:
         emp = (await self.session.execute(select(Employee).where(Employee.user_id == user_id))).scalars().first()
         if emp is None:
@@ -585,7 +606,8 @@ class TimekeepingService:
         return {"id": row.id, "work_date": row.work_date, "check_in": li.strftime("%H:%M") if li else None, "check_out": lo.strftime("%H:%M") if lo else None,
                 "expected_in": row.expected_in.strftime("%H:%M") if row.expected_in else None, "expected_out": row.expected_out.strftime("%H:%M") if row.expected_out else None,
                 "is_working_day": row.is_working_day, "late_minutes": row.late_minutes, "early_minutes": row.early_minutes, "excused": row.excused,
-                "excuse_reason": row.excuse_reason, "source": row.source, "note": row.note}
+                "excuse_reason": row.excuse_reason, "source": row.source, "note": row.note, "half_off": row.half_off,
+                "short_leave": f"{row.short_from:%H:%M}–{row.short_to:%H:%M}" if row.short_from and row.short_to else None}
 
     async def board(self, *, day: date, q: str | None, employee_ids: list[uuid.UUID] | None = None, state: str | None = None) -> list[dict]:
         stmt = select(Employee, JobRole.title).join(JobRole, JobRole.id == Employee.job_role_id).order_by(Employee.first_name, Employee.last_name)
@@ -654,7 +676,7 @@ class TimekeepingService:
         out = {}
         for e in employees:
             t, mine = timing[e.id], rows.get(e.id, {})
-            s = {"scheduled": 0, "present": 0, "excused": 0, "absent_dates": [], "late": 0, "early": 0, "missing_out": 0, "recorded": len(mine), "month_recorded": month_recorded, "timing": t.out()}
+            s = {"scheduled": 0, "present": 0, "excused": 0, "absent_dates": [], "absent_halves": 0, "late": 0, "early": 0, "missing_out": 0, "recorded": len(mine), "month_recorded": month_recorded, "timing": t.out()}
             d = max(first, e.hire_date or first, started or first)
             stop = min(end, e.left_on) if getattr(e, "left_on", None) else end      # nothing after their last working day
             while d <= stop:
@@ -675,8 +697,10 @@ class TimekeepingService:
                     elif d < today:
                         s["scheduled"] += 1
                         s["absent_dates"].append(d)
+                        if r is not None and r.half_off:
+                            s["absent_halves"] += 1          # half a day was leave: only the other half is an absence
                 d += timedelta(days=1)
-            s["absent"] = len(s["absent_dates"])
+            s["absent"] = len(s["absent_dates"]) - s["absent_halves"] / 2 if s["absent_halves"] else len(s["absent_dates"])
             out[e.id] = s
         return out
 
@@ -744,6 +768,8 @@ class TimekeepingService:
                 st = "ABSENT"
             base["status"] = st
             base["weekday"] = d.strftime("%a")
+            base["leave_note"] = (("Half day off: morning" if r.half_off == "AM" else "Half day off: afternoon") if r is not None and r.half_off else "") + \
+                ((" · " if r is not None and r.half_off and r.short_from else "") + (f"Short leave {r.short_from:%H:%M}–{r.short_to:%H:%M}" if r is not None and r.short_from and r.short_to else "")) or None
             out.append(base)
             d += timedelta(days=1)
         return out

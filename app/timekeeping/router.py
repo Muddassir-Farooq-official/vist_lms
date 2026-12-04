@@ -261,8 +261,10 @@ async def my_leave(current_user: CurrentUser = Depends(get_current_user), db=Dep
 
 
 @router.post("/leave", status_code=201, summary="Apply for leave (casual, sick or unpaid; sick needs a medical note); the administration decides")
-async def apply_leave(kind: str = Form(..., pattern="^(CASUAL|SICK|UNPAID)$"), first_day: date = Form(...), last_day: date = Form(...),
+async def apply_leave(kind: str = Form(..., pattern="^(CASUAL|SICK|UNPAID|SHORT)$"), first_day: date = Form(...), last_day: date | None = Form(default=None),
                       reason: str = Form(..., min_length=5, max_length=500), note: UploadFile | None = File(default=None),
+                      part: str | None = Form(default=None, pattern="^(FULL|AM|PM)?$"), short_from: time | None = Form(default=None),
+                      short_to: time | None = Form(default=None),
                       current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> dict:
     from app.core.storage import MAX_ATTACHMENT_BYTES
     from app.timekeeping.leave import LeaveService
@@ -270,7 +272,28 @@ async def apply_leave(kind: str = Form(..., pattern="^(CASUAL|SICK|UNPAID)$"), f
     file = None
     if note is not None and (note.filename or "").strip():
         file = (note.filename, await note.read(MAX_ATTACHMENT_BYTES + 1), note.content_type)
-    return await LeaveService(db).apply(user_id=current_user.id, kind=kind, first=first_day, last=last_day, reason=reason, note=file)
+    return await LeaveService(db).apply(user_id=current_user.id, kind=kind, first=first_day, last=last_day or first_day, reason=reason, note=file,
+                                        part=part or None, short_from=short_from, short_to=short_to)
+
+
+class LeaveRecordIn(BaseModel):
+    employee_id: uuid.UUID
+    kind: str = Field(pattern="^(CASUAL|SICK|UNPAID|SHORT)$")
+    first_day: date
+    last_day: date | None = None
+    part: str | None = Field(default=None, pattern="^(FULL|AM|PM)$")
+    short_from: time | None = None
+    short_to: time | None = None
+    reason: str = Field(min_length=5, max_length=500)
+
+
+@router.post("/leave/record", status_code=201, summary="Record leave for someone (half day, short leave or whole days), approved at once -- administration")
+async def record_leave(payload: LeaveRecordIn, current_user: CurrentUser = Depends(manage_perm), db=Depends(get_db)) -> dict:
+    from app.timekeeping.leave import LeaveService
+
+    return await LeaveService(db).record(employee_id=payload.employee_id, kind=payload.kind, first=payload.first_day, last=payload.last_day,
+                                         reason=payload.reason, part=payload.part, short_from=payload.short_from, short_to=payload.short_to,
+                                         actor_id=current_user.id)
 
 
 @router.get("/leave/{request_id}/note", summary="Open the medical note of a leave application (the applicant or the administration)")

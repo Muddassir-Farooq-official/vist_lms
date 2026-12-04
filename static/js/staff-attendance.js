@@ -192,7 +192,7 @@
       tr.className = d.status === "ABSENT" ? "row-bad" : (d.status === "LATE" || d.status === "EARLY" || d.status === "NO_OUT") ? "row-warn" : (d.status === "OFF" || d.status === "NOT_EMPLOYED") ? "row-muted" : "";
       const st = ST[d.status] || [d.status, ""];
       const extra = [d.late_minutes && d.status !== "EXCUSED" ? "late " + human(d.late_minutes) : "", d.early_minutes && d.status !== "EXCUSED" ? "left early " + human(d.early_minutes) : "",
-        d.excuse_reason || ""].filter(Boolean).join(" · ");
+        d.excuse_reason || "", d.leave_note || ""].filter(Boolean).join(" · ");
       tr.innerHTML = "<td>" + esc(d.weekday + " " + String(d.work_date)) + "</td><td>" + esc(d.check_in || "—") + "</td><td>" + esc(d.check_out || "—") + "</td><td>" + esc(d.expected_in ? d.expected_in + "–" + d.expected_out : "") +
         '</td><td><span class="status-pill ' + st[1] + '">' + esc(st[0]) + "</span>" + (extra ? "<small>" + esc(extra) + "</small>" : "") +
         (d.source && d.source !== "MARKED" ? " <small>(" + esc(d.source.toLowerCase()) + ")</small>" : "") + '</td><td class="row-actions"></td>';

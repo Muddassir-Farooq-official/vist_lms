@@ -72,11 +72,15 @@
   <div class="kpi-grid" id="ml-balances"></div>
   <form id="ml-form" class="form-grid two-col" novalidate>
     <div class="form-field"><label for="ml-kind">Kind of leave</label>
-      <select id="ml-kind" class="select-input"><option value="CASUAL">Casual (paid)</option><option value="SICK">Sick (paid)</option><option value="UNPAID">Unpaid (deducted)</option></select>
+      <select id="ml-kind" class="select-input"><option value="CASUAL">Casual (paid)</option><option value="SICK">Sick (paid)</option><option value="UNPAID">Unpaid (deducted)</option><option value="SHORT">Short leave (a few hours)</option></select>
       <small class="list-sub">Casual uses this month's allowance, sick this year's; unpaid is deducted from pay.</small></div>
     <div class="form-field"><label for="ml-reason">Reason</label><input id="ml-reason" class="text-input" maxlength="500" placeholder="e.g. family wedding, fever" /></div>
     <div class="form-field"><label for="ml-from">First day</label><input id="ml-from" class="text-input" type="date" /></div>
-    <div class="form-field"><label for="ml-to">Last day</label><input id="ml-to" class="text-input" type="date" /></div>
+    <div class="form-field" id="ml-to-field"><label for="ml-to">Last day</label><input id="ml-to" class="text-input" type="date" /></div>
+    <div class="form-field" id="ml-part-field"><label for="ml-part">How long</label>
+      <select id="ml-part" class="select-input"><option value="FULL">Whole day(s)</option><option value="AM">Half day: morning off</option><option value="PM">Half day: afternoon off</option></select></div>
+    <div class="form-field" id="ml-short-field" hidden><label for="ml-sfrom">From – to (up to 2 hours)</label>
+      <span class="inline-pair"><input id="ml-sfrom" class="text-input" type="time" aria-label="Short leave from" /> <input id="ml-sto" class="text-input" type="time" aria-label="Short leave to" /></span></div>
     <div class="form-field two-span" id="ml-note-field" hidden><label for="ml-note">Medical note (required for sick leave)</label>
       <input id="ml-note" class="text-input" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" />
       <small class="list-sub">A doctor's note or prescription: a PDF or a clear photo, up to 15 MB.</small></div>

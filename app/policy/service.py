@@ -202,6 +202,8 @@ POLICY: tuple[Policy, ...] = (
            "Absences up to this many in a month are not deducted."),
     Policy("payroll_sick_leaves_per_year", "Sick leave a year", "Payroll", int, 0, 60,
            "Paid sick leave per calendar year, given through leave applications. Beyond it, leave can be approved as unpaid."),
+    Policy("payroll_short_leave_minutes", "Short leave a month", "Payroll", int, 0, 480,
+           "Minutes of approved short leave a month (arriving late or leaving early by arrangement) not counted as late / early. Beyond it, a late mark."),
     Policy("payroll_casual_leaves_teacher", "Casual leaves per month: teachers", "Payroll", int, 0, 10,
            "Set it to 0 to deduct every absence."),
     Policy("payroll_income_tax", "Deduct income tax on salary (1 = yes, 0 = no)", "Payroll", int, 0, 1,
