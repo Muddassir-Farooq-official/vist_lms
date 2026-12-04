@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.0.6",
+    "date": "2026-12-04",
+    "title": "Audit: attendance limits, transport credit, library double clicks",
+    "summary": "Fixes from the audit of timetable, attendance, library, store and transport.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "An attendance office limited to some programs (Access control) could still record student leave, run attendance fines and decide attendance shortfalls for every program. It now works only on its own programs' students. Running attendance fines, which covers every program, is left to someone not limited."
+      },
+      {
+        "kind": "fixed",
+        "for": "Transport office and accounts",
+        "text": "Ending a transport seat part-way through a month already charged now charges only the days used, as the hostel does. An unpaid charge is replaced and the month's challan shows the new amount. If the charge was already paid, the amount to give back is reported."
+      },
+      {
+        "kind": "fixed",
+        "for": "Library",
+        "text": "Two librarians (or a double click) issuing the same copy, or returning the same book, at the same moment could issue it twice or charge the late fee twice. The second now waits and sees the first."
+      },
+      {
+        "kind": "fixed",
+        "for": "Accounts",
+        "text": "Waiving a hostel or transport charge now also takes it off its challan."
+      }
+    ]
+  },
+  {
     "version": "2.0.5",
     "date": "2026-12-04",
     "title": "Hostel, mess and transport challans",
