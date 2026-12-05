@@ -199,10 +199,15 @@ async def _can_manage_marks_for_offering(db, offering: CourseOffering, current_u
     """Same ownership shape as _can_manage_offering-style checks
     elsewhere: ADMIN can manage any offering's grading structure and
     marks; a TEACHER only the offering they're actually assigned to."""
-    if Permissions.ENROLLMENT_MANAGE in current_user.permissions or Permissions.RESULT_APPROVE in current_user.permissions:
-        return True
     own_teacher_id = await _resolve_own_teacher_id(db, current_user)
-    return own_teacher_id is not None and offering.assigned_teacher_id == own_teacher_id
+    if own_teacher_id is not None and offering.assigned_teacher_id == own_teacher_id:
+        return True
+    if Permissions.ENROLLMENT_MANAGE in current_user.permissions or Permissions.RESULT_APPROVE in current_user.permissions:
+        # the exam office / an approver limited to some programs or departments (Access control): only those courses
+        from app.access.scope import allows_offering, get_scope
+
+        return await allows_offering(db, await get_scope(db, current_user), offering.id)
+    return False
 
 
 def _to_class_session_out(class_session, resources) -> ClassSessionOut:

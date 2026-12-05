@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.1.3",
+    "date": "2026-12-05",
+    "title": "Exams audit: program limits on marks, corrections told and registered",
+    "summary": "Fixes from the audit of exams and results.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Exam office",
+        "text": "An exam controller or approver limited to some programs or departments (Access control) could enter and correct marks, and print award lists, for any course. They now work only on their own courses. A course's own teacher is unaffected."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "When a published mark is corrected, everyone else who approves results is notified (student, subject, old and new mark, reason). Report centre → Academics → Mark corrections after publishing lists every such change, with who made it."
+      },
+      {
+        "kind": "fixed",
+        "for": "Students",
+        "text": "Course percentages now round half up, as the GPA does. A score of exactly 59.995% is 60.00%, not 59.99%."
+      }
+    ]
+  },
+  {
     "version": "2.1.2",
     "date": "2026-12-05",
     "title": "Semester clearance before ending a term",
