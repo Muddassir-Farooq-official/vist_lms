@@ -424,6 +424,9 @@ class FineService:
         await self.session.flush()
         await self.audit.log(actor_user_id=actor_id, action="fine.payment_reversed", entity_type="fine", entity_id=fine.id,
                              before=before, after={"status": "PENDING"}, metadata={"reason": reason})
+        from app.charge_challans.service import reopen_for_fine
+
+        await reopen_for_fine(self.session, fine.id)      # its hostel / transport challan is owed again
         payer_user_id = await _resolve_user_id(self.session, fine.payer_type, fine.payer_id)
         if payer_user_id is not None:
             await create_notification(self.session, user_id=payer_user_id, category=NotificationCategory.FINE,

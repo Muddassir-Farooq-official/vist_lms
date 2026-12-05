@@ -58,3 +58,18 @@ async def assert_program_in_scope(db, current_user: CurrentUser, program_id) -> 
         return
     if program_id is None or program_id not in scope.programs:
         raise AuthorizationError("Choose one of the programs you are limited to.")
+
+
+async def assert_fee_payer_in_scope(db, current_user: CurrentUser, *, assignment_id=None, challan_id=None) -> None:
+    """Money actions on one fee (payment, challan marked paid, refund): someone limited to some programs acts only on
+    their programs' students. Staff fees and unknown ids fall through to the action's own checks."""
+    from app.fees.models import FeeAssignment, PayerType
+
+    if challan_id is not None:
+        from app.fees.payment_models import PaymentChallan
+
+        ch = await db.get(PaymentChallan, challan_id)
+        assignment_id = ch.fee_assignment_id if ch is not None else None
+    a = await db.get(FeeAssignment, assignment_id) if assignment_id is not None else None
+    if a is not None and a.payer_type == PayerType.STUDENT:
+        await assert_student_id_in_scope(db, current_user, a.payer_id)

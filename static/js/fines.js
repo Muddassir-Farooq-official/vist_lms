@@ -4,6 +4,7 @@
   const VA = window.VistAdmin;
   let canManage = false;
   let canWaive = false;
+  let canReverse = false;
   let searchDebounce = null;
   let selectedPayerLabel = "";
 
@@ -106,6 +107,22 @@
           (f.receipt_number ? '<small class="fn-sub"><a href="/api/v1/fines/' + encodeURIComponent(f.id) + '/receipt.pdf" target="_blank" rel="noopener">Receipt ' + VA.escapeHtml(f.receipt_number) + "</a></small>" : "") + "</td>" +
         '<td class="row-actions crs-actions"></td>';
 
+      if (f.status === "PAID" && canReverse) {
+        const revBtn = document.createElement("button");
+        revBtn.className = "sd-view tt-del";
+        revBtn.type = "button";
+        revBtn.textContent = "Reverse payment…";
+        revBtn.addEventListener("click", async function () {
+          const why = await VA.ask({ title: "Reverse this payment", intro: payerLabel + " \u2014 " + money(f.amount) + ". The fine is owed again; receipt " + (f.receipt_number || "") + " is kept as cancelled.",
+            label: "Reason (kept in the audit log)", input: "textarea", min: 4, ok: "Reverse payment" });
+          if (why == null) return;
+          const r = await VA.fetchJson("/api/v1/fines/" + encodeURIComponent(f.id) + "/reverse-payment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: why }) });
+          if (!r.ok) { VA.toast((r.body && r.body.error && r.body.error.message) || "Could not reverse it.", "error"); return; }
+          VA.toast("Payment reversed: the fine is owed again.");
+          loadFines();
+        });
+        tr.querySelector(".row-actions").appendChild(revBtn);
+      }
       if (f.status === "PENDING" && (canManage || canWaive)) {
         const actionsCell = tr.querySelector(".row-actions");
 
@@ -290,6 +307,7 @@
     const me = event.detail && event.detail.me;
     canManage = !!(me && Array.isArray(me.permissions) && me.permissions.indexOf("fine.manage") !== -1);
     canWaive = !!(me && Array.isArray(me.permissions) && me.permissions.indexOf("fine.waive") !== -1);
+    canReverse = !!(me && Array.isArray(me.permissions) && me.permissions.indexOf("payment.reverse") !== -1);
     loadFines();
   });
 

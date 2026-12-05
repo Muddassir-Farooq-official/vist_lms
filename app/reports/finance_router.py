@@ -30,16 +30,22 @@ def _csv(rows: list[list], header: list[str], filename: str) -> Response:
     return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"})
 
 
+async def _limit(db, user):
+    from app.access.scope import student_ids_in_programs
+
+    return await student_ids_in_programs(db, user)      # limited to some programs: only their students' money
+
+
 @router.get("/defaulters", summary="Students with overdue fees, aged 1-30 / 31-60 / 61-90 / 90+ days")
 async def defaulters(program_id: uuid.UUID | None = None, semester: int | None = None, min_amount: float | None = None,
                      current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> dict:
-    return await FinanceReportService(db).defaulters(program_id=program_id, semester=semester, min_amount=min_amount)
+    return await FinanceReportService(db).defaulters(program_id=program_id, semester=semester, min_amount=min_amount, student_ids=await _limit(db, current_user))
 
 
 @router.get("/defaulters.csv", summary="The defaulters list as a spreadsheet")
 async def defaulters_csv(program_id: uuid.UUID | None = None, semester: int | None = None, min_amount: float | None = None,
                          current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> Response:
-    r = await FinanceReportService(db).defaulters(program_id=program_id, semester=semester, min_amount=min_amount)
+    r = await FinanceReportService(db).defaulters(program_id=program_id, semester=semester, min_amount=min_amount, student_ids=await _limit(db, current_user))
     rows = [[s["roll_number"], s["name"], s.get("father") or "", s["program"] or "", s["semester"] or "", s["phone"] or "", s["guardian_phone"] or "", s["oldest_due"], s["days_overdue"],
              *[s[b] for b in BUCKETS], s["overdue"], s["late_fee_accrued"], s["fines_pending"], s.get("charges_pending", 0)] for s in r["students"]]
     return _csv(rows, ["Roll number", "Name", "Father / guardian", "Program", "Semester", "Phone", "Guardian phone", "Oldest due", "Days overdue", *[b + " days" for b in BUCKETS], "Total overdue", "Late fee accrued", "Fines pending",
@@ -50,13 +56,13 @@ async def defaulters_csv(program_id: uuid.UUID | None = None, semester: int | No
 @router.get("/collection", summary="Fee payments recorded in a period, per day and per cashier")
 async def collection(from_date: date | None = None, to_date: date | None = None, current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> dict:
     today = institute_today()
-    return await FinanceReportService(db).collection(from_date or today, to_date or from_date or today)
+    return await FinanceReportService(db).collection(from_date or today, to_date or from_date or today, student_ids=await _limit(db, current_user))
 
 
 @router.get("/collection.csv", summary="The collection report as a spreadsheet")
 async def collection_csv(from_date: date | None = None, to_date: date | None = None, current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> Response:
     today = institute_today()
-    r = await FinanceReportService(db).collection(from_date or today, to_date or from_date or today)
+    r = await FinanceReportService(db).collection(from_date or today, to_date or from_date or today, student_ids=await _limit(db, current_user))
     rows = [[g["day"], g["cashier"], g["count"], " | ".join(f"{k} {v}" for k, v in g["by_method"].items()), g["received"], g["taken_back"], g["cash"], g["total"]] for g in r["rows"]]
     return _csv(rows, ["Day", "Cashier", "Payments", "By method", "Received", "Reversed or refunded", "Cash (net)", "Net total"], f"collection-{r['from_date']}-{r['to_date']}.csv")
 

@@ -151,3 +151,17 @@ async def teacher_ids_in_scope(db: AsyncSession, scope: Scope | None) -> set | N
         ids |= set((await db.execute(select(CourseOffering.assigned_teacher_id).where(
             CourseOffering.assigned_teacher_id.is_not(None), CourseOffering.term_label.in_(labels)).distinct())).scalars())
     return ids
+
+
+async def student_ids_in_programs(db: AsyncSession, user) -> set | None:
+    """The students someone limited to some programs may see (fee reports, defaulters). None = not limited."""
+    if user is None:
+        return None
+    scope = await get_scope(db, user)
+    if scope is None or not scope.programs:
+        return None
+    from sqlalchemy import select
+
+    from app.students.models import Student
+
+    return set((await db.execute(select(Student.id).where(Student.program_id.in_(list(scope.programs))))).scalars())

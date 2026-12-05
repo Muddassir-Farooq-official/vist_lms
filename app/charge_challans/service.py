@@ -197,6 +197,14 @@ async def sync_for_fine(session: AsyncSession, fine_id: uuid.UUID) -> None:
         await ChargeChallanService(session).sync(ch)
 
 
+async def reopen_for_fine(session: AsyncSession, fine_id: uuid.UUID) -> None:
+    """A payment on one of its charges was reversed: a paid / closed challan is owed again (same consumer number)."""
+    ch = (await session.execute(select(ChargeChallan).join(ChargeChallanItem, ChargeChallanItem.challan_id == ChargeChallan.id)
+                                .where(ChargeChallanItem.fine_id == fine_id, ChargeChallan.status != "PENDING"))).scalars().first()
+    if ch is not None:
+        ch.status, ch.paid_at, ch.payment_reference = "PENDING", None, None
+
+
 # ---------------------------------------------------------------------- 1Bill (app/fees/onebill.py asks here for numbers it does not know)
 async def onebill_find(session: AsyncSession, consumer_number: str) -> ChargeChallan | None:
     n = (consumer_number or "").strip()

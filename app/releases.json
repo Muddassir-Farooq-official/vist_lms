@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.0.7",
+    "date": "2026-12-05",
+    "title": "Accounts audit: approvals, program limits, fine reversals",
+    "summary": "Fixes from the audit of the accounts office: approvals, program limits and taking back a fine payment.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "A refund can no longer be approved by the administrator who asked for it, when another administrator can approve it. Large expenses already worked this way. With only one administrator, they still decide."
+      },
+      {
+        "kind": "fixed",
+        "for": "Accounts",
+        "text": "An accounts officer limited to some programs (Access control) now sees and collects only for those programs' students. This covers the student's fee account, recording a payment, marking a challan paid, asking for a refund, fee position, student statement, scholarships, previous dues, fines, defaulters and the collection report. Before, they saw every program."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Fines → Reverse payment… for a fine marked paid by mistake: the fine is owed again, and the cancelled receipt and the reason are kept. Before, a fine payment could not be taken back from the screens."
+      },
+      {
+        "kind": "fixed",
+        "for": "Accounts",
+        "text": "Reversing the payment of a hostel or transport charge puts its challan back to unpaid, with the same consumer number."
+      }
+    ]
+  },
+  {
     "version": "2.0.6",
     "date": "2026-12-04",
     "title": "Audit: attendance limits, transport credit, library double clicks",

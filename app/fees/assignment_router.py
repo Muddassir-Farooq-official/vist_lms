@@ -320,6 +320,9 @@ async def record_payment(
     service = FeeAssignmentService(db)
     # Whoever records the payment may remove a late fine its earlier date would take away (a slip, e.g. the payment was
     # marked late by mistake): after the warning, with a reason, kept on record with their name.
+    from app.students.permissions import assert_fee_payer_in_scope
+
+    await assert_fee_payer_in_scope(db, current_user, assignment_id=assignment_id)
     await service.record_payment(assignment_id, payload, actor_id=current_user.id, may_remove_fine=True)
     assignment = await service.get(assignment_id)
     out = await _to_assignment_out(db, assignment)

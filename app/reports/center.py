@@ -203,6 +203,21 @@ class ReportCenter:
         return out
 
     # ------------------------------------------------------------ shared lookups
+    async def _fee_programs(self, user) -> set | None:
+        """Someone limited to some programs (Access control) sees only those programs' students in the fee reports.
+        None = not limited."""
+        from app.access.scope import get_scope
+
+        if user is None:                       # a report the system builds itself (the monthly report): the whole institute
+            return None
+        sc = await get_scope(self.session, user)
+        return set(sc.programs) if sc is not None and sc.programs else None
+
+    async def _rolls_in(self, progs: set) -> set:
+        from app.students.models import Student
+
+        return set((await self.session.execute(select(Student.roll_number).where(Student.program_id.in_(list(progs))))).scalars())
+
     async def _hod_teacher_ids(self, user) -> set | None:
         """A Head of Department sees only their department's classes (None = not limited)."""
         from app.access.scope import get_scope, teacher_ids_in_scope
@@ -232,6 +247,9 @@ class ReportCenter:
             stmt = stmt.where(Student.program_id == _uuid(params["program_id"]))
         if _int(params.get("semester")):
             stmt = stmt.where(Student.current_semester == _int(params["semester"]))
+        progs = await self._fee_programs(user)
+        if progs is not None:
+            stmt = stmt.where(Student.program_id.in_(list(progs)))
         found = (await self.session.execute(stmt)).all()
         entries: dict = {}
         if found:
@@ -281,6 +299,10 @@ class ReportCenter:
         status = params.get("status") or None
         rows = await ScholarshipService(self.session).listing(student_id=None, status=ScholarshipStatus(status) if status else None)
         frm, to = _date(params.get("from_date")), _date(params.get("to_date"))
+        progs = await self._fee_programs(user)
+        if progs is not None:
+            rolls = await self._rolls_in(progs)
+            rows = [r for r in rows if r.get("roll_number") in rolls]
         out = []
         for s in rows:
             made = local_date(s["created_at"]) if s.get("created_at") else None
@@ -300,6 +322,10 @@ class ReportCenter:
         rows = await OpeningBalanceService(self.session).listing(q=params.get("q") or None, limit=5000)
         if params.get("only_unpaid") in ("1", "true", True):
             rows = [r for r in rows if r["remaining"] > 0.005]
+        progs = await self._fee_programs(user)
+        if progs is not None:
+            rolls = await self._rolls_in(progs)
+            rows = [r for r in rows if r.get("roll_number") in rolls]
         out = [{"student": r["student_name"], "roll_number": r["roll_number"], "note": r["note"], "due_date": r["due_date"], "amount": r["amount"],
                 "cancelled": r["cancelled"], "paid": r["paid"], "remaining": r["remaining"], "status": r["status"].title()} for r in rows]
         columns = [col("student", "Student"), col("roll_number", "Roll no."), col("note", "Note"), col("due_date", "Pay by", "date"),
@@ -314,6 +340,9 @@ class ReportCenter:
         from app.fees.repository import FeeAssignmentRepository
 
         sid = _uuid(params.get("student_id"))
+        from app.students.permissions import assert_student_id_in_scope
+
+        await assert_student_id_in_scope(self.session, user, sid)
         acct = await AccountService(self.session).build(PayerType.STUDENT, sid, staff_view=True)
         repo = FeeAssignmentRepository(self.session)
         lines = []
@@ -360,16 +389,25 @@ class ReportCenter:
         from app.fines.models import Fine, FinePaymentReversal, FineStatus
 
         frm, to = _period(params, 30)
+        progs = await self._fee_programs(user)
+        if progs is not None:                      # limited: only their programs' students (not staff, not other programs)
+            from app.students.models import Student
+
+            lim = Fine.payer_id.in_(select(Student.id).where(Student.program_id.in_(list(progs))))
+        else:
+            from sqlalchemy import true as lim_true
+
+            lim = lim_true()
         issued_day = func.date(func.timezone(settings.institute_timezone, Fine.issued_at))
         issued = (await self.session.execute(select(Fine.source, func.count(), func.sum(Fine.amount)).where(
-            issued_day >= frm, issued_day <= to, Fine.status.not_in((FineStatus.PENDING_APPROVAL, FineStatus.REJECTED))).group_by(Fine.source))).all()
+            issued_day >= frm, issued_day <= to, Fine.status.not_in((FineStatus.PENDING_APPROVAL, FineStatus.REJECTED))).where(lim).group_by(Fine.source))).all()
         paid_day = func.coalesce(Fine.paid_on, func.date(Fine.resolved_at))
         paid = (await self.session.execute(select(Fine.source, func.count(), func.sum(Fine.amount)).where(
-            Fine.status == FineStatus.PAID, paid_day >= frm, paid_day <= to).group_by(Fine.source))).all()
+            Fine.status == FineStatus.PAID, paid_day >= frm, paid_day <= to).where(lim).group_by(Fine.source))).all()
         resolved_day = func.date(func.timezone(settings.institute_timezone, Fine.resolved_at))
         waived = (await self.session.execute(select(Fine.source, func.count(), func.sum(Fine.amount)).where(
-            Fine.status == FineStatus.WAIVED, resolved_day >= frm, resolved_day <= to).group_by(Fine.source))).all()
-        pending = (await self.session.execute(select(Fine.source, func.count(), func.sum(Fine.amount)).where(Fine.status == FineStatus.PENDING).group_by(Fine.source))).all()
+            Fine.status == FineStatus.WAIVED, resolved_day >= frm, resolved_day <= to).where(lim).group_by(Fine.source))).all()
+        pending = (await self.session.execute(select(Fine.source, func.count(), func.sum(Fine.amount)).where(Fine.status == FineStatus.PENDING).where(lim).group_by(Fine.source))).all()
         rows: dict = {}
         for name, data in (("issued", issued), ("paid", paid), ("waived", waived), ("pending", pending)):
             for src, n, amt in data:
