@@ -144,6 +144,9 @@ class MonthlyChargeService:
             await self.session.flush()
         r.status, r.decided_by, r.decided_at = "APPROVED", actor_id, datetime.now(timezone.utc)
         await self.session.flush()
+        from app.charge_challans.service import ChargeChallanService
+
+        await ChargeChallanService(self.session).issue_for_run(r.id)       # each student's charges on one challan for the month
         await AuditService(self.session).log(actor_user_id=actor_id, action="charges.approved", entity_type="charge_run", entity_id=r.id,
                                              metadata={"kind": r.kind, "month": str(r.month), "charged": charged, "total": str(total), "skipped": skipped})
         return {"id": r.id, "status": r.status, "charged": charged, "total": float(total), "skipped": skipped}

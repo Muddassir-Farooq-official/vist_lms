@@ -34,6 +34,12 @@
 <div id="fee-assignments"><div class="skeleton-stack"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div></div>
 <p class="empty-state" id="fee-empty" hidden>No fees have been charged to you yet.</p>
 
+<section class="sh-card" id="charge-challans" hidden aria-labelledby="cc-h">
+  <div class="sh-card-head"><h2 id="cc-h">Hostel / transport challans</h2></div>
+  <p class="panel-hint">One challan a month for your hostel, mess and transport charges, due on the 10th. Pay at any bank through 1Bill with the consumer number, or at the accounts counter. Print the challan for the bank.</p>
+  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Month</th><th>Consumer number</th><th class="num">Still due</th><th>Due date</th><th>Status</th><th></th></tr></thead><tbody id="cc-body"></tbody></table></div>
+</section>
+
 {% set hostel_url = "/api/v1/hostel/me" %}{% include "shared/hostel_portal.html" %}
 
 <section class="sh-card" aria-labelledby="pay-h">
@@ -49,4 +55,5 @@
 {% block extra_scripts %}
 <script src="/static/js/student-fees.js"></script>
 <script src="/static/js/hostel-portal.js"></script>
+<script src="/static/js/charge-challans.js"></script>
 {% endblock %}

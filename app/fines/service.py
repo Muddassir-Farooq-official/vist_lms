@@ -387,6 +387,9 @@ class FineService:
                 self.session, user_id=payer_user_id, category=NotificationCategory.FINE,
                 title="Fine marked as paid", message=f"Rs. {fine.amount:.2f} — {fine.reason}",
             )
+        from app.charge_challans.service import sync_for_fine
+
+        await sync_for_fine(self.session, fine.id)     # its hostel / transport challan: closed when nothing is left on it
 
         return fine
 

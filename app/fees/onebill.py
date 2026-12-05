@@ -150,7 +150,7 @@ async def inquiry(session: AsyncSession, consumer_number: str) -> dict:
 
     ch = await _challan(session, consumer_number)
     if ch is None:
-        return inquiry_reply(NOT_FOUND)
+        return await _charge_inquiry(session, consumer_number)
     a = await session.get(FeeAssignment, ch.fee_assignment_id)
     name = await _payer_name(session, a) if a else ""
     month = ch.due_date.strftime("%y%m") if ch.due_date else ""
@@ -182,7 +182,7 @@ async def payment(session: AsyncSession, *, consumer_number: str, tran_auth_id: 
         return payment_reply(INVALID)
     ch = await _challan(session, consumer_number)
     if ch is None:
-        return payment_reply(NOT_FOUND)
+        return await _charge_payment(session, consumer_number, paid=paid, auth=auth, bank=bank)
 
     svc = ChallanService(session)
     ch, a = await svc._locked(ch.id)                    # one payment at a time on this fee
@@ -226,6 +226,43 @@ async def payment(session: AsyncSession, *, consumer_number: str, tran_auth_id: 
         logger.error("one_bill_late_fee_not_matched", consumer=ch.consumer_number, paid=paid, late_expected=amt["late"], late_paid=late_paid)
     await _tell_by_sms(session, a, paid, ch.consumer_number)
     return payment_reply(OK, tx.receipt_number or "")
+
+
+# ---------------------------------------------------------------- hostel / mess / transport challans (app/charge_challans)
+async def _charge_inquiry(session: AsyncSession, consumer_number: str) -> dict:
+    from app.charge_challans.service import ChargeChallanService, onebill_amounts, onebill_find, onebill_name
+
+    ch = await onebill_find(session, consumer_number)
+    if ch is None:
+        return inquiry_reply(NOT_FOUND)
+    name, month = await onebill_name(session, ch), ch.month.strftime("%y%m")
+    await ChargeChallanService(session).sync(ch)
+    if ch.status != "PENDING":
+        return inquiry_reply(OK, name=name, status=PAID, due_date=ch.due_date, within=float(ch.amount), after=float(ch.amount), month=month,
+                             date_paid=ch.paid_at.date() if ch.paid_at else None, paid=float(ch.amount), auth=(ch.payment_reference or "")[-30:])
+    amt = await onebill_amounts(session, ch)
+    return inquiry_reply(OK, name=name, status=UNPAID, due_date=ch.due_date, within=amt["within"], after=amt["within"], month=month)   # no late fee
+
+
+async def _charge_payment(session: AsyncSession, consumer_number: str, *, paid: float, auth: str, bank: str) -> dict:
+    from app.charge_challans.models import ChargeChallan
+    from app.charge_challans.service import ChargeChallanService, onebill_amounts, onebill_find
+
+    ch = await onebill_find(session, consumer_number)
+    if ch is None:
+        return payment_reply(NOT_FOUND)
+    ch = (await session.execute(select(ChargeChallan).where(ChargeChallan.id == ch.id).with_for_update())).scalar_one()
+    reference = f"1BILL-{bank + '-' if bank else ''}{auth}"
+    if ch.status != "PENDING":                           # the bank sent the same payment again, or it was paid another way
+        return payment_reply(OK, "") if ch.payment_reference == reference else payment_reply(ALREADY_PAID)
+    amt = await onebill_amounts(session, ch)
+    if amt["due"] <= 0:
+        return payment_reply(ALREADY_PAID)
+    if abs(paid - amt["within"]) > 0.005:
+        logger.warning("one_bill_amount_mismatch", consumer=ch.consumer_number, paid=paid, expected=amt["within"])
+        return payment_reply(INVALID)
+    receipts = await ChargeChallanService(session).pay(ch, method="ONLINE", reference=reference, paid_on=institute_today(), actor_id=None)
+    return payment_reply(OK, receipts[0] if receipts else "")
 
 
 async def _pay_late_fee_fines(session: AsyncSession, assignment, reference: str, *, since: datetime) -> tuple[float, list[str]]:
