@@ -34,6 +34,7 @@ from app.fees.payment_models import PaymentChallan
 from app.fees.opening_balance_service import OpeningBalanceService
 from app.fees.scholarship_service import OPENING_CODE, ScholarshipService
 from app.students.repository import StudentRepository
+from app.fees.schemas import PaymentDetails
 
 router = APIRouter(prefix="/fees", tags=["fee-accounts"])
 _STAFF = require_permission(Permissions.FEE_OFFICE)       # the Administrator and Accounts by default; can be given on Access control
@@ -64,6 +65,29 @@ async def student_account(student_id: uuid.UUID, current_user: CurrentUser = Dep
 
     await assert_student_id_in_scope(db, current_user, student_id)       # limited to some programs: only their students
     return await AccountService(db).build(PayerType.STUDENT, student_id, staff_view=True)
+
+
+class CombinedPart(BaseModel):
+    assignment_id: uuid.UUID
+    amount: float = Field(gt=0)
+
+
+class CombinedPaymentIn(PaymentDetails):
+    parts: list[CombinedPart] = Field(min_length=1, max_length=30)
+    note: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/accounts/students/{student_id}/combined-payment", status_code=201,
+             summary="One payment (one challan or slip) covering several of a student's fees: each fee gets its share and its own receipt")
+async def combined_payment(student_id: uuid.UUID, payload: CombinedPaymentIn,
+                           current_user: CurrentUser = Depends(require_permission(Permissions.PAYMENT_RECORD)), db=Depends(get_db)) -> dict:
+    from app.fees.combined_payment import record_combined
+    from app.students.permissions import assert_student_id_in_scope
+
+    await assert_student_id_in_scope(db, current_user, student_id)
+    return await record_combined(db, student_id=student_id, allocations=[(p.assignment_id, p.amount) for p in payload.parts], method=payload.method,
+                                 reference=payload.reference, paid_on=payload.paid_on, note=payload.note, late_fine=payload.late_fine,
+                                 late_fine_reason=payload.late_fine_reason, actor_id=current_user.id)
 
 
 # ============================================================ the challan, as a printable PDF

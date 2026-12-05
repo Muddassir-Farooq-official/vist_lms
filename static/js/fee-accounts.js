@@ -182,6 +182,66 @@
       " will be added to Fines when you record it. Collect it as well (Fines \u2192 Record payment)." : "";
     $("cp-ref").value = ""; $("cp-date").value = today; $("cp-error").hidden = true; $("cp-modal").showModal();
   }
+  // ---------------------------------------------------------------- one payment for several fees
+  let cbOwing = [];
+  function cbSum() {
+    let t = 0;
+    document.querySelectorAll("#cb-rows input").forEach(function (i) { t += Number(i.value || 0); });
+    $("cb-sum").textContent = money(t);
+    return Math.round(t * 100) / 100;
+  }
+  if ($("sa-combined")) {
+    $("sa-combined").addEventListener("click", function () {
+      if (!current) return;
+      cbOwing = current.assignments.filter(function (o) { return o.status === "ACTIVE" && o.remaining > 0.005; });
+      if (!cbOwing.length) { VA.toast("Nothing is owed on this account.", "error"); return; }
+      // oldest due first: the earliest unpaid instalment of each fee
+      const firstDue = function (o) { const r = (o.installments || []).find(function (x) { return x.remaining > 0.005; }); return (r && r.due_date) || "9999"; };
+      cbOwing.sort(function (a, b) { return firstDue(a) < firstDue(b) ? -1 : firstDue(a) > firstDue(b) ? 1 : 0; });
+      $("cb-rows").innerHTML = cbOwing.map(function (o) {
+        return "<tr><td>" + esc(o.fee_name) + (o.term_label ? '<div class="cc-meta">' + esc(o.term_label) + "</div>" : "") + '</td><td class="num">' + esc(money(o.remaining)) +
+          '</td><td class="num"><input class="text-input" type="number" min="0" step="0.01" max="' + esc(String(o.remaining)) + '" data-aid="' + esc(o.id) + '" aria-label="Amount for ' + esc(o.fee_name) + '" /></td></tr>';
+      }).join("");
+      ["cb-total", "cb-ref", "cb-note"].forEach(function (id) { $(id).value = ""; });
+      $("cb-date").value = ""; $("cb-error").hidden = true; cbSum();
+      $("cb-modal").showModal();
+    });
+    $("cb-rows").addEventListener("input", cbSum);
+    $("cb-split").addEventListener("click", function () {
+      let left = Number($("cb-total").value || 0);
+      document.querySelectorAll("#cb-rows input").forEach(function (i) {
+        const owe = Number(i.getAttribute("max")), take = Math.min(owe, left);
+        i.value = take > 0 ? (Math.round(take * 100) / 100) : "";
+        left = Math.round((left - take) * 100) / 100;
+      });
+      cbSum();
+      if (left > 0.005) fail("cb-error", money(left) + " is more than this student owes. Record only what is owed (a refund or credit is separate)."); else $("cb-error").hidden = true;
+    });
+    $("cb-cancel").addEventListener("click", function () { $("cb-modal").close(); });
+    $("cb-ok").addEventListener("click", async function () {
+      $("cb-error").hidden = true;
+      const parts = [];
+      document.querySelectorAll("#cb-rows input").forEach(function (i) { const v = Number(i.value || 0); if (v > 0) parts.push({ assignment_id: i.getAttribute("data-aid"), amount: v }); });
+      if (!parts.length) return fail("cb-error", "Enter how much goes to each fee (or the total, then Split).");
+      const total = Number($("cb-total").value || 0), sum = cbSum();
+      if (total && Math.abs(total - sum) > 0.005) return fail("cb-error", "The shares add up to " + money(sum) + ", not the total " + money(total) + ".");
+      const method = $("cb-method").value;
+      if (method !== "CASH" && !$("cb-ref").value.trim()) return fail("cb-error", "Enter the challan, slip or cheque number.");
+      if (!(await VA.confirm("Record " + money(sum) + " across " + parts.length + " fee(s) for " + current.payer.name + "?", "Record payment"))) return;
+      $("cb-ok").disabled = true;
+      const r = await VA.withLateFine(function (extra) {
+        return VA.fetchJson("/api/v1/fees/accounts/students/" + current.payer.id + "/combined-payment", json("POST", Object.assign({ parts: parts, method: method,
+          reference: $("cb-ref").value.trim() || null, paid_on: $("cb-date").value || null, note: $("cb-note").value.trim() || null }, extra)));
+      }, { reasonField: "late_fine_reason" });
+      $("cb-ok").disabled = false;
+      if (!r) return;
+      if (!r.ok) return fail("cb-error", msg(r.body, "Could not record it."));
+      $("cb-modal").close();
+      VA.toast("Recorded " + money(r.body.total) + ". Receipts: " + r.body.receipts.map(function (x) { return x.receipt_number; }).join(", "));
+      refresh();
+    });
+  }
+
   $("cp-cancel").addEventListener("click", function () { $("cp-modal").close(); });
   $("cp-ok").addEventListener("click", async function () {
     $("cp-error").hidden = true;

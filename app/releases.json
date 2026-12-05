@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.0.8",
+    "date": "2026-12-05",
+    "title": "One payment for several fees",
+    "summary": "Record one challan or bank slip that paid several of a student's fees together, such as an old manual challan for tuition, clinical and retention.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Fees → Student account → One payment for several fees…: enter the total and press \"Split: oldest due first\", or type each fee's share. Then enter the date, how it was paid and the challan or slip number. Each fee gets its own payment and receipt, with the same date and slip number marked \"part 1 of 3\" and so on, so every balance, the day book and the bank match stay right."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "All or nothing: if any share is more than that fee owes, or the slip number was already used, nothing is recorded. Late fees for an earlier date are asked about as for a single payment."
+      }
+    ]
+  },
+  {
     "version": "2.0.7",
     "date": "2026-12-05",
     "title": "Accounts audit: approvals, program limits, fine reversals",
