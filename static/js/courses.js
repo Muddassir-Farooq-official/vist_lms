@@ -624,6 +624,51 @@
   const endSemesterError = document.getElementById("end-semester-error");
   const endSemesterSuccess = document.getElementById("end-semester-success");
 
+  // The semester's clearance: what is still pending, course by course, before it is ended. Resolves to the reason
+  // ("" when nothing is pending) or null when cancelled.
+  function clearanceDialog(term, p) {
+    const esc = VA.escapeHtml, t = p.totals || {};
+    const pending = (p.clearance || []).filter(function (c) { return c.pending.length; });
+    const day = function (iso) { return new Date(iso + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
+    const RESULT = { NONE: "Not started", DRAFT: "Being entered", SUBMITTED: "Waiting approval", RETURNED: "Sent back", APPROVED: "Approved, not published", PUBLISHED: "Published" };
+    const rows = (p.clearance || []).map(function (c) {
+      const bad = function (x) { return x ? ' class="bad"' : ""; };
+      return "<tr><td><strong>" + esc(c.course) + "</strong>" + (c.course_title ? '<div class="cc-meta">' + esc(c.course_title) + "</div>" : "") + "</td><td>" + esc(c.teacher || "\u2014") +
+        '</td><td class="num">' + c.students + '</td><td' + bad(c.unmarked_count) + ">" + (c.unmarked_count ? c.unmarked_count + '<div class="cc-meta">' + esc(c.unmarked_dates.slice(0, 6).map(day).join(", ") + (c.unmarked_count > 6 ? "\u2026" : "")) + "</div>" : "\u2014") +
+        "</td><td" + bad(c.students && !c.attendance_locked) + ">" + (c.attendance_locked ? "Locked" : "Not locked") + "</td><td" + bad(c.students && c.result !== "PUBLISHED") + ">" + esc(RESULT[c.result] || c.result) +
+        '</td><td class="num">' + (c.remaining_classes || "\u2014") + "</td></tr>";
+    }).join("");
+    const need = p.override_needed;
+    return new Promise(function (resolve) {
+      const d = document.createElement("dialog"); d.className = "modal modal-wide";
+      d.innerHTML = '<div class="modal-body"><h2>Semester clearance: ' + esc(term) + "</h2>" +
+        '<div class="kpi-grid kpi-grid-6">' +
+        [["Classes not marked", t.classes_not_marked], ["Attendance not locked", t.attendance_not_locked], ["Results not published", t.results_not_published],
+         ["Classes to cancel", t.classes_to_cancel], ["Teachers freed", (t.teachers_freed || []).length], ["Students completed", p.enrollments_to_complete]].map(function (k) {
+          return '<div class="kpi-tile' + (k[1] && k[0] !== "Teachers freed" && k[0] !== "Students completed" && k[0] !== "Classes to cancel" ? " bad" : "") + '"><span>' + esc(k[0]) + "</span><strong>" + esc(String(k[1] || 0)) + "</strong></div>";
+        }).join("") + "</div>" +
+        "<p>Ending closes " + p.offerings_affected + " course(s) to enrollment and marks " + p.enrollments_to_complete + " student(s) Completed. " +
+        (t.classes_to_cancel ? t.classes_to_cancel + " class(es) still scheduled after today are cancelled and the term ends today. " : "") +
+        ((t.teachers_freed || []).length ? "Freed for new classes: " + esc(t.teachers_freed.join(", ")) + " (who taught each course stays on record). " : "") + "This cannot be undone.</p>" +
+        '<div class="table-scroll"><table class="dash-table"><thead><tr><th>Course</th><th>Teacher</th><th class="num">Students</th><th>Classes not marked</th><th>Attendance</th><th>Result</th><th class="num">Classes left</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+        (pending.length ? '<p class="dash-alert error">' + pending.length + " course(s) are not finished. Normally: mark the missing classes, lock attendance and publish results first.</p>" : '<p class="dash-alert">Everything is clear.</p>') +
+        (need ? '<div class="form-field"><label for="es-reason">Why end the semester now? (at least 10 letters, kept on record)</label><textarea id="es-reason" class="text-input" rows="2" maxlength="300"></textarea></div><p class="dash-alert error" id="es-err" hidden></p>' : "") +
+        '<div class="form-actions"><button type="button" class="role-btn danger-btn" data-ok>' + (need ? "End it anyway" : "End semester") + "</button></div>" +
+        '<button type="button" class="back-link modal-close-btn" data-no>Cancel</button></div>';
+      document.body.appendChild(d);
+      const done = function (v) { if (d.open) d.close(); d.remove(); resolve(v); };
+      d.querySelector("[data-no]").addEventListener("click", function () { done(null); });
+      d.addEventListener("cancel", function (e) { e.preventDefault(); done(null); });
+      d.querySelector("[data-ok]").addEventListener("click", function () {
+        if (!need) return done("");
+        const v = d.querySelector("#es-reason").value.trim();
+        if (v.length < 10) { const e = d.querySelector("#es-err"); e.textContent = "Write why (at least 10 letters)."; e.hidden = false; return; }
+        done(v);
+      });
+      d.showModal();
+    });
+  }
+
   endSemesterBtn.addEventListener("click", async function () {
     const term = termLabelInput.value.trim();
     endSemesterError.hidden = true;
@@ -645,32 +690,12 @@
     }
 
     const p = previewResult.body;
-    let message =
-      "End \"" + term + "\"? This closes " + p.offerings_affected + " offering(s) to new enrollment and marks " +
-      p.enrollments_to_complete + " currently-enrolled student(s) as Completed for it.";
-    if (p.ungraded_count > 0) {
-      message += "\n\nWARNING: " + p.ungraded_count + " of those still have no Pass/Fail outcome recorded. " +
-        "They'll be marked Completed with no grade — you can still set one afterward via each enrollment, but " +
-        "this is your last chance to grade them first if you'd rather do that now.";
-    }
-    message += " This can't be undone from here.";
-
-    let overrideReason = null;
-    if (p.override_needed) {
-      overrideReason = await VA.ask({
-        title: "Some courses are not finished", danger: true, ok: "End it anyway", input: "textarea", min: 10, label: "Why end the semester now? (kept on record)",
-        intro: message + " NOT FINISHED: " + p.not_ready.join("; ") + ". Students in these courses will be closed out without a published result. " +
-          "Normally: lock their attendance and publish their results first, then come back.",
-      });
-      if (!overrideReason) return;
-    } else {
-      const ok = await VA.ask({ title: "End the semester?", intro: message, ok: "End semester", input: "none", danger: true });
-      if (!ok) return;
-    }
+    const overrideReason = await clearanceDialog(term, p);
+    if (overrideReason === null) return;
 
     endSemesterBtn.disabled = true;
     const params = { term_label: term };
-    if (overrideReason) params.override_reason = overrideReason;
+    if (overrideReason) params.override_reason = overrideReason;     // "" = nothing pending, no reason needed
     const result = await VA.fetchJson("/api/v1/academics/end-semester?" + new URLSearchParams(params), {
       method: "POST",
     });
@@ -683,8 +708,9 @@
     }
 
     endSemesterSuccess.textContent =
-      "Closed " + result.body.offerings_closed + " offering(s) and completed " +
-      result.body.enrollments_completed + " enrollment(s) for " + result.body.term_label + ".";
+      "Closed " + result.body.offerings_closed + " course(s) and completed " + result.body.enrollments_completed + " enrollment(s) for " + result.body.term_label + "." +
+      (result.body.classes_cancelled ? " " + result.body.classes_cancelled + " remaining class(es) cancelled." : "") +
+      (result.body.teachers_freed ? " " + result.body.teachers_freed + " teacher(s) freed for new classes." : "");
     endSemesterSuccess.hidden = false;
     loadOfferings();
   });
