@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.1.2",
+    "date": "2026-12-05",
+    "title": "Semester clearance before ending a term",
+    "summary": "End semester now opens a clearance check, course by course: classes not marked, attendance not locked, results not published, classes still scheduled and the teachers who will be freed.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Courses → End semester shows the clearance first. Each course has its teacher, students, classes held with no attendance taken (with dates), attendance locked or not, result status (not started, being entered, waiting approval, sent back, approved, published) and classes still scheduled after today. Totals are shown at the top."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "With anything pending, ending needs a written reason, which is kept on record. When everything is clear, it ends with one confirmation."
+      },
+      {
+        "kind": "changed",
+        "for": "Administration",
+        "text": "Ending a semester before its end date now ends the term today. Its classes after today are cancelled and leave every timetable, so the teachers are free for new classes. Who taught each course stays on record for results, workload and reports. Classes with attendance already taken are never removed."
+      }
+    ]
+  },
+  {
     "version": "2.1.1",
     "date": "2026-12-05",
     "title": "Teachers see all their current batches on the timetable",

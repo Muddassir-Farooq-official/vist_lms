@@ -547,6 +547,9 @@ class EndSemesterResponse(BaseModel):
     term_label: str
     offerings_closed: int
     enrollments_completed: int
+    ungraded_count: int = 0
+    classes_cancelled: int = 0        # classes after today, when ended early (the term ends today)
+    teachers_freed: int = 0
 
 
 class TeacherPerformanceEntry(BaseModel):

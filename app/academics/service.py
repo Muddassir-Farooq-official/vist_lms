@@ -966,33 +966,54 @@ class EnrollmentService:
             raise ResourceNotFoundError(f'No course offerings found for term "{term_label}".{hint}')
         return offerings
 
-    async def _end_semester_blockers(self, offerings: list) -> list[str]:
-        """Courses that still have students but no locked attendance or no published result."""
-        from app.academics.models import ResultSheet, ResultSheetStatus
+    async def clearance(self, offerings: list) -> list[dict]:
+        """The semester's clearance, course by course: classes held with no attendance taken (with their dates),
+        attendance not locked, result not published, the classes still scheduled after today and the teacher who is
+        freed. `pending` lists what is not finished (only for courses with students)."""
+        from app.academics.models import ClassSession, ClassSessionStatus, ResultSheet
+        from app.attendance.service import AttendanceService
 
+        today = institute_today()
         ids = [o.id for o in offerings]
-        published = set((await self.session.execute(select(ResultSheet.course_offering_id).where(
-            ResultSheet.course_offering_id.in_(ids), ResultSheet.status == ResultSheetStatus.PUBLISHED))).scalars()) if ids else set()
+        sheets = {r.course_offering_id: r.status.value for r in (await self.session.execute(
+            select(ResultSheet).where(ResultSheet.course_offering_id.in_(ids)))).scalars()} if ids else {}
+        remaining = dict((await self.session.execute(
+            select(ClassSession.course_offering_id, func.count()).where(ClassSession.course_offering_id.in_(ids), ClassSession.status == ClassSessionStatus.SCHEDULED,
+                                                                         ClassSession.session_date > today).group_by(ClassSession.course_offering_id))).all()) if ids else {}
+        att = AttendanceService(self.session)
         out = []
         for o in offerings:
-            enrolled = [e for e in await self.enrollment_repo.list_for_offering(o.id) if e.status == EnrollmentStatus.ENROLLED]
-            if not enrolled:
-                continue
-            missing = []
-            if getattr(o, "attendance_locked_at", None) is None:
-                missing.append("attendance not locked")
-            if o.id not in published:
-                missing.append("result not published")
-            if missing:
-                course = await self.session.get(Course, o.course_id)
-                out.append(f"{course.code if course else o.id}{' ' + o.section_label if getattr(o, 'section_label', None) else ''}: {', '.join(missing)}")
+            enrolled = sum(1 for e in await self.enrollment_repo.list_for_offering(o.id) if e.status == EnrollmentStatus.ENROLLED)
+            unmarked = [sx.session_date for sx in await att.list_overdue_unmarked_sessions(o.id)] if getattr(o, "attendance_locked_at", None) is None else []
+            course = await self.session.get(Course, o.course_id)
+            teacher = await self.session.get(Employee, o.assigned_teacher_id) if o.assigned_teacher_id else None
+            result = sheets.get(o.id)
+            pending = []
+            if enrolled:
+                if unmarked:
+                    pending.append(f"{len(unmarked)} class(es) not marked")
+                if getattr(o, "attendance_locked_at", None) is None:
+                    pending.append("attendance not locked")
+                if result != "PUBLISHED":
+                    pending.append("result " + ({"DRAFT": "still being entered", "SUBMITTED": "waiting for approval", "RETURNED": "sent back to the teacher",
+                                                 "APPROVED": "approved, not published"}.get(result, "not started")))
+            out.append({"offering_id": o.id, "course": f"{course.code if course else '?'}{' ' + o.section_label if getattr(o, 'section_label', None) else ''}",
+                        "course_title": course.title if course and hasattr(course, "title") else (course.name if course and hasattr(course, "name") else ""),
+                        "teacher": f"{teacher.first_name} {teacher.last_name}" if teacher else None, "students": enrolled,
+                        "unmarked_count": len(unmarked), "unmarked_dates": [d.isoformat() for d in unmarked[:30]],
+                        "attendance_locked": getattr(o, "attendance_locked_at", None) is not None, "result": result or "NONE",
+                        "remaining_classes": int(remaining.get(o.id, 0)), "ends_on": o.term_end_date, "pending": pending})
         return out
 
+    async def _end_semester_blockers(self, offerings: list) -> list[str]:
+        """Courses with students that are not finished: classes not marked, attendance not locked, result not published."""
+        return [f"{c['course']}: {', '.join(c['pending'])}" for c in await self.clearance(offerings) if c["pending"]]
+
     async def preview_end_semester(self, term_label: str) -> dict:
-        """What end_semester() would do, without changing anything (the
-        admin UI shows this in its confirmation)."""
+        """What end_semester() would do, without changing anything: the clearance the admin sees before confirming."""
         offerings = await self._offerings_for_term_or_fail(term_label)
-        blockers = await self._end_semester_blockers(offerings)
+        courses = await self.clearance(offerings)
+        blockers = [f"{c['course']}: {', '.join(c['pending'])}" for c in courses if c["pending"]]
         to_complete = ungraded = 0
         for offering in offerings:
             for enrollment in await self.enrollment_repo.list_for_offering(offering.id):
@@ -1000,9 +1021,14 @@ class EnrollmentService:
                     to_complete += 1
                     if enrollment.outcome is None:
                         ungraded += 1
+        freed = sorted({c["teacher"] for c in courses if c["teacher"]})
         return {"term_label": term_label, "offerings_affected": len(offerings),
                 "enrollments_to_complete": to_complete, "ungraded_count": ungraded,
-                "not_ready": blockers, "override_needed": bool(blockers and settings.require_results_before_end_semester)}
+                "not_ready": blockers, "override_needed": bool(blockers and settings.require_results_before_end_semester),
+                "clearance": courses,
+                "totals": {"classes_not_marked": sum(c["unmarked_count"] for c in courses), "attendance_not_locked": sum(1 for c in courses if c["students"] and not c["attendance_locked"]),
+                           "results_not_published": sum(1 for c in courses if c["students"] and c["result"] != "PUBLISHED"),
+                           "classes_to_cancel": sum(c["remaining_classes"] for c in courses), "teachers_freed": freed}}
 
     async def end_semester(self, term_label: str, *, actor_id: uuid.UUID, override_reason: str | None = None) -> dict:
         """The 'reset enrollment for next semester' action: for every
@@ -1027,8 +1053,18 @@ class EnrollmentService:
                 details={"not_ready": blockers})
         completed_count = 0
         ungraded_count = 0
+        today = institute_today()
+        freed = {o.assigned_teacher_id for o in offerings if o.assigned_teacher_id}
+        cancelled = 0
+        tt = TimetableService(self.session)
         for offering in offerings:
             offering.is_open_for_enrollment = False
+            # ended early: the term ends today, and its classes after today are cancelled (out of every timetable), so
+            # the teachers are free for new classes. Who taught it stays on record (results, workload, reports).
+            if offering.term_end_date is not None and offering.term_end_date > today and (offering.term_start_date is None or offering.term_start_date <= today):
+                offering.term_end_date = today
+                effect = await tt.resync_dates(offering)
+                cancelled += int(effect.get("removed", 0)) + int(effect.get("kept_cancelled", 0))
             enrollments = await self.enrollment_repo.list_for_offering(offering.id)
             for enrollment in enrollments:
                 if enrollment.status == EnrollmentStatus.ENROLLED:
@@ -1042,6 +1078,8 @@ class EnrollmentService:
             "offerings_closed": len(offerings),
             "enrollments_completed": completed_count,
             "ungraded_count": ungraded_count,
+            "classes_cancelled": cancelled,
+            "teachers_freed": len(freed),
         }
         if blockers:
             result["ended_with_unfinished_courses"] = blockers
