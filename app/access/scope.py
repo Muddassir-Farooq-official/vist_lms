@@ -155,6 +155,8 @@ async def teacher_ids_in_scope(db: AsyncSession, scope: Scope | None) -> set | N
 
 async def student_ids_in_programs(db: AsyncSession, user) -> set | None:
     """The students someone limited to some programs may see (fee reports, defaulters). None = not limited."""
+    if user is None:
+        return None
     scope = await get_scope(db, user)
     if scope is None or not scope.programs:
         return None

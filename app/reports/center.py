@@ -208,6 +208,8 @@ class ReportCenter:
         None = not limited."""
         from app.access.scope import get_scope
 
+        if user is None:                       # a report the system builds itself (the monthly report): the whole institute
+            return None
         sc = await get_scope(self.session, user)
         return set(sc.programs) if sc is not None and sc.programs else None
 
