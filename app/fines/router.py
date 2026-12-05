@@ -299,6 +299,21 @@ async def mark_fine_paid(
     return await _to_detail(db, fine)
 
 
+from pydantic import BaseModel as _BaseModel, Field as _Field
+
+
+class FineReverseIn(_BaseModel):
+    reason: str = _Field(min_length=4, max_length=300)
+
+
+@router.post("/{fine_id}/reverse-payment", response_model=FineDetail,
+             summary="Take back a fine payment recorded by mistake (administrator): the fine is owed again, the receipt is kept as cancelled")
+async def reverse_fine_payment(fine_id: uuid.UUID, payload: FineReverseIn,
+                               current_user: CurrentUser = Depends(require_permission(Permissions.PAYMENT_REVERSE)), db=Depends(get_db)) -> FineDetail:
+    fine = await FineService(db).reverse_payment(fine_id, actor_id=current_user.id, reason=payload.reason)
+    return await _to_detail(db, fine)
+
+
 @router.post("/{fine_id}/waive", response_model=FineDetail, summary="Waive a fine (forgiven, not collected)")
 async def waive_fine(
     fine_id: uuid.UUID,

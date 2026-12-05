@@ -8,7 +8,7 @@ import re
 import uuid
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.accounts.models import EntryKind, Vendor
@@ -102,7 +102,7 @@ class FinanceReportService:
         return {"as_of": today, "students": rows, "totals": totals}
 
     # ------------------------------------------------------------------ daily collection
-    async def collection(self, from_date: date, to_date: date) -> dict:
+    async def collection(self, from_date: date, to_date: date, *, student_ids: set | None = None) -> dict:
         if to_date < from_date:
             raise ValidationAppError("The end date is before the start date.")
         if (to_date - from_date).days > 366:
@@ -119,7 +119,9 @@ class FinanceReportService:
         rows = (await self.session.execute(
             select(m.money_day(), FeeLedgerEntry.created_by, method, FeeLedgerEntry.entry_type, func.count(), func.sum(m.signed_amount()))
             .outerjoin(original, original.id == FeeLedgerEntry.related_entry_id)
-            .where(m.moves_money(), m.money_day() >= from_date, m.money_day() <= to_date)
+            .where(m.moves_money(), m.money_day() >= from_date, m.money_day() <= to_date,
+                   FeeLedgerEntry.fee_assignment_id.in_(select(FeeAssignment.id).where(FeeAssignment.payer_id.in_(student_ids or {uuid.uuid4()})))
+                   if student_ids is not None else true())
             .group_by(m.money_day(), FeeLedgerEntry.created_by, method, FeeLedgerEntry.entry_type))).all()
         names = {}
         uids = {r[1] for r in rows if r[1]}

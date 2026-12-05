@@ -60,6 +60,9 @@ async def my_account(current_user: CurrentUser = Depends(require_permission(Perm
 
 @router.get("/accounts/students/{student_id}", summary="One student's whole fee account (admin and accounts office)")
 async def student_account(student_id: uuid.UUID, current_user: CurrentUser = Depends(_STAFF), db=Depends(get_db)) -> dict:
+    from app.students.permissions import assert_student_id_in_scope
+
+    await assert_student_id_in_scope(db, current_user, student_id)       # limited to some programs: only their students
     return await AccountService(db).build(PayerType.STUDENT, student_id, staff_view=True)
 
 

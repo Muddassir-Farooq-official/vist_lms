@@ -121,6 +121,14 @@ class RefundService:
                 raise ValidationAppError("Say why the refund is rejected.")
             r.status = RefundStatus.REJECTED
         else:
+            if not by_rule and r.requested_by is not None and r.requested_by == actor_id:
+                # maker-checker, as for large expenses: nobody approves money going out at their own request while
+                # someone else can (with a single approver in the institute there is nobody else to ask)
+                from app.approvals.service import _users_with_permission
+                from app.auth.permissions import Permissions
+
+                if await _users_with_permission(self.session, Permissions.FEE_REFUND_APPROVE, exclude=actor_id):
+                    raise BusinessRuleViolationError("You asked for this refund; another administrator must approve it.")
             await lock_assignment(self.session, r.fee_assignment_id)
             await self._check_amounts(r.fee_assignment_id, float(r.amount), float(r.write_off))
             if float(r.write_off) > 0:

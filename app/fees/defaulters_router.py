@@ -21,6 +21,12 @@ view = require_permission(Permissions.ACCOUNT_VIEW)          # the administratio
 exempt_access = require_permission(Permissions.FEE_MANAGE)   # the administration only
 
 
+async def _limit(db, user):
+    from app.access.scope import student_ids_in_programs
+
+    return await student_ids_in_programs(db, user)      # limited to some programs: only their students
+
+
 class Filters(BaseModel):
     term_id: uuid.UUID | None = None
     session_id: uuid.UUID | None = None
@@ -39,14 +45,14 @@ def _filters(term_id: uuid.UUID | None = None, session_id: uuid.UUID | None = No
 async def list_defaulters(f: Filters = Depends(_filters), current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> dict:
     from app.fees.defaulters import defaulters
 
-    return await defaulters(db, **f.model_dump())
+    return await defaulters(db, **f.model_dump(), student_ids=await _limit(db, current_user))
 
 
 @router.get("/export.csv", summary="The defaulter list as a spreadsheet (same filters)")
 async def defaulters_csv(f: Filters = Depends(_filters), current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> Response:
     from app.fees.defaulters import csv_rows, defaulters
 
-    data = await defaulters(db, **f.model_dump())
+    data = await defaulters(db, **f.model_dump(), student_ids=await _limit(db, current_user))
     header, rows = csv_rows(data)
     buf = io.StringIO()
     w = safe_writer(buf, lineterminator="\r\n")

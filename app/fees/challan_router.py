@@ -68,6 +68,9 @@ async def mark_challan_paid(
     """This is the day-to-day 'accountant confirms a payment' action while
     the real 1LINK gateway/webhook isn't live yet — gated by
     PAYMENT_RECORD, which currently only ADMIN and ACCOUNTS_OFFICER hold."""
+    from app.students.permissions import assert_fee_payer_in_scope
+
+    await assert_fee_payer_in_scope(db, current_user, challan_id=challan_id)
     challan = await ChallanService(db).mark_paid_by_staff(
         challan_id, actor_id=current_user.id, note=payload.note,
         method=payload.method.value, reference=payload.reference, paid_on=payload.paid_on,

@@ -57,6 +57,9 @@ async def listing(status: RefundStatus | None = None, current_user: CurrentUser 
 
 @router.post("", status_code=201, summary="Request a refund (accounts office / administration)")
 async def request(payload: RefundIn, current_user: CurrentUser = Depends(staff), db=Depends(get_db)) -> dict:
+    from app.students.permissions import assert_fee_payer_in_scope
+
+    await assert_fee_payer_in_scope(db, current_user, assignment_id=payload.fee_assignment_id)
     r = await RefundService(db).request(assignment_id=payload.fee_assignment_id, kind=payload.kind, amount=payload.amount,
                                         write_off=payload.write_off, reason=payload.reason, actor_id=current_user.id)
     return _out(r)
