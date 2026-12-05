@@ -1297,6 +1297,8 @@ ASSETS = (P.ASSET_VIEW,)
 F_ASSET_CATEGORY = {"key": "category_id", "label": "Category", "type": "asset_category"}
 F_ASSET_LOCATION = {"key": "location_id", "label": "Place", "type": "asset_location"}
 
+from app.reports import accounts_reports as _acc  # noqa: E402
+
 REPORTS: dict[str, Report] = {r.key: r for r in [
     Report("fees.position", "Fees", "Fee position", "Billed, discounts, paid, still owed and overdue, by program and semester, fee head, term or fee.",
            FEE_STAFF + OVERVIEW, [F_TERM, F_PROGRAM, F_SEMESTER, {"key": "group_by", "label": "Group by", "type": "select", "default": "program",
@@ -1314,6 +1316,27 @@ REPORTS: dict[str, Report] = {r.key: r for r in [
            lambda c, p, u: c.previous_dues(p, u)),
     Report("fees.fines", "Fees", "Fines, late fees and other charges", "Issued, collected, waived and still unpaid, by kind (library, late fee, hostel, attendance, store...).",
            FEE_STAFF + OVERVIEW, f_period(30), lambda c, p, u: c.fines_summary(p, u)),
+    Report("accounts.collections_by_fee_type", "Accounts", "Collections by fee type",
+           "Money received per fee type (tuition, admission, exam...) and hostel, transport and fines: month by month, day by day, by program or by how it was paid.",
+           (P.ACCOUNT_VIEW,) + OVERVIEW, _acc.period_filters([
+               {"key": "rows", "label": "One line per", "type": "select", "default": "month", "options": [{"value": "month", "label": "Month"}, {"value": "day", "label": "Day"},
+                                                                                                   {"value": "program", "label": "Program and semester"}, {"value": "method", "label": "Way of paying"}]},
+               {"key": "method", "label": "Money", "type": "select", "default": "", "options": [{"value": "", "label": "All"}, {"value": "CASH", "label": "Cash only"},
+                                                                                                {"value": "NONCASH", "label": "Bank, online, cheque and 1Bill"}]}]),
+           lambda c, p, u: _acc.collections_by_fee_type(c, p, u)),
+    Report("accounts.bank_book", "Accounts", "Bank book", "Every receipt and payment through the bank (deposit, online transfer, cheque, 1Bill) with a running total.",
+           (P.ACCOUNT_VIEW,), _acc.period_filters([{"key": "method", "label": "Only", "type": "select", "default": "", "options": [
+               {"value": "", "label": "Everything through the bank"}, {"value": "BANK_DEPOSIT", "label": "Bank deposits"}, {"value": "ONLINE_TRANSFER", "label": "Online transfers"},
+               {"value": "CHEQUE", "label": "Cheques"}, {"value": "ONE_BILL", "label": "1Bill"}]}]),
+           lambda c, p, u: _acc.bank_book(c, p, u)),
+    Report("accounts.receipt_register", "Accounts", "Receipt register", "Every fee and fine receipt in number order, valid or cancelled, and any number missing from the sequence.",
+           (P.ACCOUNT_VIEW,), _acc.period_filters(), lambda c, p, u: _acc.receipt_register(c, p, u)),
+    Report("fees.receivables_ageing", "Fees", "Receivables ageing", "What is overdue by program and semester: 1–30, 31–60, 61–90 and over 90 days, with late fees and unpaid charges.",
+           FEE_STAFF + OVERVIEW, [F_PROGRAM, F_SEMESTER], lambda c, p, u: _acc.receivables_ageing(c, p, u)),
+    Report("fees.concessions_register", "Fees", "Concessions register", "Scholarships and discounts actually taken off fees, by fee type and month (or student by student).",
+           FEE_STAFF + OVERVIEW, _acc.period_filters([{"key": "rows", "label": "Show", "type": "select", "default": "month", "options": [
+               {"value": "month", "label": "Totals by month and fee type"}, {"value": "student", "label": "Student by student"}]}]),
+           lambda c, p, u: _acc.concessions_register(c, p, u)),
     Report("accounts.income_statement", "Accounts", "Income and expenditure (financial year)", "Month by month: fee and other income against expenses by category, and the surplus.",
            (P.ACCOUNT_VIEW,) + OVERVIEW, [{"key": "fy_start", "label": "Year starting", "type": "fy"}], lambda c, p, u: c.income_statement(p, u)),
     Report("accounts.cash_book", "Accounts", "Cash book", "Every cash receipt and payment with the running cash balance, or one line per day with opening and closing cash.",

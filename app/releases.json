@@ -1,5 +1,43 @@
 [
   {
+    "version": "2.0.9",
+    "date": "2026-12-05",
+    "title": "Accounts reports: collections by fee type, bank book, receipt register, ageing, concessions",
+    "summary": "Five new reports for the accounts office in the Report centre. Each can be printed or downloaded as a spreadsheet, and periods default to this financial year (July to June).",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Collections by fee type: money received per fee type (tuition, admission, exam and so on) and hostel / mess, transport and fines. One line per month, day, program and semester, or way of paying, for all money, cash only, or bank only. Refunds and reversed payments come off on the day they happened, so totals agree with the day book and the collection report."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Bank book: everything through the bank (deposits, online transfers, cheques, 1Bill) with the slip or cheque number and a running total, to compare with the bank statement. The cash book stays for cash."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Receipt register: every fee (RCPT) and fine (FINE) receipt in number order, valid or cancelled, with who recorded it, and a warning naming any number missing from the sequence."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Receivables ageing: overdue fees by program and semester, aged 1–30, 31–60, 61–90 and over 90 days, with late fees built up and unpaid charges."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Concessions register: scholarships and discounts actually taken off fees, by fee type and month, or student by student."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "All of these follow program limits: someone limited to some programs sees only those programs' students."
+      }
+    ]
+  },
+  {
     "version": "2.0.8",
     "date": "2026-12-05",
     "title": "One payment for several fees",
