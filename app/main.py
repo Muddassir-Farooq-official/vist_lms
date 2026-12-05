@@ -865,11 +865,13 @@ from app.hostel.router import router as hostel_router  # noqa: E402
 from app.transport.router import router as transport_router  # noqa: E402
 from app.monthly_charges.router import router as monthly_charges_router  # noqa: E402
 from app.charge_challans.router import router as charge_challans_router  # noqa: E402
+from app.cash_closing.router import router as cash_closing_router  # noqa: E402
 
 app.include_router(hostel_router, prefix=settings.api_v1_prefix)
 app.include_router(transport_router, prefix=settings.api_v1_prefix)
 app.include_router(monthly_charges_router, prefix=settings.api_v1_prefix)
 app.include_router(charge_challans_router, prefix=settings.api_v1_prefix)
+app.include_router(cash_closing_router, prefix=settings.api_v1_prefix)
 app.include_router(supplementary_router, prefix=settings.api_v1_prefix)
 app.include_router(refund_router, prefix=settings.api_v1_prefix)
 app.include_router(inventory_router, prefix=settings.api_v1_prefix)
