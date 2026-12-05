@@ -324,6 +324,7 @@ class Settings(BaseSettings):
     payroll_casual_leaves_staff: int = 2            # absences forgiven per month for non-teaching staff
     payroll_sick_leaves_per_year: int = 8           # paid sick leave a year (approved leave applications, calendar year)
     payroll_casual_leaves_teacher: int = 0          # teachers: no casual leave
+    payroll_short_leave_minutes: int = 120          # short leave a month not counted late / early (approved applications); beyond it, a late mark
     payroll_income_tax: int = 0                     # deduct income tax on salary by the slabs in Payroll -> Income tax (1 = yes)
     payroll_probation_months: int = 3               # no casual leave for this many months after joining (0 = no probation)
     payroll_late_marks_per_day: int = 4             # this many late arrivals / early leavings = one day's pay

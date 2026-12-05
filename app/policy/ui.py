@@ -105,6 +105,7 @@ UI: dict[str, dict] = {
     "payroll_income_tax": {"section": "Payroll", "sub": "Income tax", "label": "Deduct income tax on salary", "control": "switch"},
     "payroll_probation_months": {"section": "Payroll", "sub": "Attendance and pay", "label": "Probation after joining: no casual leave",
                                  "control": "number", "after": "months"},
+    "payroll_short_leave_minutes": {"section": "Payroll", "sub": "Attendance and pay", "label": "Short leave a month (not counted late)", "control": "number", "after": "minutes"},
     "payroll_sick_leaves_per_year": {"section": "Payroll", "sub": "Attendance and pay", "label": "Paid sick leave a year", "control": "number", "after": "days"},
     "payroll_late_marks_per_day": {"section": "Payroll", "sub": "Attendance and pay", "label": "Late arrivals that cost one day's pay",
                                    "control": "number", "after": "late marks"},

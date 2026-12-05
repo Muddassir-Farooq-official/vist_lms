@@ -19,12 +19,15 @@
     box.hidden = false;
     const b = r.body.balances;
     $("ml-balances").innerHTML = [["Casual leave left this month", b.probation_until ? "None on probation (until " + day(b.probation_until) + ")" : b.casual_left_month + " of " + b.casual_allowed_month],
-      ["Sick leave left this year", b.sick_left_year + " of " + b.sick_allowed_year]].map(function (x) {
+      ["Sick leave left this year", b.sick_left_year + " of " + b.sick_allowed_year],
+      ["Short leave used this month", b.short_used_month + " of " + b.short_free_month + " min"]].map(function (x) {
       return '<div class="kpi"><div class="kpi-label">' + esc(x[0]) + '</div><div class="kpi-value">' + esc(x[1]) + "</div></div>";
     }).join("");
     const rows = r.body.requests;
     $("ml-mine").innerHTML = rows.length ? rows.map(function (x) {
-      return "<tr><td>" + esc(day(x.first_day)) + (x.last_day !== x.first_day ? " – " + esc(day(x.last_day)) : "") + " (" + x.days + ")</td><td>" + esc(x.kind_label) +
+      const when = x.kind === "SHORT" ? esc(day(x.first_day)) + " " + esc(x.short_from) + "–" + esc(x.short_to)
+        : esc(day(x.first_day)) + (x.last_day !== x.first_day ? " – " + esc(day(x.last_day)) : "") + (x.part === "AM" ? " (morning)" : x.part === "PM" ? " (afternoon)" : "") + " (" + x.days + ")";
+      return "<tr><td>" + when + "</td><td>" + esc(x.kind_label) +
         "</td><td>" + esc(x.reason) + (x.note_url ? ' <a class="link-btn" href="' + esc(x.note_url) + '" target="_blank" rel="noopener">Medical note</a>' : "") +
         "</td><td>" + esc(STATUS[x.status] || x.status) + (x.decision_note ? '<div class="cc-meta">' + esc(x.decision_note) + "</div>" : "") +
         "</td><td>" + (x.status === "REQUESTED" ? '<button type="button" class="link-btn" data-withdraw="' + esc(x.id) + '">Withdraw</button>' : "") + "</td></tr>";
@@ -44,15 +47,27 @@
     const form = new FormData();
     form.append("kind", kind); form.append("first_day", from); form.append("last_day", to); form.append("reason", reason);
     if (kind === "SICK" && file) form.append("note", file);
+    if (kind === "SHORT") {
+      if (!$("ml-sfrom").value || !$("ml-sto").value) { $("ml-apply").disabled = false; err.textContent = "Give the time the short leave starts and ends."; err.hidden = false; return; }
+      form.append("short_from", $("ml-sfrom").value); form.append("short_to", $("ml-sto").value);
+    } else if ($("ml-part").value !== "FULL") form.append("part", $("ml-part").value);
     const r = await VA.fetchJson("/api/v1/staff-attendance/leave", { method: "POST", body: form });
     $("ml-apply").disabled = false;
     if (!r.ok) { err.textContent = message(r.body, "Could not send the application."); err.hidden = false; return; }
-    VA.toast("Sent: " + r.body.days + " day(s) of " + r.body.kind_label.toLowerCase() + ". You will be told the decision.");
-    $("ml-reason").value = ""; $("ml-from").value = ""; $("ml-to").value = ""; $("ml-note").value = "";
+    VA.toast("Sent: " + r.body.description + ". You will be told the decision.");
+    $("ml-reason").value = ""; $("ml-from").value = ""; $("ml-to").value = ""; $("ml-note").value = ""; $("ml-sfrom").value = ""; $("ml-sto").value = "";
     load();
   });
-  function noteBox() { $("ml-note-field").hidden = $("ml-kind").value !== "SICK"; }
+  function noteBox() {
+    const k = $("ml-kind").value, part = $("ml-part").value;
+    $("ml-note-field").hidden = k !== "SICK";
+    $("ml-short-field").hidden = k !== "SHORT";
+    $("ml-part-field").hidden = k === "SHORT" || k === "SICK";
+    if (k === "SICK") $("ml-part").value = "FULL";
+    $("ml-to-field").hidden = k === "SHORT" || ($("ml-part").value !== "FULL");
+  }
   $("ml-kind").addEventListener("change", noteBox);
+  $("ml-part").addEventListener("change", noteBox);
   noteBox();
   $("ml-from").addEventListener("change", function () { if (!$("ml-to").value || $("ml-to").value < $("ml-from").value) $("ml-to").value = $("ml-from").value; });
   $("ml-mine").addEventListener("click", async function (e) {
