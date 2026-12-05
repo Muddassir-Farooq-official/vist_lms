@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.1.1",
+    "date": "2026-12-05",
+    "title": "Teachers see all their current batches on the timetable",
+    "summary": "My Timetable now opens on every term running today, so a teacher of several batches no longer has to pick each term to see their week.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Teachers and students",
+        "text": "Each batch has its own term (for example BSN 1st Fall 2026 and BSN 3rd Fall 2026), and My Timetable used to show only one of them. A teacher of several batches had to choose each term from the filter every time. It now opens on \"All my current terms\" with every class of the week in one grid. One term, or an earlier one, can still be chosen."
+      }
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-05",
     "title": "Cashier day-close",

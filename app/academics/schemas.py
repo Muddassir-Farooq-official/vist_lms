@@ -384,6 +384,7 @@ class WeeklyTimetableOut(BaseModel):
 class TimetableTermOption(BaseModel):
     label: str
     is_current: bool
+    text: str | None = None        # shown instead of the label ("All my current terms")
 
 
 class TimetableProgramOption(BaseModel):

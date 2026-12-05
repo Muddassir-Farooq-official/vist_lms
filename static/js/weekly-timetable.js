@@ -289,7 +289,7 @@
       const wrap = root.querySelector('[data-filter="' + name + '"]');
       if (wrap) wrap.hidden = false;
     });
-    fillSelect(els.term, options.terms, "", function (t) { return t.label; }, function (t) { return t.label + (t.is_current ? " (now)" : ""); });
+    fillSelect(els.term, options.terms, "", function (t) { return t.label; }, function (t) { return t.text || (t.label + (t.is_current ? " (now)" : "")); });
     if (options.default_term) els.term.value = options.default_term;
     if (!options.terms.length) {
       els.term.innerHTML = '<option value="">No terms yet</option>';
