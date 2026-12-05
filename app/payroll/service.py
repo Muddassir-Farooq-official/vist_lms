@@ -918,6 +918,11 @@ class PayrollService:
             user_id = (await self.session.get(Employee, s.employee_id)).user_id
             if user_id:
                 await create_notification(self.session, user_id=user_id, category=NotificationCategory.PAYROLL, title=f"Your salary slip for {label} is ready", message=f"Net pay: Rs. {float(s.net):,.0f}.", link=await self._link_for(user_id))
+        for s in (x for x in await self._payslips(run.id) if x.held):
+            user_id = (await self.session.get(Employee, s.employee_id)).user_id
+            if user_id:                                     # held back: say so, rather than nothing at all
+                await create_notification(self.session, user_id=user_id, category=NotificationCategory.PAYROLL, title=f"Your {label} salary is held back",
+                                          message=f"Not paid yet: {(s.held_reason or 'ask the accounts office').rstrip('.')}. You are told when it is paid.", link=await self._link_for(user_id))
         return run
 
     async def reverse_payment(self, run_id: uuid.UUID, *, admin_id: uuid.UUID, reason: str) -> PayrollRun:
@@ -1114,6 +1119,10 @@ class PayrollService:
         slip.held, slip.held_reason, slip.released_on = False, None, paid_date
         await self.session.flush()
         await self.audit.log(actor_user_id=actor_id, action="payroll.held_payslip_paid", entity_type="payslip", entity_id=slip.id, metadata={"amount": str(net), "expense": str(expense.id)})
+        user_id = (await self.session.get(Employee, slip.employee_id)).user_id
+        if user_id:
+            await create_notification(self.session, user_id=user_id, category=NotificationCategory.PAYROLL, title=f"Your {run.month:%B %Y} salary has been paid",
+                                      message=f"It was held back and is now paid: Rs. {float(net):,.0f} on {paid_date:%d %b %Y}.", link=await self._link_for(user_id))
         return {"released": True, "paid_separately": True, "expense_reference": expense_ref(expense)}
 
     async def release_security(self, employee_id: uuid.UUID, *, method: PaymentMethod, reference: str | None, paid_date: date, actor_id: uuid.UUID) -> dict:

@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.0.2",
+    "date": "2026-12-04",
+    "title": "Staff told the same day they are marked late",
+    "summary": "Staff now get an app notification when they are marked late or leaving early today, with this month's count. They are also told when their salary is held back, and when it is paid later.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Staff",
+        "text": "When you are marked late or leaving early today, you get a notification such as \"Marked late today (12 min)\", with how many late / early marks you have this month and how many more cost a day's pay. If it is wrong, ask the administration to correct it. Days that are excused (on leave or relaxed) do not count."
+      },
+      {
+        "kind": "new",
+        "for": "Staff",
+        "text": "If your salary is held back when the month is paid, you are told why. When it is paid later, you are told the amount and date."
+      }
+    ]
+  },
+  {
     "version": "2.0.1",
     "date": "2026-12-04",
     "title": "Defaulters: fines and hostel / transport charges shown apart",
