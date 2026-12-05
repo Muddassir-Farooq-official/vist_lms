@@ -215,3 +215,25 @@ async def test_semester_filter_says_where_the_classes_actually_are(app_client, a
     assert {c["semester"]: c["courses"] for c in (await _weekly(app_client))["semester_counts"]} == {1: 4, 3: 1}
     # other filters narrow the counts too (Section B has only the one course)
     assert (await _weekly(app_client, program_id=bscs, section_label="B"))["semester_counts"] == [{"semester": 1, "courses": 1}]
+
+async def test_a_teacher_of_several_batches_sees_all_current_terms_without_choosing(app_client, admin_user, db_session):
+    """Each batch has its own term ("BSCS 1st Fall 2026", "BSCS 3rd Fall 2026"): a teacher of both sees both at once."""
+    await _admin(app_client)
+    bscs = await _program(db_session, "BSCS")
+    p1 = await _period(app_client, "09:00:00", "10:00:00")
+    t = await _teacher(app_client, db_session, "TWM", "35202-9000009-9")
+    c1, c3 = await _course(app_client, "MT-101", str(bscs.id), 1), await _course(app_client, "MT-301", str(bscs.id), 3)
+    o1 = await _offering(app_client, c1, term="BSCS 1st Fall 2026", teacher=t, **SPAN)
+    o3 = await _offering(app_client, c3, term="BSCS 3rd Fall 2026", teacher=t, **SPAN)
+    old = await _offering(app_client, await _course(app_client, "MT-001", str(bscs.id), 1), term="BSCS 1st Spring 2026", teacher=t,
+                          start=TODAY - timedelta(days=200), end=TODAY - timedelta(days=100))
+    for oid, day in ((o1, "MONDAY"), (o3, "TUESDAY"), (old, "WEDNESDAY")):
+        assert (await _slot(app_client, oid, p1, "R-9", day=day)).status_code == 201
+    emp = await _employee(app_client, t)
+    await _sign_in_teacher(app_client, emp["username"])
+    opts = (await app_client.get("/api/v1/academics/timetable/filters")).json()
+    assert opts["default_term"] == "__current__" and opts["terms"][0]["text"] == "All my current terms"
+    mine = await _weekly(app_client)                                   # nothing chosen: both current batches, not the ended one
+    assert _codes(mine) == ["MT-101", "MT-301"] and "Current terms" in mine["title"]
+    assert _codes(await _weekly(app_client, term_label="BSCS 3rd Fall 2026")) == ["MT-301"]      # one term can still be chosen
+    assert _codes(await _weekly(app_client, term_label="BSCS 1st Spring 2026")) == ["MT-001"]

@@ -71,6 +71,13 @@ class WeeklyTimetableService:
     def _is_current(offerings: list, today: date) -> bool:
         return any(o.term_start_date and o.term_end_date and o.term_start_date <= today <= o.term_end_date for o in offerings)
 
+    CURRENT = "__current__"            # teachers / students: every term running today at once (one per batch)
+
+    async def _current_terms(self, allowed_offering_ids: set[uuid.UUID] | None) -> list[str]:
+        today = institute_today()
+        return [t for t, offs in (await self._all_offerings()).items()
+                if (allowed_offering_ids is None or any(o.id in allowed_offering_ids for o in offs)) and self._is_current(offs, today)]
+
     async def term_options(self, allowed_offering_ids: set[uuid.UUID] | None = None) -> tuple[list[dict], str | None]:
         """Terms newest-first, with the current one flagged. If allowed_offering_ids is given,
         only terms containing at least one of those offerings are listed."""
@@ -108,7 +115,13 @@ class WeeklyTimetableService:
             room = None
 
         terms, default_term = await self.term_options(allowed_ids)
-        term = await self.offering_repo.canonical_term_label(term_label) if term_label else default_term
+        current: list[str] = []
+        if scope != "admin" and (term_label == self.CURRENT or not term_label):
+            current = await self._current_terms(allowed_ids)
+        if len(current) > 1:          # a teacher of several batches (or a student repeating a course): all of them together
+            term = None
+        else:
+            term = current[0] if current else (await self.offering_repo.canonical_term_label(term_label) if term_label and term_label != self.CURRENT else default_term)
 
         program_codes: dict[uuid.UUID, str] = {p.id: p.code for p in await self.program_repo.list_all()}
         entries_by_cell: dict[tuple[str, str], list[dict]] = {}
@@ -117,7 +130,10 @@ class WeeklyTimetableService:
         semester_courses: dict[int, set[uuid.UUID]] = {}
         count = 0
 
-        offerings = await self.offering_repo.list_by_term(term) if term else []
+        if term:
+            offerings = await self.offering_repo.list_by_term(term)
+        else:
+            offerings = [o for t in current for o in await self.offering_repo.list_by_term(t)]
         # Filters that need no database first, so we only fetch details for the offerings that matter.
         candidates = [
             o for o in offerings
@@ -203,7 +219,7 @@ class WeeklyTimetableService:
         ]
 
         # A readable heading that says exactly which view this is.
-        parts = [term] if term else []
+        parts = [term] if term else (["Current terms: " + ", ".join(current)] if current else [])
         if program_id is not None:
             parts.append(program_codes.get(program_id, "Class"))
         if semester_number is not None:
@@ -217,11 +233,11 @@ class WeeklyTimetableService:
                 parts.append(f"{teacher.first_name} {teacher.last_name}")
             mine = [o for o in candidates if o.assigned_teacher_id == teacher_id]
             hours = sum(int(course_cache[o.course_id].credit_hours) for o in mine if course_cache.get(o.course_id))
-            note = f"Teaching {len(mine)} course section(s), {hours} credit hours in {term}" if term else None
+            note = f"Teaching {len(mine)} course section(s), {hours} credit hours in {term or 'the current terms'}" if (term or current) else None
         if room:
             parts.append(f"Room {room}")
         return {
-            "term_label": term, "title": " \u00b7 ".join(parts) if parts else "Weekly timetable",
+            "term_label": term or (self.CURRENT if len(current) > 1 else None), "title": " \u00b7 ".join(parts) if parts else "Weekly timetable",
             "scope": scope, "generated_on": institute_today(), "days": days, "rows": ordered_rows,
             "cells": cells, "entries_count": count, "note": note,
             "semester_counts": [{"semester": sem, "courses": len(ids)} for sem, ids in sorted(semester_courses.items())],
@@ -267,6 +283,9 @@ class WeeklyTimetableService:
         elif scope == "teacher":
             allowed_ids = await self._teacher_offering_ids(employee_id)
         terms, default_term = await self.term_options(allowed_ids)
+        if scope != "admin" and len(await self._current_terms(allowed_ids)) > 1:
+            terms = [{"label": self.CURRENT, "is_current": True, "text": "All my current terms"}] + terms
+            default_term = self.CURRENT
         out: dict = {"allowed": ["term"], "terms": terms, "default_term": default_term,
                      "programs": [], "sections": [], "teachers": []}
         if scope == "student":
