@@ -176,8 +176,15 @@ class IssueService:
         self.borrower_search = BorrowerSearchService(session)
         self.audit = AuditService(session)
 
+    async def _locked(self, model, row_id):
+        """The row, locked until the end of the request: two librarians (or a double click) on the same copy / loan wait for
+        each other, and the second sees what the first did (no copy issued twice, no return fined twice)."""
+        from sqlalchemy import select
+
+        return (await self.session.execute(select(model).where(model.id == row_id).with_for_update())).scalar_one_or_none()
+
     async def issue_book(self, data: IssueBookRequest, *, actor_id: uuid.UUID) -> BookIssue:
-        copy = await self.copy_repo.get_by_id(data.book_copy_id)
+        copy = await self._locked(BookCopy, data.book_copy_id)
         if copy is None:
             raise ResourceNotFoundError("Book copy not found.")
         if copy.status != BookCopyStatus.AVAILABLE:
@@ -261,7 +268,7 @@ class IssueService:
     async def return_book(
         self, issue_id: uuid.UUID, data: ReturnBookRequest, *, actor_id: uuid.UUID, actor_roles: list[str]
     ) -> BookIssue:
-        issue = await self.issue_repo.get_by_id(issue_id)
+        issue = await self._locked(BookIssue, issue_id)
         if issue is None:
             raise ResourceNotFoundError("Issue record not found.")
         if issue.status != IssueStatus.ISSUED:
@@ -399,7 +406,7 @@ class IssueService:
         already-overdue loan: per common library policy, once you're
         overdue you return it (or it gets a fine) rather than quietly
         extending an already-broken due date."""
-        issue = await self.issue_repo.get_by_id(issue_id)
+        issue = await self._locked(BookIssue, issue_id)
         if issue is None:
             raise ResourceNotFoundError("Issue record not found.")
         if issue.status != IssueStatus.ISSUED:

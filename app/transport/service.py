@@ -126,10 +126,54 @@ class TransportService:
         if end < x.start_date:
             raise BusinessRuleViolationError("The last day is before the seat started.")
         x.end_date = end
+        credit = await self._credit_unused_days(x, actor_id=actor_id)
         await self.session.flush()
         await AuditService(self.session).log(actor_user_id=actor_id, action="transport.rider_ended", entity_type="student", entity_id=x.student_id,
-                                             metadata={"rider": str(x.id), "to": str(end)})
-        return {"id": x.id, "end_date": end}
+                                             metadata={"rider": str(x.id), "to": str(end), **credit})
+        return {"id": x.id, "end_date": end, **credit}
+
+    async def _credit_unused_days(self, x: TransportRider, *, actor_id: uuid.UUID) -> dict:
+        """A seat ended part-way through a month already charged (in full, or to a later day): the days after it ended are not
+        owed, as for the hostel. An unpaid charge is replaced by one for the days used (and put on that month's challan); a
+        charge already paid leaves money to give back, reported for the accounts office to refund."""
+        from app.charge_challans.service import ChargeChallanService
+        from app.fines.models import Fine, FinePayerType, FineSource, FineStatus
+        from app.fines.service import FineService
+        from app.monthly_charges.models import ChargeLine
+
+        out = {"credited": 0.0, "refund_due": 0.0}
+        lines = (await self.session.execute(select(ChargeLine).where(ChargeLine.kind == "TRANSPORT", ChargeLine.ref_id == x.id,
+                                                                     ChargeLine.fine_id.is_not(None)))).scalars().all()
+        route = await self.session.get(TransportRoute, x.route_id)
+        for ln in lines:
+            month = ln.month
+            last = month.replace(day=calendar.monthrange(month.year, month.month)[1])
+            if x.end_date >= last:
+                continue
+            days = (last - month).days + 1
+            first = max(x.start_date, month)
+            used = max((x.end_date - first).days + 1, 0)
+            fee = Decimal(str(x.monthly_fee))
+            new_amount = (fee * used / days).quantize(Decimal("1")) if used < days else fee
+            back = Decimal(str(ln.amount)) - new_amount
+            if back <= 0:
+                continue
+            fine = await self.session.get(Fine, ln.fine_id)
+            if fine is not None and fine.status == FineStatus.PENDING:
+                svc = FineService(self.session)
+                await svc.waive(fine.id, actor_id=actor_id, note=f"Seat ended on {x.end_date:%d %b %Y}: replaced by a charge for {used} of {days} days")
+                new_fine = None
+                if new_amount > 0:
+                    new_fine = await svc.issue(payer_type=FinePayerType.STUDENT, payer_id=x.student_id, amount=float(new_amount),
+                                               reason=f"Transport {month:%B %Y}, {route.name if route else '?'} ({used} of {days} days)", source=FineSource.TRANSPORT,
+                                               actor_id=actor_id, related_entity_type="transport_rider", related_entity_id=x.id,
+                                               notify_title="Transport charge corrected")
+                    await ChargeChallanService(self.session).add_charges(x.student_id, month, [new_fine])
+                ln.amount, ln.fine_id = new_amount, new_fine.id if new_fine else None
+                out["credited"] += float(back)
+            else:
+                out["refund_due"] += float(back)
+        return out
 
     async def month_lines(self, month: date) -> list[dict]:
         """Each rider's fee for the month; a seat that started or ended part-way pays for the days it covered.

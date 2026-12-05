@@ -102,7 +102,7 @@ class ChargeChallanService:
             return
         title = f"Your {ch.month:%B %Y} hostel / transport challan is ready" if new else f"Your {ch.month:%B %Y} hostel / transport challan was updated"
         await create_notification(self.session, user_id=st.user_id, category=NotificationCategory.FINE, title=title,
-                                  message=f"Rs. {float(ch.amount):,.0f}, due {ch.due_date:%d %b %Y}. Pay at any bank through 1Bill (consumer number "
+                                  message=f"Rs. {float(await self.due(ch)):,.0f}, due {ch.due_date:%d %b %Y}. Pay at any bank through 1Bill (consumer number "
                                           f"{ch.consumer_number}) or at the accounts counter.", link="/dashboard/student/fees#charge-challans")
 
     # ------------------------------------------------------------------ what is due

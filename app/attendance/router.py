@@ -527,6 +527,9 @@ class LeaveIn(_BaseModel):
 @router.post("/students/{student_id}/leave", summary="Record approved leave (e.g. medical): those classes are not counted for or against attendance")
 async def grant_leave(student_id: uuid.UUID, payload: LeaveIn,
                       current_user: CurrentUser = Depends(require_permission(Permissions.ATTENDANCE_LOCK)), db=Depends(get_db)) -> dict:
+    from app.students.permissions import assert_student_id_in_scope
+
+    await assert_student_id_in_scope(db, current_user, student_id)        # an office limited to some programs: only their students
     return await AttendanceService(db).grant_leave(student_id, from_date=payload.from_date, to_date=payload.to_date, reason=payload.reason, actor_id=current_user.id)
 
 # ---------------------------------------------------------------------------
@@ -547,7 +550,9 @@ class ShortfallDecisionIn(_BaseModel):
 async def run_attendance_fines(payload: FinesRunIn, current_user: CurrentUser = Depends(require_permission(Permissions.ATTENDANCE_LOCK)),
                                db=Depends(get_db)) -> dict:
     from app.attendance.shortfall import ShortfallService
+    from app.students.permissions import assert_program_in_scope
 
+    await assert_program_in_scope(db, current_user, None)      # it charges every program: not for an office limited to some
     return await ShortfallService(db).run(term_label=payload.term_label.strip(), actor_id=current_user.id, dry_run=not payload.confirm)
 
 
@@ -556,14 +561,31 @@ async def list_shortfalls(term_label: str | None = None, status: str | None = No
                           current_user: CurrentUser = Depends(require_permission(Permissions.ATTENDANCE_LOCK)), db=Depends(get_db)) -> list[dict]:
     from app.attendance.shortfall import ShortfallService
 
-    return await ShortfallService(db).listing(term_label=term_label, status=status)
+    rows = await ShortfallService(db).listing(term_label=term_label, status=status)
+    from app.access.scope import get_scope
+
+    scope = await get_scope(db, current_user)
+    if scope is not None and scope.programs and rows:          # limited to some programs: only their students
+        from sqlalchemy import select
+
+        from app.students.models import Student
+
+        ids = {r["student_id"] for r in rows}
+        mine = set((await db.execute(select(Student.id).where(Student.id.in_(ids), Student.program_id.in_(list(scope.programs))))).scalars())
+        rows = [r for r in rows if r["student_id"] in mine]
+    return rows
 
 
 @router.post("/shortfalls/{shortfall_id}/decide", summary="Below the lowest band: drop from the course, allow with a fine, or excuse -- admin only")
 async def decide_shortfall(shortfall_id: uuid.UUID, payload: ShortfallDecisionIn,
                            current_user: CurrentUser = Depends(require_permission(Permissions.ATTENDANCE_LOCK)), db=Depends(get_db)) -> dict:
+    from app.attendance.models import AttendanceShortfall
     from app.attendance.shortfall import ShortfallService
+    from app.students.permissions import assert_student_id_in_scope
 
+    row = await db.get(AttendanceShortfall, shortfall_id)
+    if row is not None:
+        await assert_student_id_in_scope(db, current_user, row.student_id)
     return await ShortfallService(db).decide(shortfall_id, decision=payload.decision, note=payload.note, amount=payload.amount, actor_id=current_user.id)
 
 
