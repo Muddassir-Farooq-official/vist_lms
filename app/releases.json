@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.1.0",
+    "date": "2026-12-05",
+    "title": "Cashier day-close",
+    "summary": "At the end of the day each cashier counts the cash in the drawer. The system shows what should be there, any short or excess is recorded, and an administrator signs it off.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Finance → Close my cash for the day: shows what should be in your drawer (cash you recorded in, less cash you paid out that day; bank deposits, transfers and 1Bill are not counted). Enter the cash counted; a short or excess needs a note. Each day closes once."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Finance → Cash day-closes: every cashier's close, with short / over. Sign off with how a difference is settled (deposited, recovered, written off). You cannot sign off your own. If entries for a closed day change afterwards, the list shows the new figure. Administrators are notified when a day is closed."
+      }
+    ]
+  },
+  {
     "version": "2.0.9",
     "date": "2026-12-05",
     "title": "Accounts reports: collections by fee type, bank book, receipt register, ageing, concessions",

@@ -18,6 +18,25 @@
 
 <!-- ============ OVERVIEW ============ -->
 <div class="portal-tab-panel" data-tab-panel="overview">
+  <section class="sh-card" id="cash-close" hidden aria-labelledby="cc-close-h">
+    <div class="sh-card-head"><h2 id="cc-close-h">Close my cash for the day</h2></div>
+    <p class="panel-hint">At the end of the day, count the cash in your drawer and enter it. The system works out what should be there: cash you recorded in, less cash you paid out. A short or excess needs a note, and an administrator signs it off.</p>
+    <form id="cc-close-form" class="form-grid two-col" novalidate>
+      <div class="form-field"><label for="cc-day">Day</label><input id="cc-day" class="text-input" type="date" /></div>
+      <div class="form-field"><label>Should be in the drawer</label><p class="kpi-inline" id="cc-expected">—</p></div>
+      <div class="form-field"><label for="cc-counted">Cash counted (Rs.)</label><input id="cc-counted" class="text-input" type="number" min="0" step="0.01" /></div>
+      <div class="form-field"><label for="cc-note">Note (needed if short or over)</label><input id="cc-note" class="text-input" maxlength="500" /></div>
+      <p id="cc-diff" class="panel-hint two-span" aria-live="polite"></p>
+      <p id="cc-error" class="dash-alert error two-span" role="alert" hidden></p>
+      <div class="form-actions two-span"><button type="submit" class="role-btn" id="cc-submit">Close the day</button></div>
+    </form>
+    <p id="cc-done" class="dash-alert" hidden></p>
+  </section>
+  <section class="sh-card" id="cash-closes" hidden aria-labelledby="cc-list-h">
+    <div class="sh-card-head"><h2 id="cc-list-h">Cash day-closes</h2></div>
+    <div class="table-scroll"><table class="dash-table"><thead><tr><th>Day</th><th>Cashier</th><th class="num">Should be</th><th class="num">Counted</th><th class="num">Short / over</th><th>Note</th><th>Status</th><th></th></tr></thead><tbody id="cc-rows"></tbody></table></div>
+    <p class="empty-state" id="cc-empty" hidden>No day-closes yet.</p>
+  </section>
   <section class="sh-card">
     <div class="rv-chips" id="ov-period">
       <button type="button" class="chip active" data-p="month">This month</button><button type="button" class="chip" data-p="30">Last 30 days</button><button type="button" class="chip" data-p="90">Last 90 days</button>
@@ -207,4 +226,5 @@
 <script src="/static/js/charts.js"></script>
 <script src="/static/js/finance.js"></script>
 <script src="/static/js/purchases-staff.js"></script>
+<script src="/static/js/cash-close.js"></script>
 {% endblock %}
