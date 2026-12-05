@@ -132,10 +132,44 @@ async def fee_reminders(session: AsyncSession) -> int:
             await _sms(session, a.payer_id, event="FEE_REMINDER", body=f"{settings.app_name}: {sms_student}", guardian_body=f"{settings.app_name}: {sms_guardian}",
                        attachment=f"CHALLAN:{ch.id}")                     # on WhatsApp the challan itself goes with it
             sent += 1
+        sent += await _charge_challan_reminders(session, targets)
         await beat(session, "fee-reminders", f"{day} reminded {sent}")
         return sent
     except Exception as exc:  # noqa: BLE001
         logger.warning("fee_reminders_failed", error=str(exc)[:300])
+        return 0
+
+
+async def _charge_challan_reminders(session: AsyncSession, targets: dict) -> int:
+    """Hostel / mess / transport challans (app/charge_challans) on the same days as fee challans: what is still due on
+    each, with its consumer number. Never raises."""
+    try:
+        from app.charge_challans.models import ChargeChallan
+        from app.charge_challans.service import ChargeChallanService
+
+        rows = (await session.execute(select(ChargeChallan).where(ChargeChallan.status == "PENDING", ChargeChallan.due_date.in_(list(targets))))).scalars().all()
+        if not rows:
+            return 0
+        fam = await family(session, {c.student_id for c in rows})
+        svc, sent = ChargeChallanService(session), 0
+        for ch in rows:
+            f = fam.get(ch.student_id)
+            due = float(await svc.due(ch))
+            if f is None or due <= 0:
+                continue
+            kw = dict(amount=due, fee=f"hostel / transport ({ch.month:%B})", due=ch.due_date, days=targets[ch.due_date], consumer=ch.consumer_number)
+            t, m = fee_text(f["lang"], who=f["first"], for_parent=False, **kw)
+            await _notify(session, f["user_id"], t, m, "/dashboard/student/fees#charge-challans")
+            for uid, lang in f["parents"]:
+                t2, m2 = fee_text(lang, who=f["first"], for_parent=True, **kw)
+                await _notify(session, uid, t2, m2, "/dashboard/parent/fees")
+            _, sms_student = fee_text(f["lang"], who=f["first"], for_parent=False, **kw)
+            _, sms_guardian = fee_text(_guardian_lang(f), who=f["first"], for_parent=True, **kw)
+            await _sms(session, ch.student_id, event="FEE_REMINDER", body=f"{settings.app_name}: {sms_student}", guardian_body=f"{settings.app_name}: {sms_guardian}")
+            sent += 1
+        return sent
+    except Exception as exc:  # noqa: BLE001 - fee challan reminders are already sent
+        logger.warning("charge_challan_reminders_failed", error=str(exc)[:300])
         return 0
 
 

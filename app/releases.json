@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.1.5",
+    "date": "2026-12-05",
+    "title": "Reminders for hostel and transport challans",
+    "summary": "Hostel, mess and transport challans are now reminded with fee challans.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Students and parents",
+        "text": "A hostel / transport challan still unpaid is reminded 7 days and 3 days before its due date, and on the day, like fee challans. The reminder has the amount still due and the 1Bill consumer number. It goes in the app, by email when email is set up, and by SMS / WhatsApp when those are switched on."
+      }
+    ]
+  },
+  {
     "version": "2.1.4",
     "date": "2026-12-05",
     "title": "Budget vs actual",
