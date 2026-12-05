@@ -110,3 +110,15 @@ class IncomeEntry(UUIDPKMixin, TimestampMixin, Base):
     recorded_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     void_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+class ExpenseBudget(UUIDPKMixin, TimestampMixin, Base):
+    """What may be spent in one expense category in one financial year (migration e1a3b5c7d9f2). The year is named by the
+    first day it starts (1 July). Spread evenly over its 12 months in the budget-vs-actual report."""
+    __tablename__ = "expense_budgets"
+    __table_args__ = (UniqueConstraint("category_id", "fy_start", name="uq_expense_budgets_category_year"),)
+
+    category_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("account_categories.id", ondelete="CASCADE"), nullable=False)
+    fy_start: Mapped[date] = mapped_column(Date, nullable=False)
+    amount: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    set_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

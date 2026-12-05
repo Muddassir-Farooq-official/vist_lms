@@ -196,8 +196,11 @@ class AccountsService:
         over_limit = amount > Decimal(str(settings.expense_approval_limit))
         # Maker-checker: above the limit, even an administrator's own expense waits for ANOTHER
         # administrator (if there is one), so nobody signs off their own large spending.
-        other_admins = [a for a in await self._admin_ids() if a != user_id] if over_limit and is_approver else []
-        needs_approval = over_limit and (not is_approver or bool(other_admins))
+        from app.accounts.budgets import over_budget
+
+        over = await over_budget(self.session, category.id, data["expense_date"], amount)     # would pass the category's budget for the year
+        other_admins = [a for a in await self._admin_ids() if a != user_id] if (over_limit or over) and is_approver else []
+        needs_approval = (over_limit or bool(over)) and (not is_approver or bool(other_admins))
         e = Expense(category_id=category.id, vendor_id=data.get("vendor_id"), title=data["title"].strip(), description=(data.get("description") or "").strip() or None, amount=amount,
                     expense_date=data["expense_date"], payment_method=data["payment_method"], reference_no=(data.get("reference_no") or "").strip() or None,
                     status=ExpenseStatus.PENDING_APPROVAL if needs_approval else ExpenseStatus.APPROVED, source=ExpenseSource.MANUAL, recorded_by=user_id)
@@ -216,12 +219,22 @@ class AccountsService:
             for k in saved:
                 delete_file(k)
             raise
-        await self.audit.log(actor_user_id=user_id, action="accounts.expense_recorded", entity_type="expense", entity_id=e.id, metadata={"amount": str(amount), "pending": needs_approval})
+        await self.audit.log(actor_user_id=user_id, action="accounts.expense_recorded", entity_type="expense", entity_id=e.id,
+                             metadata={"amount": str(amount), "pending": needs_approval, "over_budget": over})
         if needs_approval:
             who = (await self._names({user_id})).get(user_id, "Someone")
+            why = []
+            if over_limit:
+                why.append(f"above the approval limit of Rs. {float(settings.expense_approval_limit):,.0f}")
+            if over:
+                why.append(f"over the {category.name} budget for the year (Rs. {over['budget']:,.0f}; Rs. {over['used']:,.0f} already used, "
+                           f"Rs. {over['after']:,.0f} with this)")
             for admin in await self._admin_ids():
-                await create_notification(self.session, user_id=admin, category=NotificationCategory.FINANCE, title=f"Expense waiting for approval: Rs. {amount:,.0f}",
-                                          message=f"{who}: {e.title}. It is above the approval limit of Rs. {float(settings.expense_approval_limit):,.0f}.", link="/dashboard/admin/finance?open=expenses")
+                if admin == user_id:
+                    continue
+                await create_notification(self.session, user_id=admin, category=NotificationCategory.FINANCE,
+                                          title=f"Expense waiting for approval{' (over budget)' if over else ''}: Rs. {amount:,.0f}",
+                                          message=f"{who}: {e.title}. It is " + " and ".join(why) + ".", link="/dashboard/admin/finance?open=expenses")
         return e
 
     async def _expense(self, expense_id: uuid.UUID) -> Expense:

@@ -47,6 +47,27 @@ async def config(current_user: CurrentUser = Depends(view)) -> ConfigOut:
 
 
 # ============================================================ categories
+@router.get("/budgets", summary="Budget vs actual for a financial year (fy = the year it starts, e.g. 2026 for July 2026 - June 2027; empty = this year)")
+async def budgets(fy: int | None = None, current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> dict:
+    from app.accounts.budgets import listing
+
+    return await listing(db, fy)
+
+
+class _BudgetIn(BaseModel):
+    fy: int = Field(ge=2000, le=2100)
+    category_id: uuid.UUID
+    amount: float | None = Field(default=None, ge=0, le=10_000_000_000)        # empty = no budget for this category
+    note: str | None = Field(default=None, max_length=300)
+
+
+@router.put("/budgets", summary="Set (or clear) one expense category's budget for a financial year (administrator)")
+async def set_budget(payload: _BudgetIn, current_user: CurrentUser = Depends(approve), db=Depends(get_db)) -> dict:
+    from app.accounts.budgets import set_budget as do
+
+    return await do(db, fy=payload.fy, category_id=payload.category_id, amount=payload.amount, note=payload.note, actor_id=current_user.id)
+
+
 @router.get("/categories", response_model=list[CategoryOut], summary="Expense and income categories")
 async def categories(kind: EntryKind | None = None, active_only: bool = False, current_user: CurrentUser = Depends(view), db=Depends(get_db)) -> list[CategoryOut]:
     return [CategoryOut(id=c.id, kind=c.kind, name=c.name, is_system=c.is_system, is_active=c.is_active) for c in await AccountsService(db).categories(kind, active_only)]
