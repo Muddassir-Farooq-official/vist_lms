@@ -16,7 +16,7 @@
         "text": "With anything pending, ending needs a written reason, which is kept on record. When everything is clear, it ends with one confirmation."
       },
       {
-        "kind": "changed",
+        "kind": "improved",
         "for": "Administration",
         "text": "Ending a semester before its end date now ends the term today. Its classes after today are cancelled and leave every timetable, so the teachers are free for new classes. Who taught each course stays on record for results, workload and reports. Classes with attendance already taken are never removed."
       }
