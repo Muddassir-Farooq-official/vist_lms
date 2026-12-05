@@ -105,7 +105,7 @@ async def test_the_same_task_goes_to_several_people_each_with_their_own_copy(app
 async def test_a_salary_entered_from_the_wrong_date_can_be_moved_earlier(app_client, admin_user, db_session):
     """Warda: joined with no salary; 60,000 was entered from a later date than it should start. Setting it again from
     the earlier date replaces the later entry (even with the same amount). Not before the joining date, and not into a
-    month whose payroll is approved or paid for them."""
+    month already paid changes its payslip (arrears are paid on the next payroll instead)."""
     from tests.integration.test_timekeeping_payroll import _approve
 
     eid = await _new_employee(app_client, db_session, cnic="83001-0000005-5", base_salary=None)
@@ -125,13 +125,13 @@ async def test_a_salary_entered_from_the_wrong_date_can_be_moved_earlier(app_cli
     assert [h["effective_from"] for h in replaced] == ["2026-10-20"]                         # kept on record as replaced
     assert [h["effective_from"] for h in hist if h["effective_to"] is None] == ["2026-09-01"]
 
-    # September payroll approved: the salary can no longer be moved into September or earlier
+    # September payroll approved: the salary can still be moved into September (its payslip keeps 60,000; the difference is
+    # paid as arrears on the next payroll -- tests/integration/test_payroll_arrears.py)
     run = await app_client.post("/api/v1/payroll/runs", json={"month": "2026-09-01"})
     assert run.status_code in (200, 201), run.text
-    assert any(p["employee_id"] == eid for p in run.json()["payslips"])
+    slip = next(p for p in run.json()["payslips"] if p["employee_id"] == eid)
     assert (await _approve(app_client, run.json()["id"])).status_code == 200
-    blocked = await app_client.post(f"/api/v1/employees/{eid}/salary", json={"amount": 65000, "effective_from": "2026-08-15", "reason": "Correction"})
-    assert blocked.status_code == 422 and "September 2026" in blocked.text and "01 Oct 2026" in blocked.text
-    ok = await app_client.post(f"/api/v1/employees/{eid}/salary", json={"amount": 65000, "effective_from": "2026-10-01", "reason": "Raise"})
-    assert ok.status_code == 200, ok.text
-    assert await _paid(db_session, eid, date(2026, 9, 1)) == 60000 and await _paid(db_session, eid, date(2026, 10, 1)) == 65000
+    moved = await app_client.post(f"/api/v1/employees/{eid}/salary", json={"amount": 65000, "effective_from": "2026-08-15", "reason": "Correction"})
+    assert moved.status_code == 200, moved.text
+    assert await _paid(db_session, eid, date(2026, 9, 1)) == 65000 and await _paid(db_session, eid, date(2026, 10, 1)) == 65000
+    assert (await app_client.get(f"/api/v1/payroll/payslips/{slip['id']}")).json()["base_salary"] == 60000.0

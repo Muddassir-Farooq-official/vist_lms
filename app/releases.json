@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.0.3",
+    "date": "2026-12-04",
+    "title": "Arrears paid automatically on the next payslip",
+    "summary": "A basic salary can now be changed from a date in a month that is already paid. The difference is put on the next payroll draft, as arrears for a raise or a recovery when it was lowered. It still goes through approval.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Accounts and administration",
+        "text": "Set basic salary with a start date in a month already approved or paid. This used to be refused. That month's payslip stays as it was paid. The next payroll draft gets a line such as \"Arrears for October 2026 (basic Rs. 60,000 → Rs. 66,000)\". The amount is the basic salary, the days absent, late and unpaid, and any \"% of basic\" items, worked out again at the right amount."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts and administration",
+        "text": "If the salary was lowered for a paid month, the draft gets \"Recovery for <month>\" instead. It never takes more than that month's pay; the rest is recovered the month after. Each month is settled once, and up to 12 months back."
+      },
+      {
+        "kind": "new",
+        "for": "Staff",
+        "text": "Arrears and recoveries appear on your payslip with the month they are for."
+      }
+    ]
+  },
+  {
     "version": "2.0.2",
     "date": "2026-12-04",
     "title": "Staff told the same day they are marked late",

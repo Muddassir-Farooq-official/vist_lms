@@ -5,6 +5,9 @@ description = "VIST Learning Management System — production-grade modular mono
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0",
+    # opentelemetry-api 1.46.0 (4 Dec 2026) broke get_logger(), so every FastAPI request failed with a TypeError; 1.46.1 fixed
+    # it. Never install the broken release.
+    "opentelemetry-api!=1.46.0",
     "uvicorn[standard]>=0.30.0",
     "pydantic>=2.8.0",
     "pydantic-settings>=2.4.0",
