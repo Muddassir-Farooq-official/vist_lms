@@ -19,8 +19,8 @@ pytestmark = pytest.mark.asyncio
 async def test_a_ready_made_role_becomes_a_working_custom_role(app_client, admin_user, db_session):
     await _login_admin(app_client)
     tpls = (await app_client.get(f"{A}/templates")).json()
-    assert [t["name"] for t in tpls] == ["Fee clerk", "Admission desk", "Receptionist"]
-    clerk = tpls[0]
+    assert {"Fee clerk (cashier)", "Admission officer", "Receptionist", "HR officer", "Finance manager", "IT support"} <= {t["name"] for t in tpls}
+    clerk = next(t for t in tpls if t["key"] == "fee_clerk")
     assert "payment.record" in clerk["rights"] and "fees" in clerk["pages"]
     r = await app_client.post(f"{A}/roles", json={"name": clerk["name"], "description": clerk["description"], "rights": clerk["rights"]})
     assert r.status_code == 201, r.text

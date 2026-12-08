@@ -118,7 +118,7 @@ class PurchasingService:
             self.session.add(PurchaseItem(order_id=o.id, position=n, description=i["description"].strip(), quantity=_q(i["quantity"]), estimated_unit_price=_q(i["estimated_unit_price"])))
         await self.audit.log(actor_user_id=user_id, action="purchase.requested", entity_type="purchase_order", entity_id=o.id, metadata={"estimated_total": str(total)})
         who = (await self.accounts._names({user_id})).get(user_id, "Someone")
-        for admin in await self.accounts._admin_ids():
+        for admin in await self.accounts._approver_ids():      # whoever may approve it (not only administrators)
             if admin != user_id:
                 await self._tell(admin, f"Purchase request waiting: Rs. {float(total):,.0f}", f"{who}: {o.title}")
         return o

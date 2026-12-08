@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.auth.permissions import Permissions, Roles
 from app.auth.schemas import CurrentUser
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, require_permission
+from app.core.dependencies import require_any_permission, get_current_user, require_permission
 from app.core.exceptions import AuthorizationError, ResourceNotFoundError, ValidationAppError
 from app.core.pagination import Page, page_params, PageParams
 from app.programs.models import Program
@@ -388,7 +388,7 @@ async def assign_missed_fees(student_id: uuid.UUID, payload: MissedFeesIn,
 @router.post("/{student_id}/reset-password", status_code=204, summary="Reset a student's password to the default")
 async def reset_student_password(
     student_id: uuid.UUID,
-    current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
+    current_user: CurrentUser = Depends(require_any_permission(Permissions.STUDENT_UPDATE, Permissions.ACCOUNT_SUPPORT)),
     db=Depends(get_db),
 ) -> None:
     await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs

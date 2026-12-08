@@ -205,6 +205,7 @@ class Permissions:
     EMPLOYEE_UPDATE = "employee.update"
     JOB_ROLE_MANAGE = "job_role.manage"
     SALARY_MANAGE = "salary.manage"
+    ACCOUNT_SUPPORT = "account.support"        # IT support: reset passwords and two-step sign-in (never an administrator's)
 
     # Library — LIBRARIAN owns this domain end-to-end (catalogue,
     # inventory, issue/return), same "job role IS the authority over their
@@ -346,6 +347,7 @@ ROLE_PERMISSION_SEED: dict[str, tuple[str, ...]] = {
         Permissions.EMPLOYEE_CREATE,
         Permissions.EMPLOYEE_UPDATE,
         Permissions.JOB_ROLE_MANAGE,
+        Permissions.ACCOUNT_SUPPORT,
         Permissions.SALARY_MANAGE,
         Permissions.BONUS_MANAGE,
         Permissions.LIBRARY_VIEW,
@@ -523,3 +525,17 @@ ROLE_PERMISSION_SEED: dict[str, tuple[str, ...]] = {
         Permissions.PURCHASE_REQUEST,
     ),
 }
+
+
+async def assert_may_reset_sign_in(db, actor, target_user_id) -> None:
+    """Resetting someone's password or two-step sign-in hands over their account: only an Administrator may do it for an
+    Administrator (or anyone who can manage roles). Otherwise someone given "Edit staff" or IT support could take over
+    the whole system by resetting an administrator's password and signing in as them."""
+    if target_user_id is None or Roles.ADMIN in (getattr(actor, "roles", None) or []):
+        return
+    from app.access.resolve import effective
+    from app.core.exceptions import AuthorizationError
+
+    roles, rights, _extra = await effective(db, target_user_id)
+    if Roles.ADMIN in roles or Permissions.ROLE_MANAGE in rights:
+        raise AuthorizationError("Only an administrator can reset an administrator's password or two-step sign-in.")

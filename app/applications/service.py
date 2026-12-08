@@ -96,7 +96,11 @@ class ApplicationService:
 
     async def _notify_admins(self, app: Application, title: str, message: str) -> None:
         link = f"/dashboard/admin/applications?open={app.id}"
-        self.session.add_all([Notification(user_id=uid, category=NotificationCategory.APPLICATION, title=title[:200], message=message[:1000], link=link) for uid in await self._admin_ids()])
+        from app.access.resolve import users_with_permission
+        from app.auth.permissions import Permissions
+
+        who = await users_with_permission(self.session, Permissions.APPLICATION_MANAGE)     # the office handling applications, not only administrators
+        self.session.add_all([Notification(user_id=uid, category=NotificationCategory.APPLICATION, title=title[:200], message=message[:1000], link=link) for uid in who])
 
     async def _notify_applicant(self, app: Application, title: str, message: str) -> None:
         base = await self._page_for(app.applicant_user_id)

@@ -1,5 +1,38 @@
 [
   {
+    "version": "2.1.8",
+    "date": "2026-12-08",
+    "title": "Access control: 14 ready-made roles, IT support, approval notices for delegated approvers",
+    "summary": "More ready-made roles for everyday jobs, a new IT support right, and approval notices that reach whoever may approve, not only administrators.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Access control → New role → from a ready-made one. There are now 14: Admission officer, Fee clerk (cashier), Accountant, Finance manager, HR officer, Payroll officer, Registrar / records, Exam office clerk, Timetable coordinator, Attendance clerk, Transport incharge, Store keeper, IT support and Receptionist. Each keeps recording and approving apart (an accountant records, a finance manager approves). Every right can still be changed after."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "New right \"Reset passwords and two-step sign-in\" (the IT support role): resets staff and students' passwords and two-step sign-in without being able to edit their records."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Someone given \"Edit staff\" could set a new password for an administrator and sign in as them. Only an administrator can now reset an administrator's password or two-step sign-in."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "\"Waiting for approval\" notices now go to everyone who holds the right to approve, not only to Administrators. This covers expenses, purchase requests, result sheets and applications, so a finance manager or exam office given approval rights is told too."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "\"You cannot change your own pay\" now looks at who can set salaries and bonuses, rather than who can edit staff. Pay changes are told to whoever sets salaries or approves payroll."
+      }
+    ]
+  },
+  {
     "version": "2.1.7",
     "date": "2026-12-08",
     "title": "HR audit: bank accounts, own pay, leavers' advances",
