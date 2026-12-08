@@ -310,6 +310,9 @@ class EmployeeUpdateRequest(BaseModel):
     not a free-form field edit). Every field optional; only provided
     fields are changed."""
 
+    # Changing the bank account salary is paid into (someone else's): the administrator confirms it was checked with
+    # the employee in person or on their known phone number. One's own bank details: My profile, approved by another.
+    bank_checked: bool = False
     contact_no: str | None = None
     department: str | None = Field(default=None, max_length=100)
     religion: str | None = Field(default=None, max_length=50)

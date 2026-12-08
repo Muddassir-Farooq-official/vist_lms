@@ -660,11 +660,19 @@
       bank_iban: document.getElementById("ee-iban").value.trim(),
     };
 
-    const result = await VA.fetchJson("/api/v1/employees/" + activeEmployeeId, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    const send = function () {
+      return VA.fetchJson("/api/v1/employees/" + activeEmployeeId, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    };
+    let result = await send();
+    // The salary bank account is changing: the server asks the administrator to confirm it was checked with the employee.
+    const said = extractErrorMessage(result.body, "");
+    if (!result.ok && said.indexOf("Confirm you checked it with the employee") !== -1) {
+      if (await VA.confirm("This changes the bank account the salary is paid into. Did you check the new account with the employee, in person or on " +
+                           "their known phone number? The employee and the other administrators are told.", "Yes, I checked it")) {
+        payload.bank_checked = true;
+        result = await send();
+      }
+    }
 
     editEmployeeSubmit.disabled = false;
 

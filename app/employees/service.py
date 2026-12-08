@@ -148,6 +148,62 @@ class EmployeeService:
             raise ResourceNotFoundError("No employee record linked to this account.")
         return employee
 
+    async def _tell_bank_change(self, employee: Employee, actor_id: uuid.UUID) -> None:
+        """The employee and the other administrators are told when the salary bank account is changed by the office, so a
+        change nobody asked for is noticed before salary day."""
+        from app.access.resolve import users_with_permission
+        from app.auth.permissions import Permissions
+        from app.notifications.models import NotificationCategory
+        from app.notifications.service import create_notification
+
+        who = await self._actor_name(actor_id)
+        tail = (employee.bank_iban or "")[-4:]
+        if employee.user_id:
+            await create_notification(self.session, user_id=employee.user_id, category=NotificationCategory.GENERAL,
+                                      title="Your salary bank account was changed",
+                                      message=f"Changed by {who}: {employee.bank_name or '-'}, account ending {tail or '-'}. If you did not ask for this, tell the office at once.")
+        for uid in await users_with_permission(self.session, Permissions.EMPLOYEE_UPDATE, exclude=actor_id):
+            if uid == employee.user_id:
+                continue
+            await create_notification(self.session, user_id=uid, category=NotificationCategory.GENERAL,
+                                      title=f"Bank account changed: {employee.first_name} {employee.last_name}",
+                                      message=f"{who} changed the salary bank account of {employee.first_name} {employee.last_name} ({employee.employee_code}) "
+                                              f"to {employee.bank_name or '-'}, ending {tail or '-'}.")
+
+    async def _not_own_pay(self, employee: Employee, actor_id: uuid.UUID, what: str) -> None:
+        """Nobody changes their own pay while another administrator could do it (with a single administrator, there is nobody else)."""
+        if employee.user_id is None or employee.user_id != actor_id:
+            return
+        from app.access.resolve import users_with_permission
+        from app.auth.permissions import Permissions
+
+        if await users_with_permission(self.session, Permissions.EMPLOYEE_UPDATE, exclude=actor_id):
+            raise BusinessRuleViolationError(f"You cannot change {what} for yourself; another administrator must do it.")
+
+    async def _tell_pay_change(self, employee: Employee, actor_id: uuid.UUID, what: str, reason) -> None:
+        """Every pay change is told to the other administrators (who, whose, what, why), so none happens quietly."""
+        from app.access.resolve import users_with_permission
+        from app.auth.permissions import Permissions
+        from app.notifications.models import NotificationCategory
+        from app.notifications.service import create_notification
+
+        who = await self._actor_name(actor_id)
+        for uid in await users_with_permission(self.session, Permissions.EMPLOYEE_UPDATE, exclude=actor_id):
+            if uid == employee.user_id:
+                continue
+            await create_notification(self.session, user_id=uid, category=NotificationCategory.GENERAL,
+                                      title=f"Pay changed: {employee.first_name} {employee.last_name}",
+                                      message=f"{who} set {what} for {employee.first_name} {employee.last_name} ({employee.employee_code}). Reason: {(reason or '').strip() or '-'}")
+
+    async def _actor_name(self, actor_id: uuid.UUID) -> str:
+        from app.auth.models import User
+
+        u = await self.session.get(User, actor_id)
+        if u is None:
+            return "the office"
+        e = (await self.session.execute(select(Employee).where(Employee.user_id == actor_id))).scalar_one_or_none()
+        return f"{e.first_name} {e.last_name}" if e else u.username
+
     async def update_employee(self, employee_id: uuid.UUID, data: EmployeeUpdateRequest, *, actor_id: uuid.UUID) -> Employee:
         employee = await self.get_employee(employee_id)
         before = {
@@ -160,6 +216,18 @@ class EmployeeService:
             "city": employee.city,
             "address_line": employee.address_line,
         }
+
+        bank_fields = ("bank_name", "bank_account_title", "bank_iban")
+        bank_changing = [f for f in bank_fields if getattr(data, f) is not None
+                         and ((getattr(data, f) or "").strip() or None) != (getattr(employee, f) or None)]
+        if bank_changing:
+            # where salary is paid is the classic fraud target (as in My profile, app/selfservice): never one's own
+            # here, and the administrator confirms it was checked with the employee
+            if employee.user_id is not None and employee.user_id == actor_id:
+                raise BusinessRuleViolationError("Change your own bank details from My profile: another administrator approves them.")
+            if not getattr(data, "bank_checked", False):
+                raise BusinessRuleViolationError("This changes the bank account the salary is paid into. Confirm you checked it with the employee "
+                                                 "(in person or on their known phone number).")
 
         if data.contact_no is not None:
             employee.contact_no = data.contact_no
@@ -182,6 +250,8 @@ class EmployeeService:
                     _value = _value.strip()
                 setattr(employee, _field, _value or None if _field not in ("first_name", "last_name") else _value)
 
+        if bank_changing:
+            await self._tell_bank_change(employee, actor_id)
         await self.audit.log(
             actor_user_id=actor_id,
             action="employee.updated",
@@ -441,6 +511,7 @@ class EmployeeService:
         self, employee_id: uuid.UUID, data: SalaryIncrementRequest, *, actor_id: uuid.UUID
     ) -> EmployeeSalaryHistory:
         employee = await self.get_employee(employee_id)
+        await self._not_own_pay(employee, actor_id, "the salary")
         current = await self.repo.get_current_salary(employee_id)
         if current is None or float(current.base_salary) <= 0:
             raise BusinessRuleViolationError("There is no basic salary yet to increase. Use \u201cSet basic salary\u201d first.")
@@ -479,6 +550,7 @@ class EmployeeService:
             after={"base_salary": float(new_row.base_salary)},
             metadata={"change_type": data.change_type, "change_value": data.value, "reason": data.reason},
         )
+        await self._tell_pay_change(employee, actor_id, f"basic salary Rs. {float(current.base_salary):,.0f} -> Rs. {float(new_row.base_salary):,.0f}", data.reason)
         return new_row
 
     async def set_salary(self, employee_id: uuid.UUID, data, *, actor_id: uuid.UUID) -> EmployeeSalaryHistory:
@@ -487,6 +559,7 @@ class EmployeeService:
         From the current row's own start date it REPLACES that amount (a correction); payslips already made keep the
         amounts they were made with."""
         employee = await self.get_employee(employee_id)
+        await self._not_own_pay(employee, actor_id, "the salary")
         current = await self.repo.get_current_salary(employee_id)
         effective_from = data.effective_from or institute_today()
         if current is not None and effective_from < current.effective_from:
@@ -512,6 +585,8 @@ class EmployeeService:
         await self.audit.log(actor_user_id=actor_id, action="employee.salary_set", entity_type="employee", entity_id=employee.id,
                              before={"base_salary": before}, after={"base_salary": float(new_row.base_salary)},
                              metadata={"effective_from": effective_from.isoformat(), "correction": correction, "reason": data.reason.strip()})
+        await self._tell_pay_change(employee, actor_id, f"basic salary {'Rs. ' + format(before, ',.0f') if before is not None else 'none'} -> "
+                                    f"Rs. {float(new_row.base_salary):,.0f} from {effective_from:%d %b %Y}", data.reason)
         return new_row
 
     async def _backdate_salary(self, employee: Employee, start: date) -> None:
@@ -533,6 +608,7 @@ class EmployeeService:
         self, employee_id: uuid.UUID, data: BonusCreateRequest, *, actor_id: uuid.UUID
     ) -> EmployeeBonus:
         employee = await self.get_employee(employee_id)
+        await self._not_own_pay(employee, actor_id, "a bonus")
         bonus = EmployeeBonus(
             employee_id=employee.id,
             amount=data.amount,
@@ -550,6 +626,7 @@ class EmployeeService:
             entity_id=employee.id,
             after={"amount": data.amount, "reason": data.reason},
         )
+        await self._tell_pay_change(employee, actor_id, f"bonus of Rs. {float(data.amount):,.0f}", data.reason)
         return bonus
 
     # ------------------------------------------------------------------

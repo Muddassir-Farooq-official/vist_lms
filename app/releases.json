@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.1.7",
+    "date": "2026-12-08",
+    "title": "HR audit: bank accounts, own pay, leavers' advances",
+    "summary": "Fixes from the audit of staff records and pay.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Changing a staff member's salary bank account from the staff edit form now needs confirmation that it was checked with them, in person or on their known phone number. The employee and the other administrators are told. Your own bank details can no longer be changed there: use My profile, where another administrator approves. Before, the form changed it quietly."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Nobody can set their own salary or give themselves a bonus while another administrator could do it. Every salary change and bonus is now told to the other administrators, with who made it and why."
+      },
+      {
+        "kind": "fixed",
+        "for": "Accounts",
+        "text": "A leaver's last payslip now takes back the whole salary advance still owed (as far as the pay allows), not just the monthly instalment. Anything still owed after that is shown on the payslip line as STILL OWED, collect it separately, so it is seen before the month is paid."
+      }
+    ]
+  },
+  {
     "version": "2.1.6",
     "date": "2026-12-08",
     "title": "Student records audit: program changes and status reasons",
