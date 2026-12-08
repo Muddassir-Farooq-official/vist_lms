@@ -95,13 +95,13 @@ async def test_leaving_cancels_what_is_not_yet_due_and_pauses_late_fees(app_clie
 async def test_office_can_keep_future_fees_and_suspension_only_pauses(app_client, admin_user):
     sid, aid = await _fee(app_client)
     before = (await app_client.get(f"/api/v1/fees/accounts/students/{sid}")).json()["summary"]["remaining"]
-    assert (await app_client.post(f"/api/v1/students/{sid}/status", json={"new_status": "SUSPENDED"})).status_code == 200
+    assert (await app_client.post(f"/api/v1/students/{sid}/status", json={"new_status": "SUSPENDED", "reason": "Fees unpaid for months"})).status_code == 200
     f = (await app_client.get(f"/api/v1/fees/accounts/students/{sid}")).json()["assignments"][0]
     assert f["remaining"] == before and f["late_fee_paused_from"] and not f["late_fee_paused_until"]
     assert (await app_client.post(f"/api/v1/students/{sid}/status", json={"new_status": "ACTIVE"})).status_code == 200
     f = (await app_client.get(f"/api/v1/fees/accounts/students/{sid}")).json()["assignments"][0]
     assert f["late_fee_paused_until"] == str(institute_today())
-    assert (await app_client.post(f"/api/v1/students/{sid}/status", json={"new_status": "DROPPED", "keep_future_fees": True})).status_code == 200
+    assert (await app_client.post(f"/api/v1/students/{sid}/status", json={"new_status": "DROPPED", "keep_future_fees": True, "reason": "Left the institute"})).status_code == 200
     assert (await app_client.get(f"/api/v1/fees/accounts/students/{sid}")).json()["summary"]["remaining"] == before
 
 

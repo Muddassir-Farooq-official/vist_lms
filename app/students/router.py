@@ -352,6 +352,10 @@ async def change_status(
     db=Depends(get_db),
 ) -> StudentAdminDetail:
     await assert_student_id_in_scope(db, current_user, student_id)        # limited to some programs: only theirs
+    if payload.new_status in (StudentStatus.SUSPENDED, StudentStatus.DROPPED) and len((payload.reason or "").strip()) < 3:
+        from app.core.exceptions import BusinessRuleViolationError
+
+        raise BusinessRuleViolationError("Write why (at least a few words): it is kept in the student's status history.")
     student = await StudentService(db).change_status(
         student_id, new_status=payload.new_status, reason=payload.reason, actor_id=current_user.id, keep_future_fees=payload.keep_future_fees,
         may_undo=Roles.ADMIN in current_user.roles,

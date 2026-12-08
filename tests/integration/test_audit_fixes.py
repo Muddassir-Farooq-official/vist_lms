@@ -98,7 +98,7 @@ async def test_a_student_who_leaves_loses_hostel_transport_and_can_be_undone_wit
     late = await app_client.post(f"/api/v1/students/{a}/status", json={"new_status": "ACTIVE", "reason": "Wants to come back next year"})
     assert late.status_code == 422 and "30 days" in late.text
     # and a plain impossible change says what is possible
-    msg = (await app_client.post(f"/api/v1/students/{a}/status", json={"new_status": "SUSPENDED"})).json()["error"]["message"]
+    msg = (await app_client.post(f"/api/v1/students/{a}/status", json={"new_status": "SUSPENDED", "reason": "Disciplinary hold"})).json()["error"]["message"]
     assert "Dropped" in msg and "undo" in msg
 
 
