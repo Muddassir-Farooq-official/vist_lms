@@ -52,8 +52,15 @@ async def test_a_likely_duplicate_or_a_full_program_needs_a_reason(app_client, a
     progs = await _two_programs(app_client)
     await _login_admin(app_client)
     base = _full(4, first_name="Ayesha", last_name="Noor", program_id=progs["SCA"])
-    assert (await app_client.post(ST, json=base)).status_code == 201
-    base = {**base, "cnic": "35202-8600099-2"}             # a typing slip in the CNIC: same name, same date of birth
+    first = await app_client.post(ST, json=base)
+    assert first.status_code == 201
+    from app.students.models import Student
+
+    old = await db_session.get(Student, uuid.UUID(first.json()["id"]))
+    old.cnic = None                                         # an older record kept without a CNIC
+    await db_session.commit()
+    assert (await app_client.post(ST, json=_full(7, first_name="Ayesha", last_name="Noor"))).status_code == 201   # another Ayesha Noor, own CNIC and birthday
+    base = {**base, "cnic": "35202-8600099-2"}             # the same girl again: same name, same date of birth
     r = await app_client.post(ST, json=base)
     assert r.status_code in (400, 409, 422), r.text
     assert "already in the system" in r.text and "Give a reason" in r.text

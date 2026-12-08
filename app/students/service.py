@@ -640,8 +640,8 @@ class StudentService:
         return student
 
     async def _admission_warnings(self, data, program, *, may_exceed_intake: bool) -> list[str]:
-        """What to warn about before adding a student: someone very like them already exists (when the CNIC is blank
-        or new, the same name with the same date of birth or the same guardian), or the program's intake is full."""
+        """What to warn about before adding a student: someone very like them already exists (the same name with the
+        same date of birth or the same guardian, where one of the two has no CNIC), or the program's intake is full."""
         from sqlalchemy import func, or_
 
         out: list[str] = []
@@ -654,6 +654,9 @@ class StudentService:
         if guardian:
             alike.append(Student.id.in_(select(StudentGuardian.student_id).where(func.lower(func.trim(StudentGuardian.name)) == guardian)))
         if alike:
+            # Two different CNICs are two different people: only a record without one (this or the existing) is in doubt.
+            if (data.cnic or "").strip():
+                same.append(or_(Student.cnic.is_(None), func.trim(Student.cnic) == ""))
             twins = (await self.session.execute(select(Student).where(*same, or_(*alike)).limit(3))).scalars().all()
             if twins:
                 who = ", ".join(f"{t.first_name} {t.last_name} ({t.roll_number})" for t in twins)

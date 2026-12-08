@@ -13,7 +13,7 @@
       {
         "kind": "new",
         "for": "Administration",
-        "text": "Adding a student who has the same name as someone already on record, and the same date of birth or the same guardian, asks for a reason before saving (for twins, say). The reason is kept in the activity log, along with who ticked \"admission fee paid\"."
+        "text": "Adding a student who has the same name as someone already on record, and the same date of birth or the same guardian, asks for a reason before saving when one of the two has no CNIC (two different CNICs are two different people). The reason is kept in the activity log, along with who ticked \"admission fee paid\"."
       },
       {
         "kind": "new",
