@@ -29,6 +29,7 @@ class RoleEditIn(BaseModel):
 
 
 class RightsIn(BaseModel):
+    conflict_reason: str | None = Field(default=None, max_length=300)   # needed when it gives someone rights that should not sit together
     rights: list[str] = Field(default_factory=list, max_length=200)
 
 
@@ -40,10 +41,12 @@ class OverrideIn(BaseModel):
 
 
 class PersonIn(BaseModel):
+    conflict_reason: str | None = Field(default=None, max_length=300)   # needed when it gives someone rights that should not sit together
     overrides: list[OverrideIn] = Field(default_factory=list, max_length=150)
 
 
 class PersonRolesIn(BaseModel):
+    conflict_reason: str | None = Field(default=None, max_length=300)   # needed when it gives someone rights that should not sit together
     extra_roles: list[str] = Field(default_factory=list, max_length=20)
 
 
@@ -84,7 +87,7 @@ async def delete_role(role_id: uuid.UUID, current_user: CurrentUser = Depends(ad
 
 @router.put("/roles/{role_id}/rights", summary="Set what a role can do (works at once; money/control rights are noted in the activity log)")
 async def set_role_rights(role_id: uuid.UUID, body: RightsIn, current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
-    return await AccessService(db).set_role_rights(role_id, body.rights, actor_id=current_user.id)
+    return await AccessService(db).set_role_rights(role_id, body.rights, actor_id=current_user.id, conflict_reason=body.conflict_reason)
 
 
 @router.post("/roles/{role_id}/preview", summary="What would change for the people who have this role")
@@ -104,12 +107,12 @@ async def person(user_id: uuid.UUID, current_user: CurrentUser = Depends(admin),
 
 @router.put("/people/{user_id}/rights", summary="Give or take single rights for one person, optionally until a date")
 async def set_person(user_id: uuid.UUID, body: PersonIn, current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
-    return await AccessService(db).set_person(user_id, overrides=_ov(body.overrides), actor_id=current_user.id)
+    return await AccessService(db).set_person(user_id, overrides=_ov(body.overrides), actor_id=current_user.id, conflict_reason=body.conflict_reason)
 
 
 @router.put("/employees/{employee_id}/roles", summary="A staff member's extra roles, built-in or custom")
 async def set_person_roles(employee_id: uuid.UUID, body: PersonRolesIn, current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
-    return await AccessService(db).set_person_roles(employee_id, body.extra_roles, actor_id=current_user.id)
+    return await AccessService(db).set_person_roles(employee_id, body.extra_roles, actor_id=current_user.id, conflict_reason=body.conflict_reason)
 
 
 @router.post("/people/{user_id}/preview", summary="What this person could do after the change (before saving)")
@@ -139,8 +142,17 @@ async def decide(request_id: uuid.UUID, body: DecideIn, current_user: CurrentUse
 
 
 class MembersIn(BaseModel):
+    conflict_reason: str | None = Field(default=None, max_length=300)   # needed when it gives someone rights that should not sit together
     add: list[uuid.UUID] = Field(default_factory=list, max_length=200)
     remove: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+
+
+@router.get("/review", summary="Access review: money / control rights held besides administrators, rights that should not sit together, "
+                                "rights ending soon, leavers still with extra access")
+async def review(current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
+    from app.access.review import build
+
+    return await build(db)
 
 
 @router.get("/who", summary="Who can do this: everyone holding a right, and where it comes from")
@@ -155,7 +167,7 @@ async def members(role_id: uuid.UUID, current_user: CurrentUser = Depends(admin)
 
 @router.post("/roles/{role_id}/members", summary="Give this role to several staff members, or take it from them")
 async def set_members(role_id: uuid.UUID, body: MembersIn, current_user: CurrentUser = Depends(admin), db=Depends(get_db)) -> dict:
-    return await AccessService(db).set_members(role_id, add=body.add, remove=body.remove, actor_id=current_user.id)
+    return await AccessService(db).set_members(role_id, add=body.add, remove=body.remove, actor_id=current_user.id, conflict_reason=body.conflict_reason)
 
 
 class RuleIn(BaseModel):

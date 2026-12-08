@@ -210,7 +210,9 @@ async def decide_request(session: AsyncSession, request_id, *, approve: bool, le
                 continue                                  # already given for good: keep it so
             merged[c] = {"code": c, "effect": "GRANT", "until": until.isoformat() if until else None,
                          "reason": f"Asked for {page}" + (f": {note}" if note else "")}
-        res = await svc.set_person(r.requested_by, overrides=list(merged.values()), actor_id=actor_id)
+        # the administrator chose this level for this request: that decision (logged) is the reason for any rights kept apart elsewhere
+        res = await svc.set_person(r.requested_by, overrides=list(merged.values()), actor_id=actor_id,
+                                   conflict_reason=f"Access request for {page} ({level or 'view'}) approved" + (f": {note}" if note else ""))
         r.status, r.result = "APPROVED", {"level": level or "view", "until": until.isoformat() if until else None, "rights": give, **res}
         message = f"You can now use {page}" + (f" until {until.strftime('%d %b %Y')}" if until else "") + ". Open it from Switch portal → Administration."
     r.decided_by, r.decided_at, r.decision_note = actor_id, datetime.now(timezone.utc), note

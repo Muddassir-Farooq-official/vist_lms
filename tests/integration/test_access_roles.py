@@ -81,3 +81,35 @@ async def test_it_support_resets_sign_ins_but_never_an_administrators(app_client
 
     await _login(app_client, hr["username"], hr["pw"])                              # "Edit staff" alone: not an administrator's password either
     assert (await app_client.post(f"/api/v1/employees/{adm2['emp']}/reset-password", json=pw)).status_code == 403
+
+
+async def test_rights_that_should_not_sit_together_need_a_reason_and_show_in_the_review(app_client, admin_user, db_session, monkeypatch):
+    from datetime import date, datetime, timezone
+
+    from app.access import review as rv
+    from app.audit.models import AuditLog
+    from app.core import clock
+
+    p = await _person(app_client, db_session, "CNF", "STAFF", "35202-8100007-7")
+    await _login_admin(app_client)
+    body = {"overrides": [{"code": "payment.record", "effect": "GRANT"}, {"code": "payment.reverse", "effect": "GRANT"}]}
+    pre = (await app_client.post(f"{A}/people/{p['user_id']}/preview", json=body)).json()
+    assert [c["rights"] for c in pre["conflicts"]] == [["payment.record", "payment.reverse"]]
+    bare = await app_client.put(f"{A}/people/{p['user_id']}/rights", json=body)
+    assert bare.status_code == 422 and "should not sit with one person" in bare.text
+    ok = await app_client.put(f"{A}/people/{p['user_id']}/rights", json={**body, "conflict_reason": "Only cashier during exam week"})
+    assert ok.status_code == 200, ok.text
+    logged = (await db_session.execute(select(AuditLog).where(AuditLog.action == "access.conflict_accepted"))).scalars().all()
+    assert len(logged) == 1 and logged[0].log_metadata["reason"] == "Only cashier during exam week"
+
+    rev = (await app_client.get(f"{A}/review")).json()
+    assert [x["name"] for x in rev["conflicts"]] and any(x["user_id"] == p["user_id"] for x in rev["conflicts"])
+    assert any(x["user_id"] == p["user_id"] for x in rev["sensitive"])                     # payment.reverse is a control right
+
+    # the quarterly reminder: once, in the first week of the quarter, from 9 AM
+    monkeypatch.setattr(rv, "institute_today", lambda: date(2027, 1, 4))
+    monkeypatch.setattr(clock, "institute_now", lambda: datetime(2027, 1, 4, 10, tzinfo=timezone.utc))
+    assert await rv.quarterly_round(db_session) >= 1
+    assert await rv.quarterly_round(db_session) == 0
+    monkeypatch.setattr(rv, "institute_today", lambda: date(2027, 2, 4))
+    assert await rv.quarterly_round(db_session) == 0
