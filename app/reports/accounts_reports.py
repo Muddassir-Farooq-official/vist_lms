@@ -379,3 +379,22 @@ async def mark_corrections(center, params: dict, user) -> dict:
                col("before", "Was", "number"), col("after", "Now", "number"), col("reason", "Reason"), col("by", "Changed by")]
     return table(columns, out, subtitle=f"{frm:%d %b %Y} – {to:%d %b %Y}",
                  notes=["Marks changed after the result was published. Each one needs a reason, recalculates the result, and is sent to everyone else who approves results."])
+
+
+# ====================================================================== budget vs actual
+async def budget_vs_actual(center, params: dict, user) -> dict:
+    from app.accounts.budgets import listing
+    from app.reports.center import _int, col, table
+
+    d = await listing(center.session, _int(params.get("fy_start")))
+    rows = [{"category": r["category"], "budget": r["budget"] or 0.0, "monthly": r["monthly"] or 0.0, "budget_to_date": r["budget_to_date"] or 0.0,
+             "spent": r["spent"], "variance": round((r["budget_to_date"] or 0.0) - r["spent"], 2), "remaining": r["remaining"] if r["remaining"] is not None else 0.0,
+             "used": f"{r['used_percent']:g}%" if r["used_percent"] is not None else ("no budget" if r["spent"] else ""),
+             "status": "Over budget" if r["over"] else ("Ahead of plan" if r["ahead_of_plan"] else ("" if r["budget"] is not None else "No budget set"))}
+            for r in d["rows"]]
+    columns = [col("category", "Expense category"), col("budget", "Budget for the year", "money", True), col("monthly", "A month", "money", True),
+               col("budget_to_date", f"Budget to date ({d['months_gone']} months)", "money", True), col("spent", "Spent to date", "money", True),
+               col("variance", "Under (+) / over (-) plan", "money", True), col("remaining", "Left for the year", "money", True), col("used", "Used"), col("status", "")]
+    return table(columns, rows, subtitle=f"Financial year {d['fy_start']:%b %Y} – {d['fy_end']:%b %Y}",
+                 notes=["Approved expenses, including salaries and purchases (system categories). The budget is spread evenly over the 12 months: "
+                        "\"ahead of plan\" means more is spent so far than the months gone allow. Set budgets in Finance → Categories."])

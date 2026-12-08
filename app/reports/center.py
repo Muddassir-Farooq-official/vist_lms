@@ -1337,6 +1337,8 @@ REPORTS: dict[str, Report] = {r.key: r for r in [
            FEE_STAFF + OVERVIEW, _acc.period_filters([{"key": "rows", "label": "Show", "type": "select", "default": "month", "options": [
                {"value": "month", "label": "Totals by month and fee type"}, {"value": "student", "label": "Student by student"}]}]),
            lambda c, p, u: _acc.concessions_register(c, p, u)),
+    Report("accounts.budget_vs_actual", "Accounts", "Budget vs actual", "Each expense category: the year's budget, budget to date, spent to date, over or under, and what is left.",
+           (P.ACCOUNT_VIEW,) + OVERVIEW, [{"key": "fy_start", "label": "Year starting", "type": "fy"}], lambda c, p, u: _acc.budget_vs_actual(c, p, u)),
     Report("accounts.income_statement", "Accounts", "Income and expenditure (financial year)", "Month by month: fee and other income against expenses by category, and the surplus.",
            (P.ACCOUNT_VIEW,) + OVERVIEW, [{"key": "fy_start", "label": "Year starting", "type": "fy"}], lambda c, p, u: c.income_statement(p, u)),
     Report("accounts.cash_book", "Accounts", "Cash book", "Every cash receipt and payment with the running cash balance, or one line per day with opening and closing cash.",

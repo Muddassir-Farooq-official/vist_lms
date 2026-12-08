@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.1.4",
+    "date": "2026-12-05",
+    "title": "Budget vs actual",
+    "summary": "Set a yearly budget per expense category. Spending that would go over it needs an administrator's approval, and a new report compares budget with actual.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Finance → Categories → Budgets for the year: a budget per expense category for the financial year (July to June), spread evenly over its months. Leave a box empty for no budget. Salaries and purchases count against their system categories."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "An expense that would take its category over the year's budget waits for an administrator's approval, marked \"over budget\", with how much is already used. This works like the approval limit: an administrator's own over-budget expense goes to another administrator if there is one."
+      },
+      {
+        "kind": "new",
+        "for": "Accounts",
+        "text": "Report centre → Budget vs actual: for each category, the year's budget, a month's share, budget to date, spent to date, under or over plan, what is left, and percent used."
+      }
+    ]
+  },
+  {
     "version": "2.1.3",
     "date": "2026-12-05",
     "title": "Exams audit: program limits on marks, corrections told and registered",

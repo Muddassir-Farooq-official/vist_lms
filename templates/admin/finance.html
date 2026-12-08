@@ -119,6 +119,13 @@
       <section class="sh-card flat"><div class="sh-card-head"><h2>Expense categories</h2></div><div id="ct-expense" class="auth-list"></div><div class="form-actions ct-add" hidden><input id="ct-new-expense" class="text-input" maxlength="100" placeholder="New expense category" /><button type="button" class="role-btn small-btn" data-add="EXPENSE">Add</button></div></section>
       <section class="sh-card flat"><div class="sh-card-head"><h2>Income categories</h2></div><div id="ct-income" class="auth-list"></div><div class="form-actions ct-add" hidden><input id="ct-new-income" class="text-input" maxlength="100" placeholder="New income category" /><button type="button" class="role-btn small-btn" data-add="INCOME">Add</button></div></section>
     </div>
+    <section class="sh-card flat" id="bg-panel" aria-labelledby="bg-h">
+      <div class="sh-card-head"><h2 id="bg-h">Budgets for the year</h2>
+        <label class="field-label-sm" for="bg-year">Year</label><select id="bg-year" class="select-input"></select></div>
+      <p class="panel-hint">A budget per expense category for the financial year (July to June), spread evenly over its months. An expense that would take its category over the budget goes to an administrator for approval, marked over budget. Leave a box empty for no budget.</p>
+      <div class="table-scroll"><table class="dash-table"><thead><tr><th>Category</th><th class="num">Budget for the year</th><th class="num">Spent so far</th><th class="num">Left</th><th>Used</th></tr></thead><tbody id="bg-rows"></tbody></table></div>
+      <div class="form-actions" id="bg-actions" hidden><button type="button" class="role-btn" id="bg-save">Save budgets</button></div>
+    </section>
   </section>
 </div>
 
@@ -227,4 +234,5 @@
 <script src="/static/js/finance.js"></script>
 <script src="/static/js/purchases-staff.js"></script>
 <script src="/static/js/cash-close.js"></script>
+<script src="/static/js/budgets.js"></script>
 {% endblock %}
