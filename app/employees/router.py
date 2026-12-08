@@ -864,6 +864,7 @@ class AccessRolesIn(BaseModel):
     """The EXTRA roles this person should have (the job title's own role is kept automatically)."""
 
     extra_roles: list[str] = Field(default_factory=list, max_length=10)
+    conflict_reason: str | None = Field(default=None, max_length=300)   # needed when it gives rights that should not sit together
 
 
 @router.get("/{employee_id}/access-roles", summary="The roles this staff member's login has: main (from job title) and extra (administrator)")
@@ -881,5 +882,5 @@ async def set_access_roles(employee_id: uuid.UUID, payload: AccessRolesIn,
     from app.employees.access_roles import AccessRoleService
 
     # through Access control's rules: kept in its history (undo); works at once
-    result = await AccessService(db).set_person_roles(employee_id, payload.extra_roles, actor_id=current_user.id)
+    result = await AccessService(db).set_person_roles(employee_id, payload.extra_roles, actor_id=current_user.id, conflict_reason=payload.conflict_reason)
     return {**await AccessRoleService(db).get(employee_id), **{k: v for k, v in result.items() if k != "done"}, "saved": result.get("done", True)}

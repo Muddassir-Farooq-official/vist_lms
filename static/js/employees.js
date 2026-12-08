@@ -499,9 +499,19 @@
     const msgEl = document.getElementById("access-roles-msg");
     const extra = Array.prototype.map.call(box.querySelectorAll("#access-roles-list input:checked"), function (i) { return i.value; });
     if (!(await window.VistAdmin.confirm("Save this access? The person will be signed out and must sign in again."))) return;
-    const r = await VA.fetchJson("/api/v1/employees/" + box.dataset.employeeId + "/access-roles", {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ extra_roles: extra }),
-    });
+    const put = function (why) {
+      return VA.fetchJson("/api/v1/employees/" + box.dataset.employeeId + "/access-roles", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ extra_roles: extra, conflict_reason: why || null }),
+      });
+    };
+    let r = await put(null);
+    const said = (r.body && r.body.error && r.body.error.message) || "";
+    if (!r.ok && said.indexOf("should not sit with one person") !== -1) {         // rights that should be kept apart: ask why
+      const why = await VA.ask({ title: "Rights that should not sit with one person", intro: said, label: "Reason to save anyway (kept in the activity log)",
+        input: "textarea", min: 10, ok: "Save anyway" });
+      if (why == null) return;
+      r = await put(why);
+    }
     msgEl.textContent = r.ok ? ("Access saved.")
       : ((r.body && r.body.error && r.body.error.message) || "Could not save.");
     msgEl.hidden = false;

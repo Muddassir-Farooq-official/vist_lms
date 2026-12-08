@@ -170,7 +170,8 @@ async def test_one_administrator_is_final_money_rights_work_at_once(app_client, 
     assert r["saved"] is True and "ADMIN" in r["extra_roles"]                              # another administrator: at once
     acc = await _person(app_client, db_session, "TCF", "ACCOUNTS_OFFICER", "35202-8100006-6")
 
-    r = (await app_client.put(f"{A}/people/{acc['user_id']}/rights", json={"overrides": [{"code": "payment.reverse", "effect": "GRANT"}]})).json()
+    r = (await app_client.put(f"{A}/people/{acc['user_id']}/rights", json={"overrides": [{"code": "payment.reverse", "effect": "GRANT"}],
+                                                                                  "conflict_reason": "Senior cashier, reversals checked weekly"})).json()
     assert r["done"] is True and not r.get("waiting")
     person = (await app_client.get(f"{A}/people/{acc['user_id']}")).json()
     assert "payment.reverse" in person["rights"]

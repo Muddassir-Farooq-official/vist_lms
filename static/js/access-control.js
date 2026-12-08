@@ -41,6 +41,14 @@
   });
   document.querySelectorAll("dialog [data-close]").forEach(function (b) { b.addEventListener("click", function () { b.closest("dialog").close(); }); });
 
+  // A change giving someone a pair of rights that should not sit together: ask why (null = cancelled, "" = none needed).
+  async function conflictReason(d) {
+    if (!d || !d.conflicts || !d.conflicts.length) return "";
+    const why = await VA.ask({ title: "Why give these together?", intro: d.conflicts.map(function (c) { return c.labels[0] + " + " + c.labels[1]; }).join("; "),
+      label: "Reason (kept in the activity log)", input: "textarea", min: 10, ok: "Save anyway" });
+    return why == null ? null : why;
+  }
+
   function diffHtml(d, who) {
     const list = function (items, sign) {
       return items.map(function (x) { return "<li>" + sign + " " + esc(x.label) + (x.sensitive ? tag(x.code) : "") + "</li>"; }).join("");
@@ -53,6 +61,11 @@
     if (d.pages_gained && d.pages_gained.length) h += '<p class="panel-hint">New pages in their menu: ' + esc(d.pages_gained.join(", ")) + "</p>";
     if (d.pages_lost && d.pages_lost.length) h += '<p class="panel-hint">Pages they lose: ' + esc(d.pages_lost.join(", ")) + "</p>";
     if (d.gained.some(function (x) { return x.sensitive; })) h += '<p class="dash-alert">Money or control rights: they work as soon as you save (noted in the activity log).</p>';
+    if (d.conflicts && d.conflicts.length) {
+      h += '<div class="dash-alert error"><strong>Rights that should not sit with one person</strong><ul>' + d.conflicts.map(function (c) {
+        return "<li>" + esc(c.labels[0]) + " + " + esc(c.labels[1]) + ": " + esc(c.why) + "</li>";
+      }).join("") + "</ul>Better kept with different people. To save anyway you will be asked why (kept in the activity log).</div>";
+    }
     return h;
   }
 
@@ -302,12 +315,14 @@
     if (!r.ok) { msg(errOf(r, "Could not check the change."), "error"); return; }
     const who = r.body.people ? esc(r.body.people + (r.body.people === 1 ? " person" : " people") + " with " + role.name + ": " + r.body.names.join(", ") + (r.body.people > r.body.names.length ? "..." : "")) : "Nobody has this role yet.";
     preview(diffHtml(r.body, who), async function () {
-      const s = await VA.fetchJson(API + "/roles/" + role.id + "/rights", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rights: rights }) });
+      const why = await conflictReason(r.body);
+      if (why === null) return;
+      const s = await VA.fetchJson(API + "/roles/" + role.id + "/rights", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rights: rights, conflict_reason: why || null }) });
       if (done(s, role.name)) load(role.id);
     });
   }
 
-  // ready-made roles (Fee clerk, Admission desk, Receptionist): picking one fills the name and what it is for
+  // ready-made roles (Admission officer, Accountant, Finance manager, HR officer, IT support...): picking one fills the name and what it is for
   VA.fetchJson(API + "/templates", { quiet: true }).then(function (r) { if (r.ok) { templates = r.body; fillCopy(); } });
   function templateOf(v) { return v && v.indexOf("tpl:") === 0 ? templates.find(function (t) { return "tpl:" + t.key === v; }) : null; }
   $("ac-new-copy").addEventListener("change", function () {
@@ -484,7 +499,9 @@
     const r = await VA.fetchJson(API + "/people/" + person.user_id + "/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) { msg(errOf(r, "Could not check the change."), "error"); return; }
     preview(diffHtml(r.body, esc(person.name)), async function () {
-      const s = await VA.fetchJson(API + "/people/" + person.user_id + "/rights", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const why = await conflictReason(r.body);
+      if (why === null) return;
+      const s = await VA.fetchJson(API + "/people/" + person.user_id + "/rights", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({}, body, { conflict_reason: why || null })) });
       if (done(s, person.name + "'s rights")) openPerson(person.user_id);
     });
   }
@@ -494,7 +511,9 @@
     const r = await VA.fetchJson(API + "/people/" + person.user_id + "/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ extra_roles: extra }) });
     if (!r.ok) { msg(errOf(r, "Could not check the change."), "error"); return; }
     preview(diffHtml(r.body, esc(person.name) + ": roles " + esc(extra.map(function (c) { return (personRoles.names && personRoles.names[c]) || c; }).join(", ") || "only their job title's")), async function () {
-      const s = await VA.fetchJson(API + "/employees/" + person.employee_id + "/roles", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ extra_roles: extra }) });
+      const why = await conflictReason(r.body);
+      if (why === null) return;
+      const s = await VA.fetchJson(API + "/employees/" + person.employee_id + "/roles", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ extra_roles: extra, conflict_reason: why || null }) });
       if (done(s, person.name + "'s roles")) { openPerson(person.user_id); load(role && role.id); }
     });
   }
@@ -684,6 +703,39 @@
     loadHistory();
   });
 
+  // ------------------------------------------------------------------ quarterly review
+  async function loadReview() {
+    const box = $("ac-review");
+    if (!box) return;
+    const r = await VA.fetchJson(API + "/review", { quiet: true });
+    if (!r.ok) { box.innerHTML = ""; return; }
+    const d = r.body;
+    const person = function (p) { return '<button type="button" class="link-btn" data-review-open="' + esc(p.user_id) + '">' + esc(p.name) + "</button>" + (p.code ? ' <small class="muted">' + esc(p.code) + "</small>" : ""); };
+    const block = function (title, rows, empty) {
+      return '<h3 class="ac-h3">' + esc(title) + " (" + rows.length + ")</h3>" + (rows.length ? '<ul class="ac-review-list">' + rows.join("") + "</ul>" : '<p class="muted">' + esc(empty) + "</p>");
+    };
+    box.innerHTML =
+      block("Rights that should not sit with one person", d.conflicts.map(function (p) {
+        return "<li>" + person(p) + ": " + esc(p.conflicts.map(function (c) { return c.labels[0] + " + " + c.labels[1] + " (" + c.why + ")"; }).join("; ")) + "</li>";
+      }), "None.") +
+      block("Money and control rights (besides administrators)", d.sensitive.map(function (p) {
+        return "<li>" + person(p) + ": " + esc(p.rights.map(function (x) { return x.label + (x.own ? " (own right)" : ""); }).join(", ")) + "</li>";
+      }), "Nobody besides the administrators.") +
+      block("Given until a date, ending in the next 2 weeks", d.ending_soon.map(function (x) {
+        return "<li>" + person(x) + ": " + esc(x.right) + " until " + esc(x.until) + "</li>";
+      }), "None.") +
+      block("Left the institute but still with extra access", d.leavers.map(function (p) {
+        return "<li>" + person(p) + ": left " + esc(p.left_on) + (p.extra_rights.length ? " — " + esc(p.extra_rights.join(", ")) : "") + "</li>";
+      }), "None (this is cleaned up automatically after the last day).") +
+      '<p class="panel-hint">' + esc(d.note) + "</p>";
+  }
+  document.addEventListener("click", function (e) {
+    const b = e.target.closest("[data-review-open]");
+    if (!b) return;
+    VA.showTab("people");
+    openPerson(b.getAttribute("data-review-open"));
+  });
+
   async function loadHistory() {
     const r = await VA.fetchJson(API + "/history", { quiet: true });
     if (!r.ok) return;
@@ -706,6 +758,7 @@
     load();
     loadPeople();
     loadHistory();
+    loadReview();
     loadRules();
     const want = new URLSearchParams(location.search).get("user");
     if (want) { VA.showTab("people"); openPerson(want); }

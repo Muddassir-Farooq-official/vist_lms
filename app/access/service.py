@@ -208,12 +208,14 @@ class AccessService:
         await self.session.flush()
         return {"done": True}
 
-    async def set_role_rights(self, role_id, rights: list[str], *, actor_id, undo_of=None) -> dict:
+    async def set_role_rights(self, role_id, rights: list[str], *, actor_id, undo_of=None, conflict_reason: str | None = None) -> dict:
         role = await self._role(role_id)
         if role.code == Roles.ADMIN:
             raise BusinessRuleViolationError("The Administrator role always has everything and cannot be changed.")
         if role.code in NOT_STAFF:
             raise BusinessRuleViolationError("Students', parents' and alumni's roles keep their own portal; office rights are given to staff only.")
+        if undo_of is None:
+            await self._check_conflicts(await self.preview_role(role.id, rights), conflict_reason, actor_id=actor_id, whom=f"everyone with the {role.name} role", entity_id=role.id)
         wanted = {c.strip() for c in rights if c and c.strip()}
         current = await self._role_rights(role.id)
         kept = current - catalog.GRANTABLE                       # own-use rights a built-in role comes with stay as they are
@@ -336,13 +338,16 @@ class AccessService:
             out[code] = {"code": code, "effect": effect, "until": until.isoformat() if until else None, "reason": reason}
         return [out[k] for k in sorted(out)]
 
-    async def set_person(self, user_id, *, overrides: list[dict], actor_id, undo_of=None) -> dict:
+    async def set_person(self, user_id, *, overrides: list[dict], actor_id, undo_of=None, conflict_reason: str | None = None) -> dict:
         user = await self._staff_user(user_id)
         if str(user.id) == str(actor_id):
             raise BusinessRuleViolationError("You cannot change your own access. Ask another administrator.")
         roles, _rights, _extra = await effective(self.session, user.id)
         if Roles.ADMIN in roles:
             raise BusinessRuleViolationError("Administrators already have everything; rights for one person do not apply to them.")
+        if undo_of is None:
+            await self._check_conflicts(await self.preview_person(user.id, overrides=overrides), conflict_reason, actor_id=actor_id,
+                                        whom=(await self._names([user.id])).get(user.id, "this person"), entity_id=user.id)
         wanted = self._clean_overrides(overrides)
         current = [self._ov_dict(o) for o in await self._overrides(user.id)]
         if wanted == current:
@@ -391,13 +396,16 @@ class AccessService:
             " Until: " + "; ".join(f"{catalog.label(o['code'])} {o['until']}" for o in ends) + "." if ends else ""))
         return ch
 
-    async def set_person_roles(self, employee_id, extra_roles: list[str], *, actor_id, undo_of=None) -> dict:
+    async def set_person_roles(self, employee_id, extra_roles: list[str], *, actor_id, undo_of=None, conflict_reason: str | None = None) -> dict:
         """Built-in extra roles and custom roles for a staff member (through Employees -> Extra access's rules).
         Works at once (one administrator is final)."""
         from app.employees.access_roles import AccessRoleService
         from app.employees.models import Employee
 
         emp = await self.session.get(Employee, uuid.UUID(str(employee_id)))
+        if undo_of is None and emp is not None and emp.user_id is not None:
+            await self._check_conflicts(await self.preview_person(emp.user_id, extra_roles=extra_roles), conflict_reason, actor_id=actor_id,
+                                        whom=f"{emp.first_name} {emp.last_name}", entity_id=emp.user_id)
         if emp is None or emp.user_id is None:
             raise ResourceNotFoundError("Employee (with a login) not found.")
         if str(emp.user_id) == str(actor_id):
@@ -460,7 +468,21 @@ class AccessService:
         ovs = self._clean_overrides(overrides) if overrides is not None else [self._ov_dict(o) for o in await self._overrides(user.id)
                                                                                  if not (o.until and o.until < institute_today())]
         _r, new_rights, new_extra = combine(new_roles, from_roles, [(o["code"], o["effect"]) for o in ovs])
-        return self._diff(rights, new_rights, self._pages(roles, extra), self._pages(new_roles, new_extra))
+        d = self._diff(rights, new_rights, self._pages(roles, extra), self._pages(new_roles, new_extra))
+        if Roles.ADMIN in new_roles:
+            d["conflicts"] = []                       # an administrator holds everything by design
+        return d
+
+    async def _check_conflicts(self, d: dict, reason: str | None, *, actor_id, whom: str, entity_id=None) -> None:
+        """A change that gives someone a pair of rights that should not sit together needs a reason, kept in the log."""
+        if not d.get("conflicts"):
+            return
+        if len((reason or "").strip()) < 10:
+            pairs = "; ".join(f"{c['labels'][0]} + {c['labels'][1]} ({c['why']})" for c in d["conflicts"])
+            raise BusinessRuleViolationError(f"This gives {whom} rights that should not sit with one person: {pairs}. "
+                                             "Give a reason (at least 10 letters) to save it anyway, or keep them with different people.")
+        await AuditService(self.session).log(actor_user_id=actor_id, action="access.conflict_accepted", entity_type="access", entity_id=entity_id,
+                                             metadata={"whom": whom, "conflicts": [c["rights"] for c in d["conflicts"]], "reason": reason.strip()})
 
     async def preview_role(self, role_id, rights: list[str]) -> dict:
         role = await self._role(role_id)
@@ -479,7 +501,7 @@ class AccessService:
         return {"gained": [{"code": c, "label": catalog.label(c), "sensitive": c in catalog.SENSITIVE} for c in sorted(a - b)],
                 "lost": [{"code": c, "label": catalog.label(c)} for c in sorted(b - a)],
                 "pages_gained": sorted(set(pages_after) - set(pages_before)), "pages_lost": sorted(set(pages_before) - set(pages_after)),
-                "rights_after": sorted(a)}
+                "rights_after": sorted(a), "conflicts": catalog.new_conflicts(b, a)}
 
     # ------------------------------------------------------------------ history, undo, confirmations
     async def history(self, *, limit: int = 200) -> list[dict]:
@@ -626,7 +648,7 @@ class AccessService:
         return [{"employee_id": e.id, "user_id": e.user_id, "name": f"{e.first_name} {e.last_name}".strip(), "code": e.employee_code,
                  "department": e.department, "from_job_title": main == role.code} for e, main in rows]
 
-    async def set_members(self, role_id, *, add: list, remove: list, actor_id) -> dict:
+    async def set_members(self, role_id, *, add: list, remove: list, actor_id, conflict_reason: str | None = None) -> dict:
         """Give this role to several staff members, or take it from them, one by one through the usual rules (a person's
         own access, the Administrator role and money rights are handled exactly as on their own page)."""
         from app.employees.access_roles import AccessRoleService
@@ -649,7 +671,7 @@ class AccessService:
                         raise BusinessRuleViolationError("it comes with their job title (change it on Employees)")
                     extra = set(now["extra_roles"])
                     extra = extra | {role.code} if giving else extra - {role.code}
-                    r = await self.set_person_roles(emp_id, sorted(extra), actor_id=actor_id)
+                    r = await self.set_person_roles(emp_id, sorted(extra), actor_id=actor_id, conflict_reason=conflict_reason)
                 results.append({"employee_id": str(emp_id), "name": name, "ok": True, "waiting": bool(r.get("waiting"))})
             except Exception as exc:  # noqa: BLE001 - one person's problem must not stop the others
                 msg = getattr(exc, "message", None) or str(exc)

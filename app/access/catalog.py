@@ -164,3 +164,30 @@ def describe() -> list[dict]:
              "levels": {lvl: [{"code": c, "label": label(c), "sensitive": c in SENSITIVE} for c in m[lvl] if c in GRANTABLE]
                         for lvl in ("view", "edit", "approve")}}
             for m in MODULES]
+
+
+# Rights that should not sit with one person (segregation of duties): the same person would both do a thing and check or
+# undo it. Access control warns when a change gives someone a pair they did not have; saving it needs a reason, which is
+# kept in the activity log. Administrators hold everything by design and are not warned.
+CONFLICTS: tuple[tuple[str, str, str], ...] = (
+    (P.PAYMENT_RECORD, P.PAYMENT_REVERSE, "takes payments and can reverse them"),
+    (P.ACCOUNT_RECORD, P.ACCOUNT_APPROVE, "records expenses and approves them"),
+    (P.PAYROLL_MANAGE, P.PAYROLL_APPROVE, "prepares the payroll and approves it"),
+    (P.SALARY_MANAGE, P.PAYROLL_APPROVE, "sets salaries and approves the payroll"),
+    (P.EMPLOYEE_UPDATE, P.PAYROLL_APPROVE, "edits staff (and their bank accounts) and approves the payroll"),
+    (P.MARKS_ENTER, P.RESULT_APPROVE, "enters marks and approves results"),
+    (P.MARKS_ENTER, P.MARKS_PUBLISH, "enters marks and publishes results"),
+    (P.FINE_ISSUE, P.FINE_WAIVE, "issues fines and forgives them"),
+    (P.SCHOLARSHIP_PROPOSE, P.SCHOLARSHIP_MANAGE, "proposes scholarships and approves them"),
+    (P.INVENTORY_MANAGE, P.INVENTORY_ADJUST, "receives stock and writes it off"),
+)
+
+
+def conflicts_in(rights) -> list[dict]:
+    have = set(rights)
+    return [{"rights": [a, b], "labels": [label(a), label(b)], "why": why} for a, b, why in CONFLICTS if a in have and b in have]
+
+
+def new_conflicts(before, after) -> list[dict]:
+    old = {tuple(c["rights"]) for c in conflicts_in(before)}
+    return [c for c in conflicts_in(after) if tuple(c["rights"]) not in old]

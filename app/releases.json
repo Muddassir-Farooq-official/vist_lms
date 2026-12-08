@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.1.9",
+    "date": "2026-12-08",
+    "title": "Access control: conflict warnings and a quarterly access review",
+    "summary": "Access control warns when a change gives one person rights that should be kept apart, and a new Review tab lists who holds what, with a reminder every quarter.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Access control warns before saving when a change gives someone rights that should not sit with one person: taking payments and reversing them, recording and approving expenses, preparing or setting pay and approving payroll, entering marks and approving or publishing results, issuing and forgiving fines, proposing and approving scholarships, receiving and writing off stock. You can still save, with a reason that is kept in the activity log. Administrators are not warned: they have everything by design."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Access control → Review: who besides the administrators holds money or control rights, who holds rights that should not sit together, rights given until a date that end within 2 weeks, and anyone who left but still has extra access. Open a person from the list to change it. Administrators are reminded to go through it in the first week of January, April, July and October."
+      }
+    ]
+  },
+  {
     "version": "2.1.8",
     "date": "2026-12-08",
     "title": "Access control: 14 ready-made roles, IT support, approval notices for delegated approvers",
