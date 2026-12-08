@@ -170,14 +170,13 @@ class EmployeeService:
                                       message=f"{who} changed the salary bank account of {employee.first_name} {employee.last_name} ({employee.employee_code}) "
                                               f"to {employee.bank_name or '-'}, ending {tail or '-'}.")
 
-    async def _not_own_pay(self, employee: Employee, actor_id: uuid.UUID, what: str) -> None:
-        """Nobody changes their own pay while another administrator could do it (with a single administrator, there is nobody else)."""
+    async def _not_own_pay(self, employee: Employee, actor_id: uuid.UUID, what: str, right: str) -> None:
+        """Nobody changes their own pay while someone else holds the right to do it (with only one, there is nobody else)."""
         if employee.user_id is None or employee.user_id != actor_id:
             return
         from app.access.resolve import users_with_permission
-        from app.auth.permissions import Permissions
 
-        if await users_with_permission(self.session, Permissions.EMPLOYEE_UPDATE, exclude=actor_id):
+        if await users_with_permission(self.session, right, exclude=actor_id):
             raise BusinessRuleViolationError(f"You cannot change {what} for yourself; another administrator must do it.")
 
     async def _tell_pay_change(self, employee: Employee, actor_id: uuid.UUID, what: str, reason) -> None:
@@ -188,7 +187,9 @@ class EmployeeService:
         from app.notifications.service import create_notification
 
         who = await self._actor_name(actor_id)
-        for uid in await users_with_permission(self.session, Permissions.EMPLOYEE_UPDATE, exclude=actor_id):
+        told = set(await users_with_permission(self.session, Permissions.SALARY_MANAGE, exclude=actor_id)) | \
+            set(await users_with_permission(self.session, Permissions.PAYROLL_APPROVE, exclude=actor_id))     # who sets pay, and who approves payroll
+        for uid in told:
             if uid == employee.user_id:
                 continue
             await create_notification(self.session, user_id=uid, category=NotificationCategory.GENERAL,
@@ -511,7 +512,7 @@ class EmployeeService:
         self, employee_id: uuid.UUID, data: SalaryIncrementRequest, *, actor_id: uuid.UUID
     ) -> EmployeeSalaryHistory:
         employee = await self.get_employee(employee_id)
-        await self._not_own_pay(employee, actor_id, "the salary")
+        await self._not_own_pay(employee, actor_id, "the salary", "salary.manage")
         current = await self.repo.get_current_salary(employee_id)
         if current is None or float(current.base_salary) <= 0:
             raise BusinessRuleViolationError("There is no basic salary yet to increase. Use \u201cSet basic salary\u201d first.")
@@ -559,7 +560,7 @@ class EmployeeService:
         From the current row's own start date it REPLACES that amount (a correction); payslips already made keep the
         amounts they were made with."""
         employee = await self.get_employee(employee_id)
-        await self._not_own_pay(employee, actor_id, "the salary")
+        await self._not_own_pay(employee, actor_id, "the salary", "salary.manage")
         current = await self.repo.get_current_salary(employee_id)
         effective_from = data.effective_from or institute_today()
         if current is not None and effective_from < current.effective_from:
@@ -608,7 +609,7 @@ class EmployeeService:
         self, employee_id: uuid.UUID, data: BonusCreateRequest, *, actor_id: uuid.UUID
     ) -> EmployeeBonus:
         employee = await self.get_employee(employee_id)
-        await self._not_own_pay(employee, actor_id, "a bonus")
+        await self._not_own_pay(employee, actor_id, "a bonus", "bonus.manage")
         bonus = EmployeeBonus(
             employee_id=employee.id,
             amount=data.amount,

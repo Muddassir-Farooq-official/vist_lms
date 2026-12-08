@@ -137,8 +137,12 @@ class ResultSheetService:
             await rules.tell_approvers(self.session, res, requester_id=actor_id, ctx=ctx, title=f"Marks submitted for approval: {course.code}",
                                        message=f"{course.title} \u2014 Section {offering.section_label}, {offering.term_label}.")
             return sheet
+        from app.access.resolve import users_with_permission
+        from app.auth.permissions import Permissions
+
         exam_controllers = set((await self.session.execute(select(UserRole.user_id).join(Role, Role.id == UserRole.role_id).where(Role.code == Roles.EXAM_CONTROLLER))).scalars())
-        for user, link in [(a, "/dashboard/admin/result-sheets") for a in await self._admin_ids()] + [(u, "/dashboard/exam") for u in exam_controllers]:
+        approvers = await users_with_permission(self.session, Permissions.RESULT_APPROVE)   # anyone who may approve results, by any role
+        for user, link in [(u, "/dashboard/exam" if u in exam_controllers else "/dashboard/admin/result-sheets") for u in approvers]:
             if user != actor_id:
                 await create_notification(self.session, user_id=user, category=NotificationCategory.RESULT, title=f"Marks submitted for approval: {course.code}",
                                           message=f"{course.title} \u2014 Section {offering.section_label}, {offering.term_label}.", link=link)

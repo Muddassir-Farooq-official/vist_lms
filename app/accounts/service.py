@@ -20,7 +20,7 @@ from app.accounts.models import (
 )
 from app.audit.service import AuditService
 from app.auth.models import Role, User, UserRole
-from app.auth.permissions import Roles
+from app.auth.permissions import Permissions, Roles
 from app.core.clock import institute_today
 from app.accounts.period import ensure_open
 from app.core.config import settings
@@ -77,6 +77,12 @@ class AccountsService:
         for u in (await self.session.execute(select(User).where(User.id.in_(user_ids - set(out))))).scalars():
             out[u.id] = "Administrator" if u.username.lower().startswith("admin") else u.username
         return out
+
+    async def _approver_ids(self) -> list[uuid.UUID]:
+        """Everyone who can approve expenses and purchases: administrators and anyone given that right (e.g. a finance manager)."""
+        from app.access.resolve import users_with_permission
+
+        return await users_with_permission(self.session, Permissions.ACCOUNT_APPROVE)
 
     async def _admin_ids(self) -> list[uuid.UUID]:
         return list(set((await self.session.execute(
@@ -199,7 +205,7 @@ class AccountsService:
         from app.accounts.budgets import over_budget
 
         over = await over_budget(self.session, category.id, data["expense_date"], amount)     # would pass the category's budget for the year
-        other_admins = [a for a in await self._admin_ids() if a != user_id] if (over_limit or over) and is_approver else []
+        other_admins = [a for a in await self._approver_ids() if a != user_id] if (over_limit or over) and is_approver else []
         needs_approval = (over_limit or bool(over)) and (not is_approver or bool(other_admins))
         e = Expense(category_id=category.id, vendor_id=data.get("vendor_id"), title=data["title"].strip(), description=(data.get("description") or "").strip() or None, amount=amount,
                     expense_date=data["expense_date"], payment_method=data["payment_method"], reference_no=(data.get("reference_no") or "").strip() or None,
@@ -229,7 +235,7 @@ class AccountsService:
             if over:
                 why.append(f"over the {category.name} budget for the year (Rs. {over['budget']:,.0f}; Rs. {over['used']:,.0f} already used, "
                            f"Rs. {over['after']:,.0f} with this)")
-            for admin in await self._admin_ids():
+            for admin in await self._approver_ids():
                 if admin == user_id:
                     continue
                 await create_notification(self.session, user_id=admin, category=NotificationCategory.FINANCE,
