@@ -494,9 +494,15 @@ class PayrollService:
         available = gross - sum((l[3] for l in ded), Decimal(0))
         advances = (await self.session.execute(select(SalaryAdvance).where(SalaryAdvance.employee_id == emp.id, SalaryAdvance.status == AdvanceStatus.ACTIVE).order_by(SalaryAdvance.granted_on))).scalars().all()
         for a in advances:
-            rec = rules.advance_recovery(a.monthly_recovery, a.balance, available)
-            if rec > 0:
-                ded.append((LineKind.DEDUCTION, "ADVANCE", f"Salary advance recovery (Rs. {float(a.balance):,.0f} owed)", rec, a.id))
+            # a leaver's last payslip takes back the whole balance (as far as the pay allows): there is no next month
+            rec = rules.advance_recovery(a.balance if leaving_here else a.monthly_recovery, a.balance, available)
+            left = Decimal(str(a.balance)) - rec
+            if rec > 0 or (leaving_here and left > 0):
+                label = f"Salary advance recovery (Rs. {float(a.balance):,.0f} owed)"
+                if leaving_here:
+                    label = f"Salary advance recovery, last payslip (Rs. {float(a.balance):,.0f} owed)" + (
+                        f": Rs. {float(left):,.0f} STILL OWED, collect it separately" if left > 0 else "")
+                ded.append((LineKind.DEDUCTION, "ADVANCE", label, rec, a.id))
                 available -= rec
         for n, (kind, source, label, amount, ref) in enumerate(earn + ded):
             self.session.add(PayslipLine(payslip_id=slip.id, position=n, kind=kind, source=source, label=label, amount=amount, ref_id=ref))
