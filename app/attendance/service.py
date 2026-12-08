@@ -230,7 +230,38 @@ class AttendanceService:
         (e.g. the roster table in the teacher's UI) making one HTTP
         request per student."""
         enrolled_ids = await self.repo.list_enrolled_student_ids_for_offering(course_offering_id)
-        return {student_id: await self.compute_percentage(student_id, course_offering_id) for student_id in enrolled_ids}
+        return await self.percentages_for(course_offering_id, enrolled_ids)
+
+    async def percentages_for(self, course_offering_id: uuid.UUID, student_ids) -> dict[uuid.UUID, dict]:
+        """compute_percentage for many students of one course in ONE grouped query (the same rule: cancelled classes
+        never count, approved leave is left out, 100% while nothing is taken). School subjects use the daily roll call."""
+        from sqlalchemy import func, select
+
+        from app.academics.models import ClassSession
+        from app.attendance.models import AttendanceRecord
+        from app.school.daily import is_school_subject
+
+        student_ids = list(student_ids)
+        if not student_ids:
+            return {}
+        if await is_school_subject(self.session, course_offering_id):
+            return {sid: await self.compute_percentage(sid, course_offering_id) for sid in student_ids}
+        counts: dict = {}
+        for sid, status, n in (await self.session.execute(
+                select(AttendanceRecord.student_id, AttendanceRecord.status, func.count())
+                .join(ClassSession, ClassSession.id == AttendanceRecord.class_session_id)
+                .where(ClassSession.course_offering_id == course_offering_id, ClassSession.status != ClassSessionStatus.CANCELLED,
+                       AttendanceRecord.student_id.in_(student_ids))
+                .group_by(AttendanceRecord.student_id, AttendanceRecord.status))).all():
+            counts.setdefault(sid, {})[status] = n
+        out = {}
+        for sid in student_ids:
+            c = counts.get(sid, {})
+            leave, present = c.get(AttendanceStatus.LEAVE, 0), c.get(AttendanceStatus.PRESENT, 0)
+            total = sum(c.values()) - leave
+            out[sid] = {"total_sessions_taken": total, "present_count": present, "percentage": 100.0 if total == 0 else round((present / total) * 100, 2),
+                        "absent_count": total - present, "leave_count": leave}
+        return out
 
     async def list_overdue_unmarked_sessions(self, course_offering_id: uuid.UUID | None = None) -> list[ClassSession]:
         """Admin's 'needs attention' view — every session whose
@@ -349,8 +380,9 @@ class AttendanceService:
         enrolled_ids = await self.repo.list_enrolled_student_ids_for_offering(course_offering_id)
         dropped_count = 0
         fined_count = 0
+        pcts = await self.percentages_for(course_offering_id, enrolled_ids)
         for student_id in enrolled_ids:
-            result = await self.compute_percentage(student_id, course_offering_id)
+            result = pcts[student_id]
             percentage = result["percentage"]
 
             if percentage <= settings.attendance_drop_threshold_percent:
@@ -478,8 +510,9 @@ class AttendanceService:
             would_fine, would_review = pre["new_fines"] + pre["top_ups"], pre["to_review"]
             below_eligibility = len(pre["items"])
             enrolled_ids = []                                               # counted above
+        pcts = await self.percentages_for(course_offering_id, enrolled_ids)
         for student_id in enrolled_ids:
-            pct = (await self.compute_percentage(student_id, course_offering_id))["percentage"]
+            pct = pcts[student_id]["percentage"]
             if pct < settings.attendance_eligibility_threshold_percent:
                 below_eligibility += 1
             if pct <= settings.attendance_drop_threshold_percent:

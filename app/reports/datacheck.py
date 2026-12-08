@@ -141,13 +141,12 @@ class DataChecker:
         # "fixed" by withdrawing it. Removing it (student's Courses tab -> Added by mistake) clears the W / retake.
         from app.academics.service import EnrollmentService
 
-        es, mistaken = EnrollmentService(self.session), []
-        for e, o, c, st in (await self.session.execute(select(Enrollment, CourseOffering, Course, Student)
+        withdrawn = (await self.session.execute(select(Enrollment, CourseOffering, Course, Student)
                 .join(CourseOffering, CourseOffering.id == Enrollment.course_offering_id).join(Course, Course.id == CourseOffering.course_id)
                 .join(Student, Student.id == Enrollment.student_id).where(Enrollment.status == EnrollmentStatus.WITHDRAWN)
-                .order_by(Enrollment.withdrawn_at.desc().nulls_last()).limit(300))).all():
-            if not await es.removal_blockers(e):
-                mistaken.append(_srow(st, f"{c.code} · {o.term_label} {o.section_label}"))
+                .order_by(Enrollment.withdrawn_at.desc().nulls_last()).limit(300))).all()
+        blocked = await EnrollmentService(self.session).blocked_ids([e for e, *_ in withdrawn])
+        mistaken = [_srow(st, f"{c.code} · {o.term_label} {o.section_label}") for e, o, c, st in withdrawn if e.id not in blocked]
         return [
             _check("a_mistaken_withdrawal", "Academics", "Withdrawn from a course with nothing ever recorded",
                    "Often an enrollment made by mistake. If so, open the student → Courses → \u201cAdded by mistake\u201d: the W and any later "
