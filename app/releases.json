@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.1.6",
+    "date": "2026-12-08",
+    "title": "Student records audit: program changes and status reasons",
+    "summary": "Fixes from the audit of admissions and student records.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Accounts",
+        "text": "Moving a student to another program added the new program's fees but silently left the old program's unpaid fees, so the student could be billed for both. The accounts office is now told which old fees are still owed and how much, to cancel the ones that no longer apply or keep them. Nothing is cancelled on its own."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Suspending or dropping a student now needs a reason (a few words), kept in the student's status history. Before, a student could be dropped with no record of why."
+      }
+    ]
+  },
+  {
     "version": "2.1.5",
     "date": "2026-12-05",
     "title": "Reminders for hostel and transport challans",

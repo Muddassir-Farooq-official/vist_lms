@@ -339,8 +339,13 @@
 
   saveStatusBtn.addEventListener("click", async function () {
     if (!activeStudentId) return;
-    saveStatusBtn.disabled = true;
     modalError.hidden = true;
+    if ((newStatusSelect.value === "SUSPENDED" || newStatusSelect.value === "DROPPED") && document.getElementById("status-reason").value.trim().length < 3) {
+      modalError.textContent = "Write why (at least a few words): it is kept in the student's status history.";
+      modalError.hidden = false;
+      return;
+    }
+    saveStatusBtn.disabled = true;
 
     const result = await VA.fetchJson("/api/v1/students/" + activeStudentId + "/status", {
       method: "POST",

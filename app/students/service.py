@@ -294,6 +294,34 @@ class StudentService:
                              after={**changed, "reason": data.reason.strip(), "parent_access_cut": cut_parent})
         return student
 
+    async def _old_program_fees_left(self, student, old_program_id) -> list[str]:
+        """A program change adds the new program's fees; the old program's fees still unpaid are NOT cancelled (that is
+        a money decision). The accounts office is told which they are, so each is cancelled or kept on purpose."""
+        from app.access.resolve import users_with_permission
+        from app.auth.permissions import Permissions
+        from app.fees.assignment_service import FeeStatusCalculator, late_pause, late_rate
+        from app.fees.models import AssignmentStatus, FeeAssignment, FeeLedgerEntry, FeeStructure, FeeStructureProgram, PayerType
+        from app.notifications.models import NotificationCategory
+        from app.notifications.service import create_notification
+
+        rows = (await self.session.execute(select(FeeAssignment, FeeStructure).join(FeeStructure, FeeStructure.id == FeeAssignment.fee_structure_id).where(
+            FeeAssignment.payer_type == PayerType.STUDENT, FeeAssignment.payer_id == student.id, FeeAssignment.status == AssignmentStatus.ACTIVE,
+            FeeStructure.id.in_(select(FeeStructureProgram.fee_structure_id).where(FeeStructureProgram.program_id == old_program_id))))).all()
+        left = []
+        for a, st in rows:
+            ledger = list((await self.session.execute(select(FeeLedgerEntry).where(FeeLedgerEntry.fee_assignment_id == a.id))).scalars())
+            owed = sum(r["remaining"] for r in FeeStatusCalculator.installments(ledger, late_rate(st), pause=late_pause(a)))
+            if owed > 0.005:
+                left.append(f"{st.name}: Rs. {owed:,.0f}")
+        if left:
+            who = f"{student.first_name} {student.last_name} ({student.roll_number or '-'})"
+            for uid in await users_with_permission(self.session, Permissions.PAYMENT_RECORD):
+                await create_notification(self.session, user_id=uid, category=NotificationCategory.FINANCE if hasattr(NotificationCategory, "FINANCE") else NotificationCategory.GENERAL,
+                                          title=f"Program changed: old fees still owed by {who}",
+                                          message="Fees of the old program still unpaid: " + "; ".join(left) + ". Cancel the ones that no longer apply (Fees → the fee → Cancel), or keep them.",
+                                          link=f"/dashboard/admin/fees?student={student.id}")
+        return left
+
     async def update_student(self, student_id: uuid.UUID, data: StudentUpdateRequest, *, actor_id: uuid.UUID) -> Student:
         """Partial field update — see StudentUpdateRequest for exactly
         which fields are editable and why cnic/status are deliberately
@@ -428,6 +456,8 @@ class StudentService:
             await FeeStructureService(self.session).assign_matching_active_structures_to_student(
                 student, actor_id=actor_id
             )
+        if _prev_program_id is not None and student.program_id != _prev_program_id:
+            await self._old_program_fees_left(student, _prev_program_id)
 
         await self.audit.log(
             actor_user_id=actor_id,
