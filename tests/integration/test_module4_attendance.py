@@ -284,5 +284,5 @@ async def test_cancel_whole_day_skips_classes_already_taken(app_client, admin_us
 async def test_config_exposes_server_clock_and_rules(app_client, admin_user, db_session):
     await _login_admin(app_client)
     cfg = (await app_client.get("/api/v1/attendance/config")).json()
-    assert cfg["marking_window_minutes"] == 15 and "T" in cfg["server_now"]
+    assert cfg["marking_window_minutes"] == 30 and "T" in cfg["server_now"]
     assert cfg["eligibility_threshold"] == 75.0 and cfg["drop_threshold"] == 40.0

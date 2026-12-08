@@ -188,7 +188,7 @@ class WeeklyTimetableService:
                     "offering_id": o.id, "course_code": course.code if course else "?",
                     "course_title": course.title if course else "?", "teacher_name": teacher_name,
                     "room": slot.room, "section_label": o.section_label, "program_codes": codes,
-                    "placements": placements, "is_lab": slot.id in labs,
+                    "placements": placements, "is_lab": slot.id in labs, "_group": o.combined_group_id,
                 })
                 count += 1
 
@@ -211,6 +211,27 @@ class WeeklyTimetableService:
         for key, (st, et) in row_times.items():
             rows.setdefault(key, {"key": key, "label": range12(st, et), "start_time": st, "end_time": et, "period_number": None, "breaks": {}})
         ordered_rows = sorted(rows.values(), key=lambda r: (r["start_time"], r["end_time"]))
+
+        # A combined class (sections of several batches taught together, one teacher, one room) is one class: one entry.
+        from app.academics.combined import labels as _clabels
+
+        groups = {e["_group"] for es in entries_by_cell.values() for e in es if e["_group"]}
+        clabels = await _clabels(self.session, [o for o in candidates if o.combined_group_id in groups]) if groups else {}
+        for cell_key, es in entries_by_cell.items():
+            kept, seen = [], {}
+            for e in es:
+                gid = e.pop("_group")
+                if gid is None:
+                    kept.append(e)
+                elif gid in seen:
+                    first = seen[gid]
+                    first["program_codes"] = sorted(set(first["program_codes"]) | set(e["program_codes"]))
+                    count -= 1
+                else:
+                    e["combined_label"] = clabels.get(gid)
+                    seen[gid] = e
+                    kept.append(e)
+            entries_by_cell[cell_key] = kept
 
         days = [d for d in WEEK_ORDER if d in CORE_DAYS or d in used_days]
         cells = [

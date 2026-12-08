@@ -57,7 +57,7 @@ UI: dict[str, dict] = {
     "two_factor_remember_days": {"section": "Sign-in security", "label": "Remember a device for", "control": "choice",
                                  "choices": [[1, "1 day"], [7, "7 days"], [30, "30 days"], [90, "90 days"]]},
     # ---------------------------------------------------------------- attendance
-    "attendance_marking_window_minutes": {"section": "Attendance", "sub": "Teachers", "label": "Time a teacher has to mark a class",
+    "attendance_marking_window_minutes": {"section": "Attendance", "sub": "Teachers", "label": "Time a teacher has to mark a class, after it ends",
                                           "control": "number", "after": "minutes"},
     "missed_class_alerts": {"section": "Attendance", "sub": "Teachers", "label": "Alert the administration when a teacher on campus misses a class",
                             "control": "switch"},

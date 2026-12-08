@@ -87,7 +87,7 @@ async def test_a_teacher_on_campus_who_misses_a_class_is_highlighted_and_the_adm
     offering_id, _studs, teacher, sessions = await _class_with_teacher(app_client, db_session, "TM1")
     db_session.add(StaffAttendance(employee_id=teacher["id"], work_date=D0, check_in_at=_at(D0, 8, 5), is_working_day=True))
     await db_session.commit()
-    _clock(monkeypatch, datetime.combine(D0, time(9, 40)))           # the 15-minute window closed at 09:15
+    _clock(monkeypatch, datetime.combine(D0, time(10, 40)))          # the window closed 30 minutes after the 10:00 end
 
     day = (await app_client.get(f"{API}/day", params={"on": str(D0)})).json()
     row = next(r for r in day["classes"] if r["class_session_id"] == sessions[0])

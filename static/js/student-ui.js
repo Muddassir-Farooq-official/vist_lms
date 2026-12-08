@@ -91,7 +91,8 @@ window.StudentUI = (function () {
       (isNext ? '<span class="sh-next">Next up</span>' : "") + "</div>" +
       "<h3>" + esc(e.course_code) + " \u2014 " + esc(e.course_title) + (e.is_lab ? ' <span class="tt-lab">Lab</span>' : "") + "</h3>" +
       '<p class="sh-when">' + esc(VA.formatDateLong(e.session_date)) + " \u00b7 " + esc(VA.formatTimeShort(e.start_time)) + "\u2013" + esc(VA.formatTimeShort(e.end_time)) + "</p>" +
-      '<p class="sh-where">Room ' + esc(e.room) + (e.section_label && e.section_label !== "A" ? " \u00b7 Section " + esc(e.section_label) : "") + "</p>" + students +
+      '<p class="sh-where">Room ' + esc(e.room) + (e.section_label && e.section_label !== "A" ? " \u00b7 Section " + esc(e.section_label) : "") + "</p>" +
+      (e.combined_label ? '<p class="sh-where"><span class="pt-comb">' + esc(e.combined_label) + "</span></p>" : "") + students +
       (e.title ? '<p class="sh-topic">Topic: ' + esc(e.title) + "</p>" : '<p class="sh-notopic">No topic added yet</p>') +
       '<div class="sh-class-foot"><a class="role-btn small-btn" href="' +
       (started ? "/dashboard/faculty/attendance?offering=" + e.course_offering_id + "&session=" + e.id : "/dashboard/faculty/courses?offering=" + e.course_offering_id) + '">' +

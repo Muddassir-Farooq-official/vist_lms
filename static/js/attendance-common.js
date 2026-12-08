@@ -60,13 +60,15 @@
     const result = await window.VistAdmin.fetchJson("/api/v1/attendance/config");
     const cfg = result.ok
       ? result.body
-      : { marking_window_minutes: 15, server_now: new Date().toISOString().slice(0, 19), eligibility_threshold: 75, fine_threshold: 65, drop_threshold: 40 };
+      : { marking_window_minutes: 30, server_now: new Date().toISOString().slice(0, 19), eligibility_threshold: 75, fine_threshold: 65, drop_threshold: 40 };
     const base = new Date(cfg.server_now).getTime();
     const t0 = performance.now();
     clock = {
       config: cfg,
       now: function () { return new Date(base + (performance.now() - t0)); },
       start: function (session) { return new Date(session.session_date + "T" + session.start_time); },
+      // the marking window closes some minutes after the class ENDS (Settings -> Attendance)
+      closes: function (session) { return new Date(new Date(session.session_date + "T" + session.end_time).getTime() + (cfg.marking_window_minutes || 30) * 60000); },
     };
     return clock;
   }

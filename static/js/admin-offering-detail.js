@@ -90,6 +90,8 @@
     offeringSummary.innerHTML =
       "<dt>Credit Hours</dt><dd>" + offering.credit_hours + "</dd>" +
       "<dt>Term</dt><dd>" + VA.escapeHtml(offering.term_label) + "</dd>" +
+      (offering.combined_label ? "<dt>Combined class</dt><dd>" + VA.escapeHtml(offering.combined_label) + " \u2014 enrol each student in their own program's section; this is the " +
+        VA.escapeHtml(offering.term_label) + " section.</dd>" : "") +
       '<dt>Teacher</dt><dd id="offering-teacher-dd">' + VA.escapeHtml(offering.teacher_name || "\u2014 unassigned") + " </dd>" +
       "<dt>Open for Enrollment</dt><dd>" + (offering.is_open_for_enrollment ? "Yes" : "No") + "</dd>" +
       "<dt>Enrolled</dt><dd>" + offering.enrolled_count + "</dd>";

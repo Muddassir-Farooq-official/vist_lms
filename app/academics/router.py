@@ -269,7 +269,15 @@ async def _to_offering_out(db, offering: CourseOffering) -> CourseOfferingOut:
         content_locked=offering.content_locked_at is not None,
         curriculum=(await _curriculum_labels(db, [offering.course_id])).get(offering.course_id, []),
         combined_with=await _combined_with(db, [offering]),
+        combined_group_id=offering.combined_group_id,
+        combined_label=(await _combined_label_one(db, offering)),
     )
+
+
+async def _combined_label_one(db, offering) -> str | None:
+    from app.academics.combined import labels
+
+    return (await labels(db, [offering])).get(offering.combined_group_id) if offering.combined_group_id else None
 
 
 async def _to_offering_out_many(db, offerings: list) -> list[CourseOfferingOut]:
@@ -280,6 +288,9 @@ async def _to_offering_out_many(db, offerings: list) -> list[CourseOfferingOut]:
     counts = await enrolled_counts(db, [o.id for o in offerings])
     curriculum = await _curriculum_labels(db, [o.course_id for o in offerings])
     groups = await _combined_groups(db, offerings)
+    from app.academics.combined import labels as _combined_labels
+
+    clabels = await _combined_labels(db, offerings)
     out = []
     for offering in offerings:
         course = courses.get(offering.course_id)
@@ -297,6 +308,7 @@ async def _to_offering_out_many(db, offerings: list) -> list[CourseOfferingOut]:
             content_locked=offering.content_locked_at is not None,
             curriculum=curriculum.get(offering.course_id, []),
             combined_with=groups.get(offering.combined_group_id, {}).get(offering.id, []) if offering.combined_group_id else [],
+            combined_group_id=offering.combined_group_id, combined_label=clabels.get(offering.combined_group_id),
         ))
     return out
 
@@ -797,6 +809,28 @@ async def my_schedule(
                 )
             )
     entries.sort(key=lambda e: (e.session_date, e.start_time))
+    # A combined class (sections of several batches taught together) is one class at one time: one entry, labelled.
+    from app.academics.combined import labels
+
+    group_of = {o.id: o.combined_group_id for o in offerings if o.combined_group_id}
+    if group_of:
+        clabels = await labels(db, offerings)
+        merged, out = {}, []
+        for e in entries:
+            gid = group_of.get(e.course_offering_id)
+            if gid is None:
+                out.append(e)
+                continue
+            key = (gid, e.session_date, e.start_time)
+            if key in merged:
+                if e.term_label not in merged[key].term_labels:
+                    merged[key].term_labels.append(e.term_label)
+                continue
+            e.combined_label = clabels.get(gid)
+            e.term_labels = [e.term_label]
+            merged[key] = e
+            out.append(e)
+        entries = out
     return entries
 
 

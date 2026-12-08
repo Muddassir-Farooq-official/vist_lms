@@ -62,7 +62,7 @@
     const filtered = offeringsCache.filter(function (o) {
       if (termFilter && o.term_label !== termFilter) return false;
       if (!(o.combined_with || []).length) return true;
-      const key = o.course_id + "|" + o.term_label + "|" + [o.section_label].concat(o.combined_with).sort().join(",");
+      const key = o.combined_group_id || (o.course_id + "|" + o.term_label + "|" + [o.section_label].concat(o.combined_with).sort().join(","));
       if (seen[key]) return false;
       seen[key] = true;
       return true;
@@ -72,7 +72,7 @@
       const opt = document.createElement("option");
       opt.value = o.id;
       opt.textContent = o.course_code + " \u2014 " + o.course_title + " (" + o.term_label + ")" +
-        ((o.combined_with || []).length ? " \u00b7 combined class: sections " + [o.section_label].concat(o.combined_with).sort().join(" + ") : "");
+        ((o.combined_with || []).length ? " \u00b7 " + (o.combined_label || "combined class: sections " + [o.section_label].concat(o.combined_with).sort().join(" + ")) : "");
       offeringSelect.appendChild(opt);
     });
   }
@@ -142,7 +142,7 @@
       topicCompletedField.hidden = true;
       return;
     }
-    const windowClosed = clock.now() > new Date(start.getTime() + windowMinutes * 60000);
+    const windowClosed = clock.now() > clock.closes(session);
 
     const existingResult = await VA.fetchJson("/api/v1/attendance/sessions/" + session.id + (isCombined() ? "?combined=true" : ""));
     const existingByStudent = {};
@@ -162,7 +162,7 @@
 
     if (windowClosed) {
       mode = "request";
-      windowNotice.textContent = "The " + windowMinutes + "-minute window to mark this session has passed. You can still send the register to the admin for approval.";
+      windowNotice.textContent = "The time to mark this session ended " + windowMinutes + " minutes after the class. You can still send the register to the admin for approval.";
       windowNotice.hidden = false;
       reasonField.hidden = false;
       topicCompletedField.hidden = true;
@@ -301,7 +301,7 @@
     const box = document.getElementById("today-classes");
     if (!mine.length) { box.innerHTML = '<p class="empty-state">No classes today.</p>'; return; }
     box.innerHTML = mine.map(function (s) {
-      const start = clock.start(s), until = new Date(start.getTime() + win * 60000);
+      const start = clock.start(s), until = clock.closes(s);
       let state, tone, btn;
       if (now < start) { state = "Starts at " + hm(start); tone = "later"; btn = "Open register"; }
       else if (now <= until) { state = "Open now \u2014 mark by " + hm(until); tone = "open"; btn = "Take attendance"; }

@@ -603,6 +603,10 @@ class EnrollmentService:
             raise BusinessRuleViolationError("This course is not open for enrolment now. Ask the office to open it (Courses → the section → Edit → 'Open for student self-enrollment').")
         await self._refuse_finished_offering(offering)
 
+        # The student's row is locked until this enrollment is saved: two enrollments for the same student at the same
+        # moment (a double click, two sections of a combined class, two offices) run one after the other, so the
+        # "already enrolled in this course" check below always sees the first one.
+        await self.session.execute(select(Student.id).where(Student.id == student_id).with_for_update())
         student = await self.session.get(Student, student_id)
         if student is None:
             raise ResourceNotFoundError("Student not found.")

@@ -12,7 +12,7 @@
 
   function render() {
     const termFilter = termSelect.value;
-    const upcoming = SU.fromToday(scheduleCache).filter(function (e) { return !termFilter || e.term_label === termFilter; });
+    const upcoming = SU.fromToday(scheduleCache).filter(function (e) { return !termFilter || (e.term_labels && e.term_labels.length ? e.term_labels : [e.term_label]).indexOf(termFilter) !== -1; });
     grid.innerHTML = "";
     empty.hidden = upcoming.length > 0;
     upcoming.slice(0, 60).forEach(function (e, i) { grid.appendChild(SU.teacherClassCard(e, i === 0, byOffering[e.course_offering_id])); });
