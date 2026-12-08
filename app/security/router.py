@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from app.auth.permissions import Permissions
 from app.auth.schemas import CurrentUser
 from app.core.database import get_db
-from app.core.dependencies import require_permission
+from app.core.dependencies import require_any_permission, require_permission
 from app.security import service
 
 router = APIRouter(prefix="/security", tags=["security"])
@@ -60,8 +60,12 @@ async def two_factor_accounts(current_user: CurrentUser = Depends(require_permis
 
 
 @router.post("/two-factor/{user_id}/reset", summary="Lost phone: turn two-step sign-in off for someone, who sets it up again at the next sign-in")
-async def reset_two_factor(user_id: uuid.UUID, payload: _ResetIn, current_user: CurrentUser = Depends(require_permission(Permissions.ROLE_MANAGE)),
+async def reset_two_factor(user_id: uuid.UUID, payload: _ResetIn,
+                           current_user: CurrentUser = Depends(require_any_permission(Permissions.ROLE_MANAGE, Permissions.ACCOUNT_SUPPORT)),
                            db=Depends(get_db)) -> dict:
+    from app.auth.permissions import assert_may_reset_sign_in
+
+    await assert_may_reset_sign_in(db, current_user, user_id)         # never an administrator's, unless by an administrator
     from app.auth import two_factor as tf
     from app.auth.models import User
     from app.core.exceptions import BusinessRuleViolationError, ResourceNotFoundError

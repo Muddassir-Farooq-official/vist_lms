@@ -25,11 +25,36 @@ from app.core.exceptions import BusinessRuleViolationError, ResourceNotFoundErro
 REQUEST_KIND = "ACCESS_REQUEST"
 
 TEMPLATES: list[dict] = [
-    {"key": "fee_clerk", "name": "Fee clerk", "description": "Takes fee payments, issues fines and proposes scholarships; sees every student's fee account.",
+    # Ready-made roles to start from (Access control -> New role -> from a template). Each keeps the money and control
+    # decisions with someone else: who records does not approve, who prepares does not pay.
+    {"key": "admission_desk", "name": "Admission officer", "description": "Adds (one by one or from a spreadsheet) and edits students, enrols and withdraws them, keeps their documents and parent logins; sees their fee challans.",
+     "rights": [P.STUDENT_LOOKUP, P.STUDENT_CREATE, P.STUDENT_IMPORT, P.STUDENT_UPDATE, P.ENROLLMENT_MANAGE, P.ENROLLMENT_VIEW, P.RECORDS_DOCUMENTS, P.PARENT_ACCESS_MANAGE,
+                P.PROGRAM_VIEW, P.COURSE_VIEW, P.FEE_VIEW]},
+    {"key": "fee_clerk", "name": "Fee clerk (cashier)", "description": "Takes fee payments, issues fines and proposes scholarships; sees every student's fee account. Cannot reverse or forgive.",
      "rights": [P.FEE_OFFICE, P.FEE_VIEW, P.FINE_VIEW, P.PAYMENT_RECORD, P.FINE_ISSUE, P.SCHOLARSHIP_PROPOSE, P.STUDENT_LOOKUP]},
-    {"key": "admission_desk", "name": "Admission desk", "description": "Adds and edits students, enrols them, keeps their documents and parent logins.",
-     "rights": [P.STUDENT_LOOKUP, P.STUDENT_CREATE, P.STUDENT_UPDATE, P.ENROLLMENT_MANAGE, P.RECORDS_DOCUMENTS, P.PARENT_ACCESS_MANAGE,
-                P.PROGRAM_VIEW, P.COURSE_VIEW]},
+    {"key": "accountant", "name": "Accountant", "description": "Records expenses and other income, keeps the day book, cash and bank books and reports; takes payments. Does not approve.",
+     "rights": [P.ACCOUNT_VIEW, P.ACCOUNT_RECORD, P.FEE_OFFICE, P.FEE_VIEW, P.FINE_VIEW, P.PAYMENT_RECORD, P.REPORTS_VIEW, P.STUDENT_LOOKUP, P.AUDIT_VIEW_FINANCIAL]},
+    {"key": "finance_manager", "name": "Finance manager", "description": "Approves expenses, refunds, monthly charges and payroll; sets budgets; signs off cash day-closes. Does not record them.",
+     "rights": [P.ACCOUNT_VIEW, P.ACCOUNT_APPROVE, P.FEE_REFUND_APPROVE, P.CHARGES_APPROVE, P.PAYROLL_VIEW, P.PAYROLL_APPROVE, P.FEE_OFFICE, P.FEE_VIEW,
+                P.REPORTS_VIEW, P.AUDIT_VIEW_FINANCIAL]},
+    {"key": "hr_officer", "name": "HR officer", "description": "Adds and edits staff, job titles, staff attendance and leave, and warnings. No salaries, bonuses or payroll.",
+     "rights": [P.EMPLOYEE_VIEW, P.EMPLOYEE_CREATE, P.EMPLOYEE_UPDATE, P.JOB_ROLE_MANAGE, P.STAFF_ATTENDANCE_VIEW, P.STAFF_ATTENDANCE_MANAGE, P.WARNING_ISSUE]},
+    {"key": "payroll_officer", "name": "Payroll officer", "description": "Prepares the monthly payroll, sets salaries and bonuses, asks for advances. Approving and paying stay with the administration.",
+     "rights": [P.PAYROLL_VIEW, P.PAYROLL_MANAGE, P.SALARY_MANAGE, P.BONUS_MANAGE, P.EMPLOYEE_VIEW, P.STAFF_ATTENDANCE_VIEW]},
+    {"key": "registrar", "name": "Registrar / records", "description": "Issues certificates and transcripts, keeps students' documents, looks after alumni.",
+     "rights": [P.STUDENT_LOOKUP, P.RECORDS_ISSUE, P.RECORDS_DOCUMENTS, P.DOCUMENT_ISSUE, P.ALUMNI_MANAGE, P.ENROLLMENT_VIEW, P.PROGRAM_VIEW, P.COURSE_VIEW]},
+    {"key": "exam_clerk", "name": "Exam office clerk", "description": "Date sheets, seating and duties, and marks the office enters. Approving and publishing results stay with the exam controller.",
+     "rights": [P.EXAM_SCHEDULE_MANAGE, P.MARKS_ENTER, P.COURSE_VIEW, P.ENROLLMENT_VIEW, P.STUDENT_LOOKUP]},
+    {"key": "timetable_coordinator", "name": "Timetable coordinator", "description": "Builds and publishes the timetable: periods, rooms, sections and teachers' classes.",
+     "rights": [P.TIMETABLE_MANAGE, P.COURSE_VIEW, P.PROGRAM_VIEW, P.ENROLLMENT_VIEW]},
+    {"key": "attendance_clerk", "name": "Attendance clerk", "description": "Marks and corrects student attendance and marks staff in and out. No fines or pay.",
+     "rights": [P.ATTENDANCE_VIEW, P.ATTENDANCE_MARK, P.STAFF_ATTENDANCE_VIEW, P.STAFF_ATTENDANCE_MARK, P.COURSE_VIEW]},
+    {"key": "transport_incharge", "name": "Transport incharge", "description": "Routes, seats and riders, and the monthly transport charges (approved by the accounts).",
+     "rights": [P.TRANSPORT_MANAGE, P.HOSTEL_VIEW, P.STUDENT_LOOKUP]},
+    {"key": "store_keeper", "name": "Store keeper", "description": "Stock in and out, goods received against purchases, and the asset register. Approving purchases and disposals stays with others.",
+     "rights": [P.INVENTORY_VIEW, P.INVENTORY_MANAGE, P.ASSET_VIEW, P.ASSET_MANAGE]},
+    {"key": "it_support", "name": "IT support", "description": "Resets staff and students' passwords and two-step sign-in (never an administrator's). Sees who is who, changes no records.",
+     "rights": [P.ACCOUNT_SUPPORT, P.EMPLOYEE_VIEW, P.STUDENT_LOOKUP]},
     {"key": "receptionist", "name": "Receptionist", "description": "Looks students up, keeps the visitors' register, takes complaints and applications.",
      "rights": [P.STUDENT_LOOKUP, P.GATE_OPERATE, P.GATE_MANAGE, P.COMPLAINT_MANAGE, P.APPLICATION_MANAGE]},
 ]
@@ -185,7 +210,9 @@ async def decide_request(session: AsyncSession, request_id, *, approve: bool, le
                 continue                                  # already given for good: keep it so
             merged[c] = {"code": c, "effect": "GRANT", "until": until.isoformat() if until else None,
                          "reason": f"Asked for {page}" + (f": {note}" if note else "")}
-        res = await svc.set_person(r.requested_by, overrides=list(merged.values()), actor_id=actor_id)
+        # the administrator chose this level for this request: that decision (logged) is the reason for any rights kept apart elsewhere
+        res = await svc.set_person(r.requested_by, overrides=list(merged.values()), actor_id=actor_id,
+                                   conflict_reason=f"Access request for {page} ({level or 'view'}) approved" + (f": {note}" if note else ""))
         r.status, r.result = "APPROVED", {"level": level or "view", "until": until.isoformat() if until else None, "rights": give, **res}
         message = f"You can now use {page}" + (f" until {until.strftime('%d %b %Y')}" if until else "") + ". Open it from Switch portal → Administration."
     r.decided_by, r.decided_at, r.decision_note = actor_id, datetime.now(timezone.utc), note

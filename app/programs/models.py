@@ -23,6 +23,8 @@ class Program(UUIDPKMixin, TimestampMixin, Base):
     # global constant) — this is the actual enrollment/retake gate; see
     # app/academics/service.py EnrollmentService.
     max_credit_hours_per_semester: Mapped[int] = mapped_column(Integer, nullable=False, default=18)
+    # Seats for one intake (an admission session, or semester 1 when no session is given). None = no limit.
+    intake_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Which grading table (Results -> Grading tables) this program's results use. Empty = the institute's default scale.
     grading_scheme_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("grading_schemes.id", ondelete="SET NULL"), nullable=True)
     # Who conducts the exams: INSTITUTE (degree-awarding, everything here) or AFFILIATED (the university takes the parts in

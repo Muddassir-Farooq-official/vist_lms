@@ -72,7 +72,7 @@ MODULES: list[dict] = [
      "view": [P.REPORTS_VIEW, P.INSTITUTE_OVERVIEW, P.AUDIT_VIEW], "edit": [P.AUDIT_EXPORT], "approve": [],
      "pages": ["overview", "reports", "monthly", "activity"]},
     {"key": "system", "label": "System & settings", "about": "Institute details and rules.",
-     "view": [], "edit": [P.INSTITUTE_PROFILE_MANAGE, P.POLICY_MANAGE, P.BACKUP_MANAGE, P.SYSTEM_HEALTH], "approve": [],
+     "view": [], "edit": [P.ACCOUNT_SUPPORT, P.INSTITUTE_PROFILE_MANAGE, P.POLICY_MANAGE, P.BACKUP_MANAGE, P.SYSTEM_HEALTH], "approve": [],
      "pages": ["settings", "data-check", "morning-summary", "rollover"]},
 ]
 
@@ -90,7 +90,7 @@ SENSITIVE = frozenset({
     P.PAYMENT_REVERSE, P.FEE_REFUND_APPROVE, P.FINE_WAIVE, P.CHARGES_APPROVE, P.SCHOLARSHIP_MANAGE, P.OPENING_BALANCE_ADD, P.FEE_MANAGE,
     P.ACCOUNT_APPROVE, P.ACCOUNT_RECORD, P.APPROVALS_DECIDE, P.PAYROLL_MANAGE, P.PAYROLL_APPROVE, P.SALARY_MANAGE, P.BONUS_MANAGE,
     P.INSTITUTE_PROFILE_MANAGE, P.POLICY_MANAGE, P.BACKUP_MANAGE, P.SYSTEM_HEALTH, P.AUDIT_EXPORT, P.EMPLOYEE_CREATE, P.JOB_ROLE_MANAGE,
-    P.RESULT_APPROVE, P.MARKS_PUBLISH, P.STUDENT_IMPORT,
+    P.RESULT_APPROVE, P.MARKS_PUBLISH, P.STUDENT_IMPORT, P.ACCOUNT_SUPPORT,
 })
 
 LABELS: dict[str, str] = {
@@ -124,7 +124,7 @@ LABELS: dict[str, str] = {
     P.MENTORING_MANAGE: "Mentors", P.CLINICAL_MANAGE: "Clinical rotations", P.CLINICAL_SUPERVISE: "Clinical supervision", P.ALUMNI_MANAGE: "Graduation and alumni",
     P.GATE_OPERATE: "Gate in and out", P.GATE_MANAGE: "Gate settings and visitors",
     P.REPORTS_VIEW: "Reports", P.INSTITUTE_OVERVIEW: "Institute overview", P.AUDIT_VIEW: "Activity log", P.AUDIT_EXPORT: "Download the activity log",
-    P.INSTITUTE_PROFILE_MANAGE: "Institute details and logo", P.POLICY_MANAGE: "Rules (Settings)", P.BACKUP_MANAGE: "Backups", P.SYSTEM_HEALTH: "Server health and tools",
+    P.ACCOUNT_SUPPORT: "Reset passwords and two-step sign-in (not administrators')", P.INSTITUTE_PROFILE_MANAGE: "Institute details and logo", P.POLICY_MANAGE: "Rules (Settings)", P.BACKUP_MANAGE: "Backups", P.SYSTEM_HEALTH: "Server health and tools",
     P.ROLE_MANAGE: "Access control", P.VIEW_AS: "View as a person",
     # own use (come with the built-in roles; not handed out)
     P.APPLICATION_SUBMIT: "Send applications", P.ENROLLMENT_SELF: "Enrol themselves", P.ASSIGNMENT_SUBMIT: "Hand in assignments",
@@ -164,3 +164,30 @@ def describe() -> list[dict]:
              "levels": {lvl: [{"code": c, "label": label(c), "sensitive": c in SENSITIVE} for c in m[lvl] if c in GRANTABLE]
                         for lvl in ("view", "edit", "approve")}}
             for m in MODULES]
+
+
+# Rights that should not sit with one person (segregation of duties): the same person would both do a thing and check or
+# undo it. Access control warns when a change gives someone a pair they did not have; saving it needs a reason, which is
+# kept in the activity log. Administrators hold everything by design and are not warned.
+CONFLICTS: tuple[tuple[str, str, str], ...] = (
+    (P.PAYMENT_RECORD, P.PAYMENT_REVERSE, "takes payments and can reverse them"),
+    (P.ACCOUNT_RECORD, P.ACCOUNT_APPROVE, "records expenses and approves them"),
+    (P.PAYROLL_MANAGE, P.PAYROLL_APPROVE, "prepares the payroll and approves it"),
+    (P.SALARY_MANAGE, P.PAYROLL_APPROVE, "sets salaries and approves the payroll"),
+    (P.EMPLOYEE_UPDATE, P.PAYROLL_APPROVE, "edits staff (and their bank accounts) and approves the payroll"),
+    (P.MARKS_ENTER, P.RESULT_APPROVE, "enters marks and approves results"),
+    (P.MARKS_ENTER, P.MARKS_PUBLISH, "enters marks and publishes results"),
+    (P.FINE_ISSUE, P.FINE_WAIVE, "issues fines and forgives them"),
+    (P.SCHOLARSHIP_PROPOSE, P.SCHOLARSHIP_MANAGE, "proposes scholarships and approves them"),
+    (P.INVENTORY_MANAGE, P.INVENTORY_ADJUST, "receives stock and writes it off"),
+)
+
+
+def conflicts_in(rights) -> list[dict]:
+    have = set(rights)
+    return [{"rights": [a, b], "labels": [label(a), label(b)], "why": why} for a, b, why in CONFLICTS if a in have and b in have]
+
+
+def new_conflicts(before, after) -> list[dict]:
+    old = {tuple(c["rights"]) for c in conflicts_in(before)}
+    return [c for c in conflicts_in(after) if tuple(c["rights"]) not in old]

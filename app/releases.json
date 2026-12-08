@@ -1,5 +1,84 @@
 [
   {
+    "version": "2.2.0",
+    "date": "2026-12-08",
+    "title": "Admissions: program limits, duplicate warning and seats per intake",
+    "summary": "Admission staff limited to some programs now admit, import and enrol only into those programs; a student who looks like one already on record needs a reason; programs can have a seat limit per intake.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Someone limited to some programs (Access control → People) could add, import, enrol, withdraw or move students of any program. Now only their own programs."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Adding a student who has the same name as someone already on record, and the same date of birth or the same guardian, asks for a reason before saving when one of the two has no CNIC (two different CNICs are two different people). The reason is kept in the activity log, along with who ticked \"admission fee paid\"."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Programs → edit → Seats per intake. When an admission session (or semester 1) is full, only an administrator can admit more, with a reason. Leave it blank for no limit."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration",
+        "text": "The ready-made Admission officer role can also add students from a spreadsheet."
+      }
+    ]
+  },
+  {
+    "version": "2.1.9",
+    "date": "2026-12-08",
+    "title": "Access control: conflict warnings and a quarterly access review",
+    "summary": "Access control warns when a change gives one person rights that should be kept apart, and a new Review tab lists who holds what, with a reminder every quarter.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Access control warns before saving when a change gives someone rights that should not sit with one person: taking payments and reversing them, recording and approving expenses, preparing or setting pay and approving payroll, entering marks and approving or publishing results, issuing and forgiving fines, proposing and approving scholarships, receiving and writing off stock. You can still save, with a reason that is kept in the activity log. Administrators are not warned: they have everything by design."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Access control → Review: who besides the administrators holds money or control rights, who holds rights that should not sit together, rights given until a date that end within 2 weeks, and anyone who left but still has extra access. Open a person from the list to change it. Administrators are reminded to go through it in the first week of January, April, July and October."
+      }
+    ]
+  },
+  {
+    "version": "2.1.8",
+    "date": "2026-12-08",
+    "title": "Access control: 14 ready-made roles, IT support, approval notices for delegated approvers",
+    "summary": "More ready-made roles for everyday jobs, a new IT support right, and approval notices that reach whoever may approve, not only administrators.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Access control → New role → from a ready-made one. There are now 14: Admission officer, Fee clerk (cashier), Accountant, Finance manager, HR officer, Payroll officer, Registrar / records, Exam office clerk, Timetable coordinator, Attendance clerk, Transport incharge, Store keeper, IT support and Receptionist. Each keeps recording and approving apart (an accountant records, a finance manager approves). Every right can still be changed after."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "New right \"Reset passwords and two-step sign-in\" (the IT support role): resets staff and students' passwords and two-step sign-in without being able to edit their records."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Someone given \"Edit staff\" could set a new password for an administrator and sign in as them. Only an administrator can now reset an administrator's password or two-step sign-in."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "\"Waiting for approval\" notices now go to everyone who holds the right to approve, not only to Administrators. This covers expenses, purchase requests, result sheets and applications, so a finance manager or exam office given approval rights is told too."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "\"You cannot change your own pay\" now looks at who can set salaries and bonuses, rather than who can edit staff. Pay changes are told to whoever sets salaries or approves payroll."
+      }
+    ]
+  },
+  {
     "version": "2.1.7",
     "date": "2026-12-08",
     "title": "HR audit: bank accounts, own pay, leavers' advances",

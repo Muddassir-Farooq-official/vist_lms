@@ -301,6 +301,16 @@ async def _to_offering_out_many(db, offerings: list) -> list[CourseOfferingOut]:
     return out
 
 
+async def _enrollment_in_scope(db, current_user: CurrentUser, enrollment_id) -> None:
+    """Someone limited to some programs (Access control -> People) acts only on their programs' students' enrollments."""
+    from app.academics.models import Enrollment
+    from app.students.permissions import assert_student_id_in_scope
+
+    enrollment = await db.get(Enrollment, enrollment_id)
+    if enrollment is not None:
+        await assert_student_id_in_scope(db, current_user, enrollment.student_id)
+
+
 async def _combined_groups(db, offerings) -> dict:
     """{group id: {offering id: [the other sections' labels]}} for the combined classes among these offerings. A section of
     another batch term is named with its term, e.g. "A (AHS 1st)", since "A" alone would be ambiguous."""
@@ -1010,6 +1020,9 @@ async def admin_enroll_student(
     current_user: CurrentUser = Depends(require_permission(Permissions.ENROLLMENT_MANAGE)),
     db=Depends(get_db),
 ) -> EnrollmentOut:
+    from app.students.permissions import assert_student_id_in_scope
+
+    await assert_student_id_in_scope(db, current_user, payload.student_id)
     enrollment = await EnrollmentService(db).enroll(
         student_id=payload.student_id, course_offering_id=offering_id, actor_id=current_user.id, by_admin=True,
         override_reason=payload.override_reason,
@@ -1027,6 +1040,13 @@ async def admin_enroll_batch(
     current_user: CurrentUser = Depends(require_permission(Permissions.ENROLLMENT_MANAGE)),
     db=Depends(get_db),
 ) -> BatchEnrollResponse:
+    from app.students.permissions import assert_program_in_scope, assert_student_id_in_scope
+
+    if payload.student_ids:
+        for sid in payload.student_ids:
+            await assert_student_id_in_scope(db, current_user, sid)
+    else:
+        await assert_program_in_scope(db, current_user, payload.program_id)
     result = await EnrollmentService(db).enroll_many(
         course_offering_id=offering_id, actor_id=current_user.id, student_ids=payload.student_ids,
         program_id=payload.program_id, semester_number=payload.semester_number, section_label=payload.section_label,
@@ -1224,6 +1244,7 @@ async def withdraw_admin(
     current_user: CurrentUser = Depends(require_permission(Permissions.ENROLLMENT_MANAGE)),
     db=Depends(get_db),
 ) -> EnrollmentOut:
+    await _enrollment_in_scope(db, current_user, enrollment_id)
     enrollment = await EnrollmentService(db).withdraw(enrollment_id, student_id=None, actor_id=current_user.id)
     if payload and str(payload.get("reason") or "").strip():
         from app.audit.service import AuditService
@@ -1247,6 +1268,7 @@ async def move_section(enrollment_id: uuid.UUID, payload: dict, current_user: Cu
         from app.core.exceptions import ValidationAppError
 
         raise ValidationAppError("Choose the section to move to.")
+    await _enrollment_in_scope(db, current_user, enrollment_id)
     enrollment = await EnrollmentService(db).move_section(enrollment_id, target, actor_id=current_user.id)
     return await _to_enrollment_out(db, enrollment)
 

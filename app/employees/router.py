@@ -14,7 +14,7 @@ from app.auth.permissions import Permissions, Roles
 from app.auth.repository import AuthRepository
 from app.auth.schemas import CurrentUser
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, require_permission
+from app.core.dependencies import require_any_permission, get_current_user, require_permission
 from app.core.exceptions import AuthorizationError, ResourceNotFoundError, ValidationAppError
 from app.core.pagination import Page, page_params, PageParams
 from app.core.storage import (
@@ -480,9 +480,13 @@ async def change_employee_status(
 async def reset_employee_password(
     employee_id: uuid.UUID,
     payload: EmployeePasswordResetRequest,
-    current_user: CurrentUser = Depends(require_permission(Permissions.EMPLOYEE_UPDATE)),
+    current_user: CurrentUser = Depends(require_any_permission(Permissions.EMPLOYEE_UPDATE, Permissions.ACCOUNT_SUPPORT)),
     db=Depends(get_db),
 ) -> None:
+    from app.auth.permissions import assert_may_reset_sign_in
+
+    emp = await EmployeeService(db).get_employee(employee_id)
+    await assert_may_reset_sign_in(db, current_user, emp.user_id)      # never an administrator's, unless by an administrator
     await EmployeeService(db).reset_password(employee_id, new_password=payload.new_password, actor_id=current_user.id)
 
 
@@ -860,6 +864,7 @@ class AccessRolesIn(BaseModel):
     """The EXTRA roles this person should have (the job title's own role is kept automatically)."""
 
     extra_roles: list[str] = Field(default_factory=list, max_length=10)
+    conflict_reason: str | None = Field(default=None, max_length=300)   # needed when it gives rights that should not sit together
 
 
 @router.get("/{employee_id}/access-roles", summary="The roles this staff member's login has: main (from job title) and extra (administrator)")
@@ -877,5 +882,5 @@ async def set_access_roles(employee_id: uuid.UUID, payload: AccessRolesIn,
     from app.employees.access_roles import AccessRoleService
 
     # through Access control's rules: kept in its history (undo); works at once
-    result = await AccessService(db).set_person_roles(employee_id, payload.extra_roles, actor_id=current_user.id)
+    result = await AccessService(db).set_person_roles(employee_id, payload.extra_roles, actor_id=current_user.id, conflict_reason=payload.conflict_reason)
     return {**await AccessRoleService(db).get(employee_id), **{k: v for k, v in result.items() if k != "done"}, "saved": result.get("done", True)}

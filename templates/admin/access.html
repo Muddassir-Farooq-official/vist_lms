@@ -12,6 +12,7 @@
   <button class="portal-tab" data-tab="who" role="tab" aria-selected="false"><span>Who can&hellip;</span></button>
   <button class="portal-tab" data-tab="requests" role="tab" aria-selected="false"><span>Requests <b class="ac-count" id="ac-req-count" hidden></b></span></button>
   <button class="portal-tab" data-tab="waiting" role="tab" aria-selected="false"><span>To confirm <b class="ac-count" id="ac-wait-count" hidden></b></span></button>
+  <button class="portal-tab" data-tab="review" role="tab" aria-selected="false"><span>Review</span></button>
   <button class="portal-tab" data-tab="history" role="tab" aria-selected="false"><span>History</span></button>
 </div>
 <p id="ac-msg" class="dash-alert" role="status" hidden></p>
@@ -82,6 +83,13 @@
 </section>
 
 <!-- ============================================================ history -->
+<section data-tab-panel="review" class="sh-card" hidden>
+  <h2 class="panel-title">Access review</h2>
+  <p class="panel-hint">Go through this every quarter (you are reminded in January, April, July and October): is each right still needed? Open a person to change or remove it.
+    Administrators are not listed: they have everything by design.</p>
+  <div id="ac-review"></div>
+</section>
+
 <section data-tab-panel="history" class="sh-card" hidden>
   <h2 class="panel-title">Every access change</h2>
   <div class="table-scroll"><table class="dash-table"><thead><tr><th>When</th><th>By</th><th>Change</th><th></th></tr></thead><tbody id="ac-history"></tbody></table></div>

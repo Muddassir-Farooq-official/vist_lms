@@ -170,6 +170,7 @@ class ImportService:
         # Cross-row + DB validation (duplicates, program resolution) only
         # for rows that are otherwise clean — no point double-reporting.
         await self._cross_validate(results)
+        await self._check_program_scope(results, job.uploaded_by)
 
         valid_results = [r for r in results if r.is_valid]
         invalid_results = [r for r in results if not r.is_valid]
@@ -235,6 +236,25 @@ class ImportService:
             rows.append({k.strip(): (v or "") for k, v in raw.items() if k is not None})
 
         return rows, header_errors
+
+    async def _check_program_scope(self, results: list[RowValidationResult], uploaded_by) -> None:
+        """Someone limited to some programs (Access control -> People) imports only into their programs."""
+        if uploaded_by is None:
+            return
+        from types import SimpleNamespace
+
+        from app.access.resolve import effective
+        from app.access.scope import get_scope
+
+        roles, _rights, _extra = await effective(self.session, uploaded_by)
+        scope = await get_scope(self.session, SimpleNamespace(id=uploaded_by, roles=roles))
+        if scope is None or not scope.programs:
+            return
+        for r in results:
+            pid = r.normalized.get("_program_id")
+            if pid is None or pid not in scope.programs:
+                r.errors.append(FieldError("program", "OUTSIDE_YOUR_PROGRAMS",
+                                           "You can only import students into the programs you are limited to."))
 
     async def _cross_validate(self, results: list[RowValidationResult]) -> None:
         seen_cnics: dict[str, int] = {}
