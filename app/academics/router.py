@@ -660,6 +660,13 @@ async def list_eligible_offerings_for_me(
     rows = (await db.execute(
         select(CourseOffering).where(CourseOffering.course_id.in_(course_ids), CourseOffering.is_open_for_enrollment.is_(True))
     )).scalars().all()
+    # Only terms of the student's own program (or terms for everyone): another program's section of a combined class,
+    # in that program's batch term, is not theirs to pick.
+    from app.academics.terms import AcademicTerm
+
+    term_prog = {t.label: t.program_id for t in (await db.execute(select(AcademicTerm).where(
+        AcademicTerm.label.in_({o.term_label for o in rows})))).scalars()}
+    rows = [o for o in rows if term_prog.get(o.term_label) in (None, student.program_id)]
     # A student who belongs to a section only sees their own section's offerings.
     if student.section_label:
         mine = student.section_label.strip().lower()
@@ -1252,6 +1259,13 @@ async def withdraw_admin(
         await AuditService(db).log(actor_user_id=current_user.id, action="enrollment.withdrawal_reason", entity_type="enrollment", entity_id=enrollment.id,
                                    metadata={"reason": str(payload["reason"]).strip()[:300]})
     return await _to_enrollment_out(db, enrollment)
+
+
+@router.post("/enrollments/{enrollment_id}/remove-mistake", summary="Remove an enrollment made by mistake (nothing recorded yet): no W, no retake later")
+async def remove_mistaken_enrollment(enrollment_id: uuid.UUID, payload: dict,
+                                     current_user: CurrentUser = Depends(require_permission(Permissions.ENROLLMENT_MANAGE)), db=Depends(get_db)) -> dict:
+    await _enrollment_in_scope(db, current_user, enrollment_id)
+    return await EnrollmentService(db).remove_mistaken(enrollment_id, reason=str((payload or {}).get("reason") or ""), actor_id=current_user.id)
 
 
 @router.get("/enrollments/{enrollment_id}/sections", summary="Other sections of the same course this term, with seats left (admin)")

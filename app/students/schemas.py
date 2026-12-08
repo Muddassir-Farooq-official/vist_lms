@@ -549,6 +549,10 @@ class EnrollmentHistoryEntry(BaseModel):
     status: str
     outcome: str | None
     is_retake: bool
+    id: uuid.UUID | None = None
+    withdrawal_reason: str | None = None
+    can_remove: bool = False          # nothing recorded yet: may be removed as a mistake (Withdraw is the other way)
+    can_manage: bool = False          # the viewer may withdraw / remove
 
 
 class FeeSummary(BaseModel):
