@@ -329,3 +329,53 @@ def period_filters(extra: list | None = None) -> list[dict]:
     return [{"key": "from_date", "label": "From (empty = start of the financial year)", "type": "date"},
             {"key": "to_date", "label": "To", "type": "date", "default": "today"}] + (extra or [])
 
+
+
+# ====================================================================== results: marks corrected after publishing
+async def mark_corrections(center, params: dict, user) -> dict:
+    """Every published mark that was changed (the audit trail of student_mark.corrected): who, when, which student and
+    subject, old and new mark, and why. Follows program / department limits."""
+    import uuid as _uuid_mod
+
+    from app.academics.models import Course, CourseOffering, Enrollment
+    from app.access.scope import allowed_offering_ids, get_scope
+    from app.audit.models import AuditLog
+    from app.reports.center import col, table
+    from app.students.models import Student
+
+    frm, to = _period(params)
+    day = func.date(func.timezone(settings.institute_timezone, AuditLog.created_at))
+    logs = (await center.session.execute(select(AuditLog).where(AuditLog.action == "student_mark.corrected", day >= frm, day <= to)
+                                         .order_by(AuditLog.created_at))).scalars().all()
+    enr_ids = set()
+    for g in logs:
+        try:
+            enr_ids.add(_uuid_mod.UUID(str((g.after or {}).get("enrollment_id"))))
+        except ValueError:
+            pass
+    rows_e = {e.id: e for e in (await center.session.execute(select(Enrollment).where(Enrollment.id.in_(enr_ids)))).scalars()} if enr_ids else {}
+    offs = {o.id: o for o in (await center.session.execute(select(CourseOffering).where(CourseOffering.id.in_({e.course_offering_id for e in rows_e.values()})))).scalars()} if rows_e else {}
+    scope = await get_scope(center.session, user) if user is not None else None
+    allowed = await allowed_offering_ids(center.session, scope, set(offs)) if scope is not None and not scope.empty else set(offs)
+    courses = {c.id: c for c in (await center.session.execute(select(Course).where(Course.id.in_({o.course_id for o in offs.values()})))).scalars()} if offs else {}
+    studs = {s.id: s for s in (await center.session.execute(select(Student).where(Student.id.in_({e.student_id for e in rows_e.values()})))).scalars()} if rows_e else {}
+    who = await center._names({g.actor_user_id for g in logs})
+    out = []
+    for g in logs:
+        try:
+            e = rows_e.get(_uuid_mod.UUID(str((g.after or {}).get("enrollment_id"))))
+        except ValueError:
+            e = None
+        o = offs.get(e.course_offering_id) if e else None
+        if o is None or o.id not in allowed:
+            continue
+        st, c = studs.get(e.student_id), courses.get(o.course_id)
+        out.append({"date": g.created_at.date(), "student": f"{st.first_name} {st.last_name} ({st.roll_number or '-'})" if st else "",
+                    "course": f"{c.code if c else ''} {o.section_label or ''}".strip(), "term": o.term_label, "part": (g.after or {}).get("assessment_type", ""),
+                    "before": (g.before or {}).get("obtained_marks"), "after": (g.after or {}).get("obtained_marks"),
+                    "reason": (g.log_metadata or {}).get("reason", ""),
+                    "by": who.get(g.actor_user_id, "")})
+    columns = [col("date", "Date", "date"), col("student", "Student"), col("course", "Subject"), col("term", "Term"), col("part", "Assessment"),
+               col("before", "Was", "number"), col("after", "Now", "number"), col("reason", "Reason"), col("by", "Changed by")]
+    return table(columns, out, subtitle=f"{frm:%d %b %Y} – {to:%d %b %Y}",
+                 notes=["Marks changed after the result was published. Each one needs a reason, recalculates the result, and is sent to everyone else who approves results."])

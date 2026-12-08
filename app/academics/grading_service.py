@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.academics.models import (
     AssessmentType,
     Course,
+    CourseOffering,
     Enrollment,
     EnrollmentOutcome,
     EnrollmentResult,
@@ -365,7 +366,26 @@ class GradingService:
             if previous is None or previous != obtained_marks:
                 sheet.correction_count += 1
             await self._maybe_recompute_outcome(enrollment, actor_id=actor_id, corrected=True)
+            await self._tell_about_correction(enrollment, assessment_type.name, previous, obtained_marks, correction_reason, actor_id)
         return mark
+
+    async def _tell_about_correction(self, enrollment, what: str, before, after, reason, actor_id) -> None:
+        """A published mark changed: everyone else who approves results is told (who, what, old -> new, why), so no
+        published result changes quietly. Every correction is also in Report centre -> Mark corrections after publishing."""
+        from app.access.resolve import users_with_permission
+        from app.auth.permissions import Permissions
+        from app.notifications.models import NotificationCategory
+        from app.notifications.service import create_notification
+        from app.students.models import Student
+
+        offering = await self.session.get(CourseOffering, enrollment.course_offering_id)
+        course = await self.session.get(Course, offering.course_id) if offering else None
+        st = await self.session.get(Student, enrollment.student_id)
+        who = f"{st.first_name} {st.last_name} ({st.roll_number or '-'})" if st else "a student"
+        for uid in await users_with_permission(self.session, Permissions.RESULT_APPROVE, exclude=actor_id):
+            await create_notification(self.session, user_id=uid, category=NotificationCategory.RESULT,
+                                      title=f"Published mark corrected: {course.code if course else ''}",
+                                      message=f"{who}, {what}: {before if before is not None else '-'} -> {after}. Reason: {(reason or '').strip()}")
 
     async def get_marks_for_enrollment(self, enrollment_id: uuid.UUID) -> list[StudentMark]:
         stmt = select(StudentMark).where(StudentMark.enrollment_id == enrollment_id)
@@ -413,7 +433,10 @@ class GradingService:
             if total_max <= 0:
                 return None
             # The raw sum over the raw total: any mix of catalog types gives a sensible percentage without the components adding up to 100.
-            final_percentage = round((total_obtained / total_max) * 100, 2)
+            # half up, like the GPA (Python's round() can turn 59.995 into 59.99 and fail a student at a 60% line)
+            from decimal import ROUND_HALF_UP, Decimal
+
+            final_percentage = float((Decimal(str(total_obtained)) * 100 / Decimal(str(total_max))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
         # The attendance-eligibility rule, checked live: below it a course can only be FAILED, whatever the score.
         from app.attendance.service import AttendanceService
 
