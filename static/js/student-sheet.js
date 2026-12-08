@@ -141,7 +141,12 @@
         list.map(function (e) {
           return '<li><span class="ss-code">' + esc(e.course_code) + '</span><span class="ss-course">' + esc(e.course_title) + (e.is_retake ? ' <em class="ss-tag">Retake</em>' : "") +
             "<small>" + e.credit_hours + " cr</small></span><span class=\"ss-pills\">" + '<span class="status-pill ' + esc(String(e.status).toLowerCase()) + '">' + esc(e.status) + "</span>" +
-            (e.outcome ? '<span class="status-pill ' + esc(String(e.outcome).toLowerCase()) + '">' + esc(e.outcome) + "</span>" : "") + "</span></li>";
+            (e.outcome ? '<span class="status-pill ' + esc(String(e.outcome).toLowerCase()) + '">' + esc(e.outcome) + "</span>" : "") +
+            (e.status === "WITHDRAWN" && e.withdrawal_reason === "REQUEST" ? '<small class="muted">before the deadline: not on the transcript</small>' : "") + "</span>" +
+            (e.can_manage && e.id ? '<span class="ss-actions">' +
+              (e.status === "ENROLLED" ? '<button type="button" class="role-btn small-btn danger-btn" data-enr-withdraw="' + esc(e.id) + '" data-enr-name="' + esc(e.course_code) + '">Withdraw\u2026</button>' : "") +
+              (e.can_remove ? ' <button type="button" class="role-btn small-btn" data-enr-remove="' + esc(e.id) + '" data-enr-name="' + esc(e.course_code) + '" title="Nothing is recorded yet: remove it as if it never happened">Added by mistake\u2026</button>' : "") +
+              "</span>" : "") + "</li>";
         }).join("") + "</ul></section>";
     }).join("");
     $("ss-quals").innerHTML = (p.qualifications || []).map(function (q) {
@@ -166,6 +171,28 @@
     render(current);
     sheet.dispatchEvent(new CustomEvent("studentsheet:loaded", { detail: current }));
   }
+
+  // Courses tab: withdraw, or remove an enrollment made by mistake (no W, no retake later), without finding the course roster.
+  $("ss-terms").addEventListener("click", async function (ev) {
+    const w = ev.target.closest("[data-enr-withdraw]"), m = ev.target.closest("[data-enr-remove]");
+    if (!current || (!w && !m)) return;
+    const b = w || m, name = b.getAttribute("data-enr-name");
+    let r;
+    if (w) {
+      const why = await VA.ask({ title: "Withdraw from " + name + "?", danger: true, ok: "Withdraw", label: "Reason", min: 3,
+        intro: "They leave this course. Before the withdrawal deadline nothing shows on the transcript; after it, the course shows as W. If they were enrolled by mistake and nothing is recorded yet, use \u201cAdded by mistake\u201d instead." });
+      if (!why) return;
+      r = await VA.fetchJson("/api/v1/academics/enrollments/" + w.getAttribute("data-enr-withdraw") + "/admin-withdraw", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: why }) });
+    } else {
+      const why = await VA.ask({ title: "Remove " + name + " as a mistake?", danger: true, ok: "Remove", label: "What was the mistake?", min: 10,
+        intro: "The enrollment is removed as if it never happened: no W on the transcript, and taking this course later is not a retake. Its unpaid course fee is cancelled. The activity log keeps who did it and why." });
+      if (!why) return;
+      r = await VA.fetchJson("/api/v1/academics/enrollments/" + m.getAttribute("data-enr-remove") + "/remove-mistake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: why }) });
+    }
+    if (!r.ok) return VA.toast((r.body && r.body.error && r.body.error.message) || "Could not do that.", "error");
+    VA.toast(w ? "Withdrawn." : "Removed.");
+    open(current.id, "academics");
+  });
 
   $("ss-close").addEventListener("click", function () { sheet.close(); });
   sheet.addEventListener("click", function (e) { if (e.target === sheet) sheet.close(); });   // click on the dimmed backdrop

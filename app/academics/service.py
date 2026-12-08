@@ -686,6 +686,18 @@ class EnrollmentService:
                 f"('{student.section_label}'). Enroll in section '{student.section_label}' instead."
             )
 
+        # Combined class: each program has its own section (often in its own batch term) of the same course. A student
+        # goes into their own program's section, not the other program's one that happens to have the same label.
+        twin = await self._own_program_section(offering, student)
+        if twin is not None:
+            if override:
+                overridden.append(f"put in another program's section of a combined class ({offering.term_label})")
+            else:
+                raise BusinessRuleViolationError(
+                    f"'{course.code}' {offering.term_label} section {offering.section_label} is another program's section of a combined class. "
+                    f"Use {twin.term_label} section {twin.section_label} instead." + (" An administrator can enrol them here anyway, with a reason." if by_admin else ""),
+                    details={"overridable": "OTHER_PROGRAM_SECTION", "use_offering_id": str(twin.id)} if by_admin else None)
+
         # Capacity -- the offering row is locked first, so two students taking the last seat at
         # the same moment cannot both get it.
         if offering.capacity is not None:
@@ -873,6 +885,105 @@ class EnrollmentService:
 
             await cancel_course_fee_after_withdrawal(self.session, enrollment, actor_id=actor_id)
         return enrollment
+
+    async def _own_program_section(self, offering, student) -> "CourseOffering | None":
+        """When `offering` is one section of a combined class whose term belongs to another program, the section of the
+        same combined class that belongs to the student's own program (None when there is no such mix-up)."""
+        if offering.combined_group_id is None or student.program_id is None:
+            return None
+        from app.academics.combined import members
+        from app.academics.terms import AcademicTerm
+
+        group = await members(self.session, offering)
+        labels = {o.term_label for o in group}
+        prog_of = {t.label: t.program_id for t in (await self.session.execute(select(AcademicTerm).where(AcademicTerm.label.in_(labels)))).scalars()}
+        if prog_of.get(offering.term_label) in (None, student.program_id):
+            return None
+        mine = [o for o in group if o.id != offering.id and prog_of.get(o.term_label) == student.program_id]
+        if student.section_label:
+            mine = [o for o in mine if o.section_label.strip().lower() == student.section_label.strip().lower()] or mine
+        return mine[0] if mine else None
+
+    async def removal_blockers(self, enrollment) -> list[str]:
+        """Why this enrollment cannot simply be removed as a mistake (empty: it can). Anything recorded against it --
+        attendance, marks, a result, a payment on its course fee -- means it really happened: withdraw it instead."""
+        from app.academics.models import ClassSession as _CS
+        from app.attendance.models import AttendanceRecord
+        from app.core.database import Base
+        from app.fees.models import FeeAssignment, FeeLedgerEntry, LedgerEntryType
+
+        out = []
+        att = (await self.session.execute(select(AttendanceRecord.id).join(_CS, _CS.id == AttendanceRecord.class_session_id).where(
+            AttendanceRecord.student_id == enrollment.student_id, _CS.course_offering_id == enrollment.course_offering_id).limit(1))).first()
+        if att:
+            out.append("attendance is recorded")
+        for table in Base.metadata.tables.values():
+            if table.name == "fee_assignments":
+                continue
+            for fk in table.foreign_keys:
+                if fk.column.table.name == "enrollments" and fk.column.name == "id":
+                    if (await self.session.execute(select(fk.parent).where(fk.parent == enrollment.id).limit(1))).first():
+                        out.append("marks or results are recorded" if table.name != "supplementary_attempts" else "a supplementary exam is recorded")
+        paid = (await self.session.execute(select(FeeLedgerEntry.id).join(FeeAssignment, FeeAssignment.id == FeeLedgerEntry.fee_assignment_id).where(
+            FeeAssignment.enrollment_id == enrollment.id, FeeLedgerEntry.entry_type == LedgerEntryType.CREDIT).limit(1))).first()
+        if paid:
+            out.append("a payment is recorded on its course fee")
+        return sorted(set(out))
+
+    async def remove_mistaken(self, enrollment_id: uuid.UUID, *, reason: str, actor_id: uuid.UUID) -> dict:
+        """Undo an enrollment made by mistake, as if it never happened: no W on the transcript, and taking the course
+        later is not a retake. Only while nothing is recorded against it (see removal_blockers). Its unpaid course fee is
+        cancelled. The activity log keeps who removed it, when and why."""
+        reason = (reason or "").strip()
+        if len(reason) < 10:
+            raise BusinessRuleViolationError("Give a reason of at least 10 characters (e.g. enrolled in the wrong course by mistake).")
+        enrollment = await self.enrollment_repo.get_by_id(enrollment_id)
+        if enrollment is None:
+            raise ResourceNotFoundError("Enrollment not found.")
+        if enrollment.status == EnrollmentStatus.COMPLETED:
+            raise BusinessRuleViolationError("This course is completed with a result, so it cannot be removed.")
+        blockers = await self.removal_blockers(enrollment)
+        if blockers:
+            raise BusinessRuleViolationError("This cannot be removed as a mistake because " + " and ".join(blockers) + ". Withdraw the student instead.")
+        offering = await self.offering_repo.get_by_id(enrollment.course_offering_id)
+        course = await self.session.get(Course, offering.course_id) if offering else None
+
+        from app.fees.models import AssignmentStatus, FeeAssignment
+        from app.fees.status_rules import cancel_future_installments
+
+        cancelled = 0.0
+        for a in (await self.session.execute(select(FeeAssignment).where(FeeAssignment.enrollment_id == enrollment.id,
+                                                                        FeeAssignment.status == AssignmentStatus.ACTIVE))).scalars().all():
+            cancelled += await cancel_future_installments(self.session, a, after=date.min, why="enrolled in the course by mistake", actor_id=actor_id)
+        snapshot = {"student_id": str(enrollment.student_id), "course_offering_id": str(enrollment.course_offering_id),
+                    "course": course.code if course else None, "term_label": offering.term_label if offering else None,
+                    "status": enrollment.status.value, "withdrawal_reason": enrollment.withdrawal_reason}
+        student_id = enrollment.student_id
+        await self.audit.log(actor_user_id=actor_id, action="enrollment.removed_as_mistake", entity_type="enrollment", entity_id=enrollment.id,
+                             before=snapshot, metadata={"reason": reason[:300], "fee_cancelled": round(cancelled, 2)})
+        await self.session.delete(enrollment)
+        await self.session.flush()
+        if course is not None:
+            await self.recheck_retakes(student_id, course.id)
+        return {"removed": True, "fee_cancelled": round(cancelled, 2)}
+
+    async def recheck_retakes(self, student_id: uuid.UUID, course_id: uuid.UUID) -> int:
+        """Set each of this student's attempts at a course to retake or not again, from the attempts before it that
+        count (see list_prior_for_course). Returns how many changed."""
+        from app.academics.models import CourseOffering as _CO
+
+        rows = list((await self.session.execute(select(Enrollment).join(_CO, _CO.id == Enrollment.course_offering_id).where(
+            Enrollment.student_id == student_id, _CO.course_id == course_id).order_by(Enrollment.enrolled_at))).scalars())
+        counted = {p.id for p in await self.enrollment_repo.list_prior_for_course(student_id, course_id)}
+        changed = 0
+        for i, e in enumerate(rows):
+            want = any(p.id in counted for p in rows[:i])
+            if bool(e.is_retake) != want:
+                e.is_retake = want
+                changed += 1
+        if changed:
+            await self.session.flush()
+        return changed
 
     async def set_outcome(self, enrollment_id: uuid.UUID, *, outcome: EnrollmentOutcome, actor_id: uuid.UUID) -> Enrollment:
         """Admin-only placeholder ahead of a real Exams/Grading module —

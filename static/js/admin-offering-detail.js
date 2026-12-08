@@ -691,6 +691,20 @@
         '</td><td><span class="status-pill ' + (e.status === "ENROLLED" ? "active" : e.status === "WITHDRAWN" ? "dropped" : "") + '">' + VA.escapeHtml(e.status.toLowerCase()) + "</span></td><td>" +
         VA.escapeHtml(e.outcome ? e.outcome.toLowerCase() : "\u2014") + '</td><td class="row-actions"></td>';
       const cell = tr.querySelector(".row-actions");
+      if (e.status !== "COMPLETED") {
+        // Enrolled by mistake and nothing recorded yet: remove it as if it never happened (no W, no retake later).
+        const x = document.createElement("button");
+        x.type = "button"; x.className = "role-btn small-btn secondary-btn"; x.textContent = "Added by mistake\u2026";
+        x.addEventListener("click", async function () {
+          const why = await VA.ask({ title: "Remove " + e.student_name + " as a mistake?", danger: true, ok: "Remove", label: "What was the mistake?", min: 10,
+            intro: "Only while no attendance, marks or payment is recorded. The enrollment is removed as if it never happened: no W on the transcript, and taking this course later is not a retake. Its unpaid course fee is cancelled; the activity log keeps who did it and why." });
+          if (!why) return;
+          const res = await VA.fetchJson("/api/v1/academics/enrollments/" + e.id + "/remove-mistake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: why }) });
+          if (!res.ok) return VA.toast(extractErrorMessage(res.body, "Could not remove it."), "error");
+          VA.toast("Removed."); loadRoster();
+        });
+        cell.appendChild(x);
+      }
       if (e.status === "ENROLLED") {
         const w = document.createElement("button");
         w.type = "button"; w.className = "role-btn small-btn danger-btn"; w.textContent = "Withdraw\u2026";

@@ -664,8 +664,12 @@ async def get_student_full_profile(
     from app.academics.service import EnrollmentService
 
     enrollment_rows = await EnrollmentService(db).list_for_student(student_id)
+    may_manage = Permissions.ENROLLMENT_MANAGE in current_user.permissions
     enrollments = []
     for e in enrollment_rows:
+        can_remove = False
+        if may_manage and e.status.value != "COMPLETED":
+            can_remove = not await EnrollmentService(db).removal_blockers(e)
         offering = await db.get(CourseOffering, e.course_offering_id)
         course = await db.get(Course, offering.course_id) if offering else None
         enrollments.append(
@@ -675,6 +679,7 @@ async def get_student_full_profile(
                 credit_hours=course.credit_hours if course else 0,
                 term_label=offering.term_label if offering else "Unknown",
                 status=e.status.value, outcome=e.outcome.value if e.outcome else None, is_retake=e.is_retake,
+                id=e.id, withdrawal_reason=e.withdrawal_reason, can_remove=can_remove, can_manage=may_manage,
             )
         )
 

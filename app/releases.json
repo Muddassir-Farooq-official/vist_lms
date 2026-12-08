@@ -1,5 +1,43 @@
 [
   {
+    "version": "2.2.1",
+    "date": "2026-12-08",
+    "title": "Courses: remove an enrollment made by mistake, and combined classes per program",
+    "summary": "An enrollment made by mistake can be removed as if it never happened; a withdrawal before the deadline no longer makes the next attempt a retake; students see and are put into only their own program's section of a combined class.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "\"Added by mistake…\" on the student's Courses tab and on the course roster. While no attendance, marks or payment is recorded, the enrollment is removed as if it never happened: no W on the transcript, no \"Retake\" when they take the course later, and its unpaid course fee is cancelled. The activity log keeps who did it and why. Once something is recorded, withdraw instead."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Withdraw from a course right from the student's Courses tab, without finding the course roster."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Data checker → \"Withdrawn from a course with nothing ever recorded\": earlier mistakes that were fixed by withdrawing. Open the student and use \"Added by mistake…\" to clear the W and the later \"Retake\"."
+      },
+      {
+        "kind": "fixed",
+        "for": "Everyone",
+        "text": "A withdrawal before the deadline is no longer counted as an attempt, so taking the course again is not a retake. A late withdrawal (W) or one for low attendance still counts."
+      },
+      {
+        "kind": "fixed",
+        "for": "Students",
+        "text": "In a combined class (the same course taught to two programs together), \"Available this semester\" showed the other program's section too. Now only your own program's section."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Enrolling a student into another program's section of a combined class is refused, naming the right section. An administrator can still do it with a reason."
+      }
+    ]
+  },
+  {
     "version": "2.2.0",
     "date": "2026-12-08",
     "title": "Admissions: program limits, duplicate warning and seats per intake",

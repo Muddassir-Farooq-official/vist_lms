@@ -199,7 +199,11 @@ class EnrollmentRepository:
             .where(
                 Enrollment.student_id == student_id,
                 CourseOffering.course_id == course_id,
-                Enrollment.status.in_([EnrollmentStatus.COMPLETED, EnrollmentStatus.WITHDRAWN]),
+                # A withdrawal before the deadline (reason REQUEST: nothing shows on the transcript) is not an attempt,
+                # so taking the course again is not a retake. A late (W) or attendance withdrawal still counts.
+                or_(Enrollment.status == EnrollmentStatus.COMPLETED,
+                    and_(Enrollment.status == EnrollmentStatus.WITHDRAWN,
+                         or_(Enrollment.withdrawal_reason.is_(None), Enrollment.withdrawal_reason != "REQUEST"))),
             )
         )
         return list((await self.session.execute(stmt)).scalars())

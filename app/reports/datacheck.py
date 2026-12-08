@@ -137,7 +137,21 @@ class DataChecker:
             Student.status == StudentStatus.ACTIVE, Program.exam_body == "AFFILIATED", _blank(Student.reg_number)).order_by(Student.roll_number))).all()]
         for r in no_reg:
             r["link"] = "/dashboard/admin/reg-numbers"
+        # Withdrawn with nothing ever recorded (no attendance, marks or payment): often an enrollment made by mistake and
+        # "fixed" by withdrawing it. Removing it (student's Courses tab -> Added by mistake) clears the W / retake.
+        from app.academics.service import EnrollmentService
+
+        es, mistaken = EnrollmentService(self.session), []
+        for e, o, c, st in (await self.session.execute(select(Enrollment, CourseOffering, Course, Student)
+                .join(CourseOffering, CourseOffering.id == Enrollment.course_offering_id).join(Course, Course.id == CourseOffering.course_id)
+                .join(Student, Student.id == Enrollment.student_id).where(Enrollment.status == EnrollmentStatus.WITHDRAWN)
+                .order_by(Enrollment.withdrawn_at.desc().nulls_last()).limit(300))).all():
+            if not await es.removal_blockers(e):
+                mistaken.append(_srow(st, f"{c.code} · {o.term_label} {o.section_label}"))
         return [
+            _check("a_mistaken_withdrawal", "Academics", "Withdrawn from a course with nothing ever recorded",
+                   "Often an enrollment made by mistake. If so, open the student → Courses → \u201cAdded by mistake\u201d: the W and any later "
+                   "\u201cRetake\u201d go away.", mistaken, severity="low"),
             _check("a_no_teacher", "Academics", "Subject with no teacher (open terms)", "Nobody can take its attendance or enter its marks.", no_teacher, severity="high"),
             _check("a_not_enrolled", "Academics", "Active student enrolled in nothing this term", "They have no classes, attendance or results this term.", nothing),
             _check("a_term_dates", "Academics", "Open term without dates", "Attendance %, calendars and the rollover need the term's dates.", no_dates),
