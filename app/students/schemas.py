@@ -214,6 +214,8 @@ class StudentCreateRequest(BaseModel):
     # login username, so it can never be admin-supplied or edited.
     admission_fee_paid: bool | None = None
     enrollment_date: date | None = None
+    # Given after a warning (possible duplicate, program intake full): kept in the activity log.
+    override_reason: str | None = Field(default=None, max_length=300)
     email: str | None = None
     blood_group: str | None = None
     admission_session: str | None = None

@@ -88,6 +88,8 @@ class ProgramService:
             program.is_active = data.is_active
         if data.max_credit_hours_per_semester is not None:
             program.max_credit_hours_per_semester = data.max_credit_hours_per_semester
+        if data.intake_limit is not None:
+            program.intake_limit = data.intake_limit or None
 
         await self.audit.log(
             actor_user_id=actor_id,
@@ -101,6 +103,7 @@ class ProgramService:
                 "total_semesters": program.total_semesters,
                 "is_active": program.is_active,
                 "max_credit_hours_per_semester": program.max_credit_hours_per_semester,
+                "intake_limit": program.intake_limit,
             },
         )
         return program

@@ -676,11 +676,22 @@
       reg_number: val("as-reg-number") || null,
     };
 
-    const result = await VA.fetchJson("/api/v1/students", {
+    let result = await VA.fetchJson("/api/v1/students", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    // A possible duplicate or a full program: say why, and add anyway only with a reason (kept in the activity log).
+    const warn = result.body && result.body.error && result.body.error.message;
+    if (!result.ok && warn && warn.indexOf("Give a reason") !== -1) {
+      const why = await VA.ask({ title: "Add this student anyway?", intro: warn, label: "Reason (kept in the activity log)", input: "textarea", min: 10, ok: "Add student" });
+      if (why) {
+        payload.override_reason = why;
+        result = await VA.fetchJson("/api/v1/students", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+        });
+      }
+    }
 
     addStudentSubmit.disabled = false;
 

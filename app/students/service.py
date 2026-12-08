@@ -489,7 +489,7 @@ class StudentService:
         )
         return student
 
-    async def create_student_manually(self, data: StudentCreateRequest, *, actor_id: uuid.UUID) -> Student:
+    async def create_student_manually(self, data: StudentCreateRequest, *, actor_id: uuid.UUID, may_exceed_intake: bool = False) -> Student:
         """Manual single-student creation (Section 4 — 'Add student
         manually'). Validates the same way CSV import does (shared regex,
         shared duplicate checks), but takes a real program_id from a
@@ -524,6 +524,11 @@ class StudentService:
                 raise BusinessRuleViolationError(
                     f"Semester {data.current_semester} exceeds this program's {program.total_semesters} total semesters."
                 )
+
+        warnings = await self._admission_warnings(data, program, may_exceed_intake=may_exceed_intake)
+        reason = (data.override_reason or "").strip()
+        if warnings and len(reason) < 10:
+            raise BusinessRuleViolationError(" ".join(warnings) + " Give a reason (at least 10 letters) to add this student anyway.")
 
         # A program without a semester can't enroll in anything; new
         # admissions start at semester 1 unless the admin says otherwise.
@@ -623,7 +628,9 @@ class StudentService:
             action="student.created_manually",
             entity_type="student",
             entity_id=student.id,
-            after={"cnic": student.cnic, "roll_number": student.roll_number, "username": username},
+            after={"cnic": student.cnic, "roll_number": student.roll_number, "username": username,
+                   "admission_fee_paid": student.admission_fee_paid},
+            metadata={"warnings": warnings, "reason": reason} if warnings else None,
         )
 
         # Expose the username on the ORM instance transiently for the
@@ -631,6 +638,43 @@ class StudentService:
         # doesn't have to re-derive it.
         student._created_username = username  # type: ignore[attr-defined]
         return student
+
+    async def _admission_warnings(self, data, program, *, may_exceed_intake: bool) -> list[str]:
+        """What to warn about before adding a student: someone very like them already exists (when the CNIC is blank
+        or new, the same name with the same date of birth or the same guardian), or the program's intake is full."""
+        from sqlalchemy import func, or_
+
+        out: list[str] = []
+        first, last = data.first_name.strip().lower(), data.last_name.strip().lower()
+        same = [func.lower(func.trim(Student.first_name)) == first, func.lower(func.trim(Student.last_name)) == last]
+        alike = []
+        if data.date_of_birth is not None:
+            alike.append(Student.date_of_birth == data.date_of_birth)
+        guardian = (data.guardian_name or "").strip().lower()
+        if guardian:
+            alike.append(Student.id.in_(select(StudentGuardian.student_id).where(func.lower(func.trim(StudentGuardian.name)) == guardian)))
+        if alike:
+            twins = (await self.session.execute(select(Student).where(*same, or_(*alike)).limit(3))).scalars().all()
+            if twins:
+                who = ", ".join(f"{t.first_name} {t.last_name} ({t.roll_number})" for t in twins)
+                out.append(f"This may be a student who is already in the system: {who}.")
+        limit = getattr(program, "intake_limit", None) if program is not None else None
+        if limit:
+            session_label = (data.admission_session or "").strip()
+            q = select(func.count()).select_from(Student).where(Student.program_id == program.id, Student.status == StudentStatus.ACTIVE)
+            if session_label:
+                q = q.where(func.lower(func.trim(Student.admission_session)) == session_label.lower())
+                what = f"admission session {session_label}"
+            else:
+                q = q.where(Student.current_semester == 1)
+                what = "semester 1"
+            taken = (await self.session.execute(q)).scalar_one()
+            if taken >= limit:
+                if not may_exceed_intake:
+                    raise BusinessRuleViolationError(f"{program.code} is full: {taken} of {limit} seats are taken in {what}. "
+                                                     "Only an administrator can admit over the limit.")
+                out.append(f"{program.code} is full: {taken} of {limit} seats are taken in {what}.")
+        return out
 
     async def reset_password(self, student_id: uuid.UUID, *, actor_id: uuid.UUID) -> None:
         """Admin-triggered reset back to the institution default password

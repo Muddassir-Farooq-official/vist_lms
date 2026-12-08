@@ -27,8 +27,8 @@ REQUEST_KIND = "ACCESS_REQUEST"
 TEMPLATES: list[dict] = [
     # Ready-made roles to start from (Access control -> New role -> from a template). Each keeps the money and control
     # decisions with someone else: who records does not approve, who prepares does not pay.
-    {"key": "admission_desk", "name": "Admission officer", "description": "Adds and edits students, enrols and withdraws them, keeps their documents and parent logins; sees their fee challans.",
-     "rights": [P.STUDENT_LOOKUP, P.STUDENT_CREATE, P.STUDENT_UPDATE, P.ENROLLMENT_MANAGE, P.ENROLLMENT_VIEW, P.RECORDS_DOCUMENTS, P.PARENT_ACCESS_MANAGE,
+    {"key": "admission_desk", "name": "Admission officer", "description": "Adds (one by one or from a spreadsheet) and edits students, enrols and withdraws them, keeps their documents and parent logins; sees their fee challans.",
+     "rights": [P.STUDENT_LOOKUP, P.STUDENT_CREATE, P.STUDENT_IMPORT, P.STUDENT_UPDATE, P.ENROLLMENT_MANAGE, P.ENROLLMENT_VIEW, P.RECORDS_DOCUMENTS, P.PARENT_ACCESS_MANAGE,
                 P.PROGRAM_VIEW, P.COURSE_VIEW, P.FEE_VIEW]},
     {"key": "fee_clerk", "name": "Fee clerk (cashier)", "description": "Takes fee payments, issues fines and proposes scholarships; sees every student's fee account. Cannot reverse or forgive.",
      "rights": [P.FEE_OFFICE, P.FEE_VIEW, P.FINE_VIEW, P.PAYMENT_RECORD, P.FINE_ISSUE, P.SCHOLARSHIP_PROPOSE, P.STUDENT_LOOKUP]},

@@ -66,7 +66,9 @@ async def create_student(
     """Manual single-student creation (Section 4). The account is issued
     the institution's default password with a forced change on first
     login — see app/core/constants.py for the documented tradeoff."""
-    student = await StudentService(db).create_student_manually(payload, actor_id=current_user.id)
+    await assert_program_in_scope(db, current_user, payload.program_id)      # limited to some programs: only into theirs
+    student = await StudentService(db).create_student_manually(payload, actor_id=current_user.id,
+                                                               may_exceed_intake=Roles.ADMIN in current_user.roles)
     return StudentCreatedResponse(
         id=student.id,
         first_name=student.first_name,
