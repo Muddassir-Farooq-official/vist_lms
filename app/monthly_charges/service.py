@@ -65,18 +65,20 @@ class MonthlyChargeService:
         """Never raises."""
         try:
             async with self.session.begin_nested():
-                from app.auth.models import Role, RolePermission, UserRole, Permission
+                from app.access.resolve import users_with_permission
+                from app.auth.models import Role, UserRole
                 from app.notifications.models import NotificationCategory
                 from app.notifications.service import create_notification
 
-                users = set((await self.session.execute(select(UserRole.user_id).join(RolePermission, RolePermission.role_id == UserRole.role_id)
-                                                        .join(Permission, Permission.id == RolePermission.permission_id)
-                                                        .join(Role, Role.id == UserRole.role_id)
-                                                        .where(Permission.code == "charges.approve", Role.code == "ACCOUNTS_OFFICER"))).scalars())
+                # everyone who can approve it (an accounts officer, a finance manager, anyone given the right), not the preparer
+                users = set(await users_with_permission(self.session, "charges.approve", exclude=run.prepared_by))
+                admins = set((await self.session.execute(select(UserRole.user_id).join(Role, Role.id == UserRole.role_id).where(
+                    Role.code == "ADMIN", UserRole.user_id.in_(users or {uuid.uuid4()})))).scalars())
                 for uid in users:
                     await create_notification(self.session, user_id=uid, category=NotificationCategory.FEE,
                                               title=f"{TITLES[run.kind]} charges for {run.month:%B %Y} to approve",
-                                              message=f"{run.students} student(s), Rs. {float(run.total):,.0f}.", link="/dashboard/accounts/monthly-charges")
+                                              message=f"{run.students} student(s), Rs. {float(run.total):,.0f}.",
+                                              link="/dashboard/admin/monthly-charges" if uid in admins else "/dashboard/accounts/monthly-charges")
         except Exception:                       # noqa: BLE001
             pass
 
@@ -118,6 +120,13 @@ class MonthlyChargeService:
             raise ResourceNotFoundError("Draft not found.")
         if r.status != "DRAFT":
             raise BusinessRuleViolationError("This draft was already decided.")
+        # Maker-checker: whoever prepared the month does not approve it, unless nobody else can.
+        own_draft = r.prepared_by == actor_id
+        if own_draft:
+            from app.access.resolve import users_with_permission
+
+            if await users_with_permission(self.session, "charges.approve", exclude=actor_id):
+                raise BusinessRuleViolationError("You prepared this draft, so someone else with the approval right approves it.")
         lines = (await self.session.execute(select(ChargeLine).where(ChargeLine.run_id == r.id))).scalars().all()
         charged, total, skipped = 0, Decimal(0), 0
         for ln in lines:
@@ -148,7 +157,8 @@ class MonthlyChargeService:
 
         await ChargeChallanService(self.session).issue_for_run(r.id)       # each student's charges on one challan for the month
         await AuditService(self.session).log(actor_user_id=actor_id, action="charges.approved", entity_type="charge_run", entity_id=r.id,
-                                             metadata={"kind": r.kind, "month": str(r.month), "charged": charged, "total": str(total), "skipped": skipped})
+                                             metadata={"kind": r.kind, "month": str(r.month), "charged": charged, "total": str(total), "skipped": skipped,
+                                                       "approved_own_draft": own_draft})
         return {"id": r.id, "status": r.status, "charged": charged, "total": float(total), "skipped": skipped}
 
     async def discard(self, run_id: uuid.UUID, *, note: str, actor_id: uuid.UUID) -> dict:

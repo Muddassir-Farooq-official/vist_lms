@@ -160,7 +160,9 @@ async def return_items(movement_id: uuid.UUID, payload: ReturnIn, current_user: 
     service = InventoryService(db)
     m = await service.return_items(movement_id, payload.quantity, reason=payload.reason, actor_id=current_user.id, refund=payload.refund,
                                    refund_method=payload.refund_method, refund_reference=payload.refund_reference)
-    return await _row(service, m.id)
+    out = await _row(service, m.id)
+    out["refund_pending"] = bool(getattr(m, "refund_pending", False))     # the money paid back waits for the accounts approver
+    return out
 
 
 @router.post("/items/{item_id}/adjust", status_code=201, summary="Correct the stock after a count, damage or loss, with a reason (administration)")

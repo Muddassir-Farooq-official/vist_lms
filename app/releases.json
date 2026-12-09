@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.2.3",
+    "date": "2026-12-08",
+    "title": "Store and monthly charges: a second person approves money going out",
+    "summary": "Store refunds wait for the accounts approver, selling below an item's price needs a reason, and whoever prepares a month's hostel or transport charges does not approve them.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Money paid back for items returned to the store now waits for someone with the accounts approval right (Finance → Expenses); pay it once it is approved. Before, it counted as approved straight away by the person at the counter. When nobody else could approve, it still counts at once."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Selling a store item below its sale price needs a reason. The discount and the reason are kept in the activity log."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Whoever prepared a month's hostel / mess or transport charges cannot approve the same draft when someone else has the approval right."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "\"Charges to approve\" notices now reach everyone with the approval right (for example a Finance manager), not only the Accounts officer role."
+      }
+    ]
+  },
+  {
     "version": "2.2.2",
     "date": "2026-12-08",
     "title": "Attendance: marking window from the end of class, reminders, and combined classes shown once",

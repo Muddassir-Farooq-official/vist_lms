@@ -252,6 +252,11 @@ class InventoryService:
             raise BusinessRuleViolationError(f"Enter the price per {item.unit} (no sale price is set for {item.name}).")
         amount = _d(price * qty)
         fields.update(unit_price=price, charge_amount=amount)
+        list_price = _d(item.sale_price or 0)
+        below = list_price > 0 and price < list_price
+        if below and len(reason or "") < 5:
+            raise BusinessRuleViolationError(f"Rs. {price:,.0f} is below {item.name}'s sale price of Rs. {list_price:,.0f}. "
+                                             "Give the reason for the lower price (at least 5 letters); it is kept in the activity log.")
         # Check everything before anything is written.
         method = (data.get("payment_method") or "CASH").upper()
         reference = (data.get("payment_reference") or "").strip() or None
@@ -261,6 +266,10 @@ class InventoryService:
             if method != "CASH" and not reference:
                 raise BusinessRuleViolationError("Enter the slip, transaction or cheque number (needed for anything except cash).")
         m = await self._move(item, MovementKind.ISSUED, qty, actor_id=actor_id, reason=reason, **fields)
+        if below:
+            await AuditService(self.session).log(actor_user_id=actor_id, action="inventory.sold_below_price", entity_type="stock_movement", entity_id=m.id,
+                                                 metadata={"item": item.name, "quantity": str(qty), "price": str(price), "sale_price": str(list_price),
+                                                           "discount": str(_d((list_price - price) * qty)), "reason": reason})
 
         if mode == ChargeMode.PAID_NOW:
             from app.accounts.models import PaymentMethod
@@ -348,9 +357,31 @@ class InventoryService:
             today = institute_today()
             await ensure_open(self.session, today, "This refund")
             cat = await self._store_refunds_category()
-            self.session.add(Expense(category_id=cat.id, title=f"Store refund: {item.name} x {qty.normalize():f}", description=f"Returned by {issue.party_name} ({movement_ref(issue)}).",
-                                     amount=value, expense_date=today, payment_method=PaymentMethod(method), reference_no=reference, status=ExpenseStatus.APPROVED,
-                                     source=ExpenseSource.MANUAL, recorded_by=actor_id, decided_by=actor_id, decided_at=datetime.now(timezone.utc)))
+            # Maker-checker: the money paid back is approved by someone who holds the accounts approval right (not the
+            # person at the store counter). Only when nobody else could approve it does it count straight away.
+            from app.accounts.service import AccountsService
+
+            approvers = await AccountsService(self.session)._approver_ids()
+            others = [a for a in approvers if a != actor_id]
+            wait = bool(others)
+            exp = Expense(category_id=cat.id, title=f"Store refund: {item.name} x {qty.normalize():f}", description=f"Returned by {issue.party_name} ({movement_ref(issue)}).",
+                          amount=value, expense_date=today, payment_method=PaymentMethod(method), reference_no=reference,
+                          status=ExpenseStatus.PENDING_APPROVAL if wait else ExpenseStatus.APPROVED, source=ExpenseSource.MANUAL, recorded_by=actor_id,
+                          decided_by=None if wait else actor_id, decided_at=None if wait else datetime.now(timezone.utc))
+            self.session.add(exp)
+            await self.session.flush()
+            moved.refund_pending = wait          # read by the router (not stored)
+            if wait:
+                from app.notifications.models import NotificationCategory
+                from app.notifications.service import create_notification
+
+                for uid in others:
+                    await create_notification(self.session, user_id=uid, category=NotificationCategory.FINANCE,
+                                              title=f"Store refund to approve: Rs. {value:,.0f}",
+                                              message=f"{item.name} x {qty.normalize():f} returned by {issue.party_name}. Pay the money back once approved.",
+                                              link="/dashboard/admin/finance?open=expenses")
+            await AuditService(self.session).log(actor_user_id=actor_id, action="inventory.refund_recorded", entity_type="stock_movement", entity_id=moved.id,
+                                                 metadata={"amount": str(value), "expense_id": str(exp.id), "waits_for_approval": wait})
         elif fine is not None and fine.status == FineStatus.PENDING:        # sold on credit and not yet paid: the dues shrink (or vanish)
             left = _d(_d(fine.amount) - value)
             if left <= 0:

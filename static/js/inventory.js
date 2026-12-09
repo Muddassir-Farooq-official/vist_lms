@@ -261,7 +261,8 @@
     }
     const r = await postJson(API + "/movements/" + m.id + "/return", body);
     if (!r.ok) return say(errText(r), true);
-    say("Returned " + qty(r.body.quantity) + " " + m.unit + " of " + m.item_name + ".");
+    say("Returned " + qty(r.body.quantity) + " " + m.unit + " of " + m.item_name + "." +
+      (r.body.refund_pending ? " The refund is sent to the accounts office for approval: pay the money back once it is approved." : ""));
     refreshAll(); loadHoldings(); loadHistory();
   }
 
