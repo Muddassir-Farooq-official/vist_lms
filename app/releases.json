@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.2.5",
+    "date": "2026-12-09",
+    "title": "Academic summary: who has not marked attendance or done results, class averages, with graphs",
+    "summary": "A new report for the terms you choose: each teacher's classes marked on time, late or not at all and results still to do, every class's attendance average, the weekly trend, programs and semesters, and students below 75% — on screen and as a PDF with graphs to print.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Reports → Academic summary (principal: Academic summary). Choose one or more terms; it covers their start to today. Teacher checklist: classes held, marked on time, marked late, not marked (with the dates), and for courses whose term has ended, results still with the teacher or with the office."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "The same report shows each class's average attendance (lowest first), the institute's attendance week by week, the average per program and semester, and every student below 75% in a class."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Download PDF: the whole summary with graphs (classes not marked by teacher, attendance by class, weekly trend, programs), ready to print."
+      }
+    ]
+  },
+  {
     "version": "2.2.4",
     "date": "2026-12-09",
     "title": "Faster pages as the data grows",

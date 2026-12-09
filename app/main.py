@@ -279,6 +279,8 @@ ADMIN_NAV_ITEMS = [
     _nav("overview", "Institute Overview", "dashboard", "/dashboard/admin/overview", group="Reports"),
     _nav("reports", "Reports", "exams", "/dashboard/admin/reports", group="Reports"),
     _nav("monthly", "Monthly report", "exams", "/dashboard/admin/monthly", group="Reports"),
+    _nav("academic-summary", "Academic summary", "exams", "/dashboard/admin/academic-summary", group="Reports",
+         keywords="teacher attendance not marked results pending class average print pdf"),
     _nav("morning-summary", "Morning summary", "clock", "/dashboard/admin/morning-summary", group="Reports", keywords="daily digest today"),
     _nav("finance-reports", "Finance reports", "exams", "/dashboard/admin/finance-reports", group="Reports", keywords="collection payables reconciliation"),
     _nav("announcements", "Announcements", "megaphone", "/dashboard/admin/announcements", group="Communication", keywords="notices"),
@@ -395,6 +397,7 @@ PRINCIPAL_NAV_ITEMS = [
     _nav("feedback", "Course feedback", "check-circle", "/dashboard/principal/feedback"),
     _nav("students", "Student lookup", "students", "/dashboard/principal/students", mobile=True, short="Students"),
     _nav("monthly", "Monthly report", "exams", "/dashboard/principal/monthly"),
+    _nav("academic-summary", "Academic summary", "exams", "/dashboard/principal/academic-summary"),
     _nav("warnings", "Warnings", "alert", "/dashboard/principal/warnings"),
     _nav("my-announcements", "Post an announcement", "megaphone", "/dashboard/principal/my-announcements"),
     _nav("reports", "Reports", "exams", "/dashboard/principal/reports"),
@@ -832,10 +835,12 @@ from app.committees.router import router as committees_router  # noqa: E402
 from app.internship.router import router as internship_router  # noqa: E402
 from app.reports.center_router import router as report_center_router  # noqa: E402
 from app.reports.monthly_router import router as monthly_report_router  # noqa: E402
+from app.reports.academic_summary_router import router as academic_summary_router  # noqa: E402
 from app.discipline.router import router as discipline_router  # noqa: E402
 
 app.include_router(report_center_router, prefix=settings.api_v1_prefix)
 app.include_router(monthly_report_router, prefix=settings.api_v1_prefix)
+app.include_router(academic_summary_router, prefix=settings.api_v1_prefix)
 app.include_router(discipline_router, prefix=settings.api_v1_prefix)
 
 app.include_router(finance_reports_router, prefix=settings.api_v1_prefix)
@@ -2448,6 +2453,16 @@ async def admin_certificates_page(request: Request):
 @app.get("/dashboard/admin/monthly", include_in_schema=False)
 async def admin_monthly_page(request: Request):
     return templates.TemplateResponse(request, "shared/monthly_report.html", {"nav_items": ADMIN_NAV_ITEMS, "active_nav": "monthly"})
+
+
+@app.get("/dashboard/admin/academic-summary", include_in_schema=False)
+async def admin_academic_summary_page(request: Request):
+    return templates.TemplateResponse(request, "shared/academic_summary.html", {"nav_items": ADMIN_NAV_ITEMS, "active_nav": "academic-summary"})
+
+
+@app.get("/dashboard/principal/academic-summary", include_in_schema=False)
+async def principal_academic_summary_page(request: Request):
+    return templates.TemplateResponse(request, "shared/academic_summary.html", {"nav_items": PRINCIPAL_NAV_ITEMS, "active_nav": "academic-summary"})
 
 
 @app.get("/dashboard/principal/monthly", include_in_schema=False)
