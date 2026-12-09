@@ -315,7 +315,7 @@ class Settings(BaseSettings):
     # minutes of its scheduled start_time (approved rule) — admin is
     # exempt and can mark anytime, but must supply a note when marking
     # outside this window (see AttendanceService.mark_session).
-    attendance_marking_window_minutes: int = 15
+    attendance_marking_window_minutes: int = 30          # after the class ENDS (app/attendance/window.py)
     missed_class_alerts: int = 1                    # 1 = tell the administration when a teacher who checked in did not take a class
 
     # Payroll from staff attendance (editable in Settings). A day's pay = basic salary / working days of the run.

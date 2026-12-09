@@ -143,6 +143,8 @@ class CourseOfferingOut(BaseModel):
     curriculum: list[str] = []
     # A combined class (one teacher, one time for several sections): the other sections' labels, e.g. ["B"].
     combined_with: list[str] = []
+    combined_group_id: uuid.UUID | None = None
+    combined_label: str | None = None          # "Combined class: BS Dental + BS Anesthesia"
 
 
 class EnrollRequest(BaseModel):
@@ -269,6 +271,8 @@ class MyScheduleEntryOut(BaseModel):
     teacher_name: str | None = None
     section_label: str = "A"
     is_lab: bool = False             # one period of a lab (two back-to-back periods in a lab)
+    combined_label: str | None = None   # one entry for a combined class's sections taught together
+    term_labels: list[str] = []         # every term this entry belongs to (a combined class across batch terms)
 
 
 class TeacherCourseOverviewOut(BaseModel):
@@ -347,6 +351,7 @@ class WeeklyEntryOut(BaseModel):
     section_label: str
     program_codes: list[str]
     is_lab: bool = False             # a lab period (a lab is two back-to-back periods)
+    combined_label: str | None = None   # one entry for a combined class's sections: "Combined class: BS Dental + BS Anesthesia"
     # Where the course sits in the curriculum, e.g. BSN semester 3. This is what the Semester filter matches.
     placements: list["WeeklyPlacementOut"] = []
 

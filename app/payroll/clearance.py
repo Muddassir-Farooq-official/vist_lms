@@ -97,10 +97,11 @@ class ClearanceService:
     async def _attendance(self, sessions, now: datetime) -> list[dict]:
         from app.attendance.models import AttendanceCorrectionRequest
 
-        window = timedelta(minutes=settings.attendance_marking_window_minutes)
+        from app.attendance.window import closes
+
         naive_now = now.replace(tzinfo=None)
         due = [(cs, off) for cs, off in sessions if cs.attendance_taken_at is None and off.attendance_locked_at is None
-               and datetime.combine(cs.session_date, cs.start_time) + window < naive_now]
+               and closes(cs) < naive_now]
         if not due:
             return []
         asked = set((await self.session.execute(select(AttendanceCorrectionRequest.class_session_id).where(

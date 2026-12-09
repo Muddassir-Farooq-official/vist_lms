@@ -63,7 +63,7 @@ POLICY: tuple[Policy, ...] = (
     Policy("attendance_warning_min_classes", "Warn only after this many classes", "Attendance", int, 1, 100,
            "So one absence in the first week does not set off a warning."),
     Policy("attendance_marking_window_minutes", "Teacher marking window (minutes)", "Attendance", int, 5, 1440,
-           "How long after a class starts the teacher can still mark it; after that it needs a correction request."),
+           "How long after a class ENDS the teacher can still mark it; after that it needs a correction request."),
     Policy("missed_class_alerts", "Alert when a teacher on campus misses a class", "Attendance", int, 0, 1,
            "When a class's marking window closes with no attendance although its teacher had checked in, every administrator gets a notification (Attendance -> Teachers)."),
     Policy("withdrawal_deadline_days", "Course withdrawal deadline (days after the term starts)", "Attendance", int, 0, 200,

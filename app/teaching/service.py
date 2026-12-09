@@ -28,6 +28,8 @@ from app.timekeeping.models import StaffAttendance
 
 MISSED_TITLE = "Class not taken"
 TEACHING_ROLES = {Roles.TEACHER, Roles.HOD}
+REMIND_END = "Take attendance"
+REMIND_SOON = "Attendance closes in 10 minutes"
 PORTAL = {"TEACHER": "faculty", "HOD": "faculty", "LIBRARIAN": "library", "ACCOUNTS_OFFICER": "accounts", "SECURITY_GUARD": "gate",
           "EXAM_CONTROLLER": "exam", "HOSTEL_WARDEN": "warden", "STAFF": "staff", "ADMIN": "admin"}
 
@@ -50,7 +52,15 @@ def to_local(dt: datetime | None) -> datetime | None:
 
 
 def window() -> int:
-    return int(settings.attendance_marking_window_minutes or 15)
+    from app.attendance.window import minutes
+
+    return minutes()
+
+
+def _closes(cs) -> datetime:
+    from app.attendance.window import closes
+
+    return closes(cs)
 
 
 def name(e: Employee | None) -> str | None:
@@ -60,7 +70,7 @@ def name(e: Employee | None) -> str | None:
 def class_state(cs: ClassSession, now: datetime) -> dict:
     """Where one class stands: not started, open for marking, taken on time / late, or missed."""
     start = datetime.combine(cs.session_date, cs.start_time)
-    end_window = start + timedelta(minutes=window())
+    end_window = _closes(cs)
     taken = to_local(cs.attendance_taken_at)
     out = {"taken_at": taken, "minutes_after_start": None}
     if taken is not None:
@@ -144,7 +154,7 @@ class TeachingService:
             st = class_state(cs, now)
             who_id = cover.substitute_employee_id if cover else off.assigned_teacher_id
             who_pres = self._presence(days.get((who_id, day))) if cover else pres
-            end_window = datetime.combine(cs.session_date, cs.start_time) + timedelta(minutes=window())
+            end_window = _closes(cs)
             # The case to highlight: the person who should take it was on campus in time, and it was not taken.
             missed_while_in = st["state"] == "MISSED" and who_pres["presence"] == "IN" and who_pres["checked_in_at"] is not None \
                 and who_pres["checked_in_at"] <= end_window
@@ -189,7 +199,7 @@ class TeachingService:
         covers = await self._covers([cs.id for cs, _, _ in rows])
         stats: dict = {}
         for cs, off, _course in rows:
-            if datetime.combine(cs.session_date, cs.start_time) + timedelta(minutes=window()) > now:
+            if _closes(cs) > now:
                 continue                                     # not due yet: still open or upcoming
             cover = covers.get(cs.id)
             who = cover.substitute_employee_id if cover else off.assigned_teacher_id
@@ -239,6 +249,52 @@ class TeachingService:
         return out
 
     # ------------------------------------------------------------------ alerts
+    async def remind_teachers(self) -> int:
+        """Today, for each class whose attendance is not taken yet, the person who should take it (its teacher, or the
+        confirmed substitute) is told twice: when the class ends ("mark it by ...") and 10 minutes before the marking
+        window closes. One notice per combined class. Once per class and kind. Safe to call every minute."""
+        from app.attendance.window import closes
+        from app.notifications.models import Notification, NotificationCategory
+
+        now = institute_now().replace(tzinfo=None)
+        today = now.date()
+        rows = (await self.session.execute(select(ClassSession, CourseOffering, Course)
+                .join(CourseOffering, CourseOffering.id == ClassSession.course_offering_id).join(Course, Course.id == CourseOffering.course_id)
+                .where(ClassSession.session_date == today, ClassSession.status == ClassSessionStatus.SCHEDULED,
+                       ClassSession.attendance_taken_at.is_(None), CourseOffering.attendance_locked_at.is_(None)))).all()
+        due = []
+        for cs, off, course in rows:
+            end, shut = datetime.combine(today, cs.end_time), closes(cs)
+            if end <= now < shut:
+                due.append((cs, off, course, REMIND_SOON if now >= shut - timedelta(minutes=10) else REMIND_END, shut))
+        if not due:
+            return 0
+        from app.school.daily import is_school_subject
+
+        covers = await self._covers([cs.id for cs, *_ in due])
+        emps = await self._employees({(covers[cs.id].substitute_employee_id if cs.id in covers else off.assigned_teacher_id) for cs, off, *_ in due})
+        since = datetime.combine(today, time.min).replace(tzinfo=timezone.utc) - timedelta(days=1)
+        told = set((await self.session.execute(select(Notification.user_id, Notification.link, Notification.title).where(
+            Notification.title.in_([REMIND_END, REMIND_SOON]), Notification.created_at >= since))).all())
+        seen, n = set(), 0
+        for cs, off, course, title, shut in due:
+            emp = emps.get(covers[cs.id].substitute_employee_id if cs.id in covers else off.assigned_teacher_id)
+            if emp is None or emp.user_id is None or await is_school_subject(self.session, off.id):
+                continue
+            key = (emp.user_id, off.combined_group_id or off.id, cs.start_time, title)     # a combined class: one notice
+            link = f"/dashboard/faculty/attendance?session={cs.id}"
+            if key in seen or (emp.user_id, link, title) in told:
+                continue
+            seen.add(key)
+            when = hm12(shut.time())
+            msg = (f"{course.code} ({off.section_label}), {hm12(cs.start_time)} in room {cs.room}: attendance is not taken yet. "
+                   + (f"Mark it by {when}; after that it needs the office's approval." if title == REMIND_END else f"The register closes at {when}."))
+            self.session.add(Notification(user_id=emp.user_id, category=NotificationCategory.TASK, title=title, message=msg[:1000], link=link))
+            n += 1
+        if n:
+            await self.session.flush()
+        return n
+
     async def alert_missed_classes(self) -> int:
         """Today: a class whose marking window has closed with no attendance, although the person who should take it had
         checked in by then -> one notification to each administrator (once per class). Safe to call every minute."""
@@ -269,7 +325,7 @@ class TeachingService:
                 continue
             who = r["cover"]["substitute_name"] if r["cover"] else r["teacher_name"]
             msg = (f"{who} checked in but did not take attendance for {r['course_code']} ({r['section']}) at {hm12(r['start_time'])}, room {r['room']}. "
-                   f"The {window()}-minute marking window has closed.")
+                   f"The marking window ({window()} minutes after the class) has closed.")
             for uid in set(admins):
                 self.session.add(Notification(user_id=uid, category=NotificationCategory.GENERAL, title=MISSED_TITLE, message=msg[:1000], link=link))
             n += 1
@@ -461,7 +517,7 @@ class TeachingService:
         if sub.user_id:
             portal = await self._portal_of(sub.user_id)
             self.session.add(Notification(user_id=sub.user_id, category=NotificationCategory.TASK, title="You are covering a class",
-                                          message=f"{desc}, room {cs.room}. Take its attendance from your Tasks page within {window()} minutes of the start."
+                                          message=f"{desc}, room {cs.room}. Take its attendance from your Tasks page by {window()} minutes after the class ends."
                                                   + (f" Cover pay: Rs. {float(final):,.0f}." if final > 0 else ""),
                                           link=f"/dashboard/{portal}/tasks#covers" if portal else None))
         await AuditService(self.session).log(actor_user_id=actor_id, action="class_cover.assigned", entity_type="class_session", entity_id=cs.id,
@@ -548,7 +604,7 @@ class TeachingService:
             out.append({"id": c.id, "description": c.description, "date": cs.session_date, "start_time": cs.start_time, "end_time": cs.end_time,
                         "room": cs.room, "amount": float(c.amount), "state": st["state"], "taken_at": st["taken_at"],
                         "can_mark": cs.status == ClassSessionStatus.SCHEDULED and st["state"] in ("OPEN", "ON_TIME")
-                        and now <= datetime.combine(cs.session_date, cs.start_time) + timedelta(minutes=window()),
+                        and now <= _closes(cs),
                         "window_minutes": window()})
         return out
 

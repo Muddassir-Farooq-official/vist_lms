@@ -56,6 +56,8 @@
         (o.is_open_for_enrollment ? '<span class="status-pill active">Open</span>' : '<span class="status-pill dropped">Closed</span>') +
         (o.content_locked ? '<span class="badge-locked">\uD83D\uDD12 Locked</span>' : "") + "</div>" +
         "<h3>" + VA.escapeHtml(o.course_title) + "</h3>" +
+        // A combined class: each batch's section keeps its own students, plan and marks, but it is one class you teach.
+        (o.combined_label ? '<p class="course-meta"><span class="pt-comb">' + VA.escapeHtml(o.combined_label) + "</span> \u00b7 this card is the " + VA.escapeHtml(o.term_label) + " section</p>" : "") +
         '<p class="course-meta">' + VA.escapeHtml(o.credit_hours) + " credit hours \u00b7 " + VA.escapeHtml(o.enrolled_count) + " students enrolled</p>" +
         (x
           ? '<div class="meter" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="Course taught so far"><span class="meter-fill" style="width:' + Math.max(pct, x.topics_covered ? 3 : 0) + '%"></span></div>' +

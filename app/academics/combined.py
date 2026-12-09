@@ -71,6 +71,29 @@ async def programs_of(session: AsyncSession, offering_ids) -> dict[uuid.UUID, li
     return out
 
 
+async def labels(session: AsyncSession, offerings) -> dict[uuid.UUID, str]:
+    """{combined group id: "Combined class: BS Dental + BS Anesthesia"} for the combined classes among these offerings.
+    Each section is named by its term's program (a batch term belongs to one program), else by its term and section."""
+    from app.academics.terms import AcademicTerm
+    from app.programs.models import Program
+
+    gids = {o.combined_group_id for o in offerings if getattr(o, "combined_group_id", None)}
+    if not gids:
+        return {}
+    rows = (await session.execute(select(CourseOffering.combined_group_id, CourseOffering.term_label, CourseOffering.section_label)
+                                  .where(CourseOffering.combined_group_id.in_(gids)).order_by(CourseOffering.term_label, CourseOffering.section_label))).all()
+    terms = {t.label.lower(): t.program_id for t in (await session.execute(select(AcademicTerm).where(
+        func.lower(AcademicTerm.label).in_({(r[1] or "").lower() for r in rows})))).scalars()}
+    names = {p.id: p.name for p in (await session.execute(select(Program).where(Program.id.in_({v for v in terms.values() if v})))).scalars()}
+    out: dict = {}
+    for gid, term, section in rows:
+        pid = terms.get((term or "").lower())
+        name = names.get(pid) or f"{term} {section}"
+        if name not in out.setdefault(gid, []):
+            out[gid].append(name)
+    return {gid: "Combined class: " + " + ".join(v) for gid, v in out.items()}
+
+
 def _slot_key(s: TimetableSlot) -> tuple:
     return (s.day_of_week, s.start_time, s.end_time)
 

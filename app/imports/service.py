@@ -171,6 +171,7 @@ class ImportService:
         # for rows that are otherwise clean — no point double-reporting.
         await self._cross_validate(results)
         await self._check_program_scope(results, job.uploaded_by)
+        await self._likely_duplicates(results)
 
         valid_results = [r for r in results if r.is_valid]
         invalid_results = [r for r in results if not r.is_valid]
@@ -255,6 +256,41 @@ class ImportService:
             if pid is None or pid not in scope.programs:
                 r.errors.append(FieldError("program", "OUTSIDE_YOUR_PROGRAMS",
                                            "You can only import students into the programs you are limited to."))
+
+    async def _likely_duplicates(self, results: list[RowValidationResult]) -> None:
+        """A row whose student looks like one already on record (or an earlier row): the same name and date of birth,
+        where one of the two has no CNIC (two different CNICs are two different people). Such a row is not imported:
+        add that student on the Students page instead, where a real twin can be added with a reason."""
+        from sqlalchemy import func as _f, or_
+
+        def key(n):
+            if not n.get("first_name") or not n.get("last_name") or not n.get("date_of_birth"):
+                return None
+            return (str(n["first_name"]).strip().lower(), str(n["last_name"]).strip().lower(), n["date_of_birth"])
+
+        rows = [(r, key(r.normalized)) for r in results if r.is_valid]
+        rows = [(r, k) for r, k in rows if k]
+        if not rows:
+            return
+        dobs = {k[2] for _r, k in rows}
+        on_record: dict = {}
+        for st in (await self.session.execute(select(Student).where(Student.date_of_birth.in_(dobs)))).scalars():
+            on_record.setdefault((st.first_name.strip().lower(), st.last_name.strip().lower(), st.date_of_birth), []).append(st)
+        seen: dict = {}
+        for r, k in rows:
+            mine = (r.normalized.get("cnic") or "").strip()
+            twin = next((st for st in on_record.get(k, []) if not mine or not (st.cnic or "").strip()), None)
+            if twin is not None:
+                r.errors.append(FieldError("first_name", "LIKELY_DUPLICATE",
+                                           f"Looks like {twin.first_name} {twin.last_name} ({twin.roll_number}), already on record: same name and "
+                                           "date of birth, and one of the two has no CNIC. If this is a different student (a twin), add them on the Students page."))
+                continue
+            earlier = seen.get(k)
+            if earlier is not None and (not mine or not earlier[1]):
+                r.errors.append(FieldError("first_name", "LIKELY_DUPLICATE_IN_FILE",
+                                           f"Same name and date of birth as row {earlier[0]}, and one of the two has no CNIC."))
+                continue
+            seen.setdefault(k, (r.row_number, mine))
 
     async def _cross_validate(self, results: list[RowValidationResult]) -> None:
         seen_cnics: dict[str, int] = {}

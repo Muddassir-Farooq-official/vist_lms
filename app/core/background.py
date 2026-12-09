@@ -55,6 +55,7 @@ async def send_due(session: AsyncSession, *, time_budget: float = 20) -> dict:
     except Exception as exc:  # noqa: BLE001 - a reminder problem must not stop sending
         logger.warning("todo_reminder_failed", error=str(exc)[:300])
     await missed_class_round(session)
+    await attendance_reminder_round(session)                             # teachers: class ended unmarked, and 10 minutes before the register closes; never raises
     from app.attendance.shortfall import weekly_warnings
 
     await weekly_warnings(session)                                       # Mondays from 10 AM, once a week; never raises
@@ -121,6 +122,18 @@ async def missed_class_round(session: AsyncSession) -> int:
             return await TeachingService(session).alert_missed_classes()
     except Exception as exc:  # noqa: BLE001 - an alert problem must not stop sending
         logger.warning("missed_class_alert_failed", error=str(exc)[:300])
+        return 0
+
+
+async def attendance_reminder_round(session: AsyncSession) -> int:
+    """Teachers: "take attendance" when a class ends unmarked, and 10 minutes before the register closes. Never raises."""
+    try:
+        from app.teaching.service import TeachingService
+
+        async with session.begin_nested():
+            return await TeachingService(session).remind_teachers()
+    except Exception as exc:  # noqa: BLE001 - a reminder problem must not stop sending
+        logger.warning("attendance_reminder_failed", error=str(exc)[:300])
         return 0
 
 

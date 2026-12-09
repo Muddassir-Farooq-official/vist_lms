@@ -157,6 +157,7 @@
     return '<div class="tt-entry" style="--h:' + hue(e.course_code) + '">' +
       '<div class="tt-code">' + esc(e.course_code) + section + (e.is_lab ? ' <span class="tt-lab">Lab</span>' : "") + programs + "</div>" +
       '<div class="tt-name">' + esc(e.course_title) + "</div>" +
+      (e.combined_label ? '<div class="tt-meta"><span class="pt-comb">' + esc(e.combined_label) + "</span></div>" : "") +
       (who ? '<div class="tt-meta">' + who + "</div>" : "") +
       // the administration's Timetable: change this weekly class from a date, or cover one of its classes
       (MANAGE && e.offering_id ? '<div class="tt-links"><a href="/dashboard/admin/courses/offering/' + esc(e.offering_id) + '#timetable" title="Change its day, period or room from a date (classes already held stay)">Change from a date</a>' +

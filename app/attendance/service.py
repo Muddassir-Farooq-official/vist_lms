@@ -74,7 +74,9 @@ class AttendanceService:
             raise BusinessRuleViolationError("School classes take attendance once a day, in the morning roll call (My class).")
 
         session_start = datetime.combine(class_session.session_date, class_session.start_time)
-        window_end = session_start + timedelta(minutes=settings.attendance_marking_window_minutes)
+        from app.attendance.window import closes
+
+        window_end = closes(class_session)              # some minutes after the class ENDS (Settings -> Attendance)
         # Naive local comparison, deliberately — class times are stored
         # as plain wall-clock values with no institute timezone concept
         # anywhere else in this app, so datetime.now() (also naive) is
@@ -93,8 +95,8 @@ class AttendanceService:
 
         if window_closed and not actor_is_admin:
             raise BusinessRuleViolationError(
-                f"The {settings.attendance_marking_window_minutes}-minute window to mark this session's "
-                "attendance has passed. Ask admin to mark it."
+                f"The marking window for this session closed {settings.attendance_marking_window_minutes} minutes after the class ended. "
+                "Send the register to the office for approval."
             )
         if window_closed and actor_is_admin and not late_note:
             raise BusinessRuleViolationError(
@@ -235,7 +237,7 @@ class AttendanceService:
         settings.attendance_marking_window_minutes has closed with no
         attendance ever marked. Admin resolves these via mark_session
         with actor_is_admin=True and a late_note."""
-        cutoff = institute_now() - timedelta(minutes=settings.attendance_marking_window_minutes)
+        cutoff = institute_now() - timedelta(minutes=settings.attendance_marking_window_minutes)   # compared with the class's END
         rows = await self.repo.list_overdue_unmarked_sessions(cutoff, course_offering_id)
         from app.school.service import school_mode
 

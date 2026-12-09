@@ -64,14 +64,14 @@
     result.body.forEach(function (o) {
       const combined = (o.combined_with || []).length;
       if (combined) {
-        const key = o.course_id + "|" + o.term_label + "|" + [o.section_label].concat(o.combined_with).sort().join(",");
+        const key = o.combined_group_id || (o.course_id + "|" + o.term_label + "|" + [o.section_label].concat(o.combined_with).sort().join(","));
         if (seen[key]) return;
         seen[key] = true;
       }
       const opt = document.createElement("option");
       opt.value = o.id;
       opt.textContent = o.course_code + " — " + o.course_title + " (" + o.term_label + ")" +
-        (combined ? " · combined class: sections " + [o.section_label].concat(o.combined_with).sort().join(" + ") : "");
+        (combined ? " · " + (o.combined_label || "combined class: sections " + [o.section_label].concat(o.combined_with).sort().join(" + ")) : "");
       offeringSelect.appendChild(opt);
     });
   }

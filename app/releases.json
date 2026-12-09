@@ -1,5 +1,48 @@
 [
   {
+    "version": "2.2.2",
+    "date": "2026-12-08",
+    "title": "Attendance: marking window from the end of class, reminders, and combined classes shown once",
+    "summary": "Teachers can mark attendance until some minutes after the class ends and are reminded if they have not; a combined class is one labelled entry on teachers' screens and timetables; duplicate students are kept out of spreadsheet imports.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Teachers",
+        "text": "The time to mark a class now runs until 30 minutes after the class ENDS (Settings → Attendance → Time a teacher has to mark a class, after it ends), so taking the register at the end of the class is on time."
+      },
+      {
+        "kind": "new",
+        "for": "Teachers",
+        "text": "A notification when a class ends with attendance not taken (\"mark it by …\"), and another 10 minutes before the register closes. One per combined class."
+      },
+      {
+        "kind": "fixed",
+        "for": "Teachers",
+        "text": "A combined class across two batches (e.g. BS Dental and BS Anesthesia) showed twice on Attendance and Marks. Now it is one entry, labelled \"Combined class: BS Dental + BS Anesthesia\"."
+      },
+      {
+        "kind": "fixed",
+        "for": "Everyone",
+        "text": "The weekly timetable and the teacher's class schedule show a combined class once, with its label, instead of two classes at the same time."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration",
+        "text": "Courses, the course page and the teacher's My courses name a combined class's programs, so it is clear which section belongs to which program."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "A spreadsheet import no longer adds a student who is very likely already on record (same name and date of birth where one of the two has no CNIC), or twice in the same file. Real twins are added on the Students page with a reason."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Two enrollments of the same student made at the same moment (a double click, two offices) can no longer both go through: a student is never in two sections of the same course."
+      }
+    ]
+  },
+  {
     "version": "2.2.1",
     "date": "2026-12-08",
     "title": "Courses: remove an enrollment made by mistake, and combined classes per program",

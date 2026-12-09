@@ -104,7 +104,7 @@ class AttendanceRepository:
         self, cutoff: datetime, course_offering_id: uuid.UUID | None = None
     ) -> list[ClassSession]:
         """Every SCHEDULED session whose marking window has already closed
-        (session_date + start_time before cutoff, which the caller sets to
+        (session_date + end_time before cutoff, which the caller sets to
         now - attendance_marking_window_minutes) and whose attendance was
         never taken (attendance_taken_at IS NULL) -- surfaced to admin as
         'needs attention'. Uses the explicit taken-flag rather than "has any
@@ -116,7 +116,7 @@ class AttendanceRepository:
             .join(CourseOffering, ClassSession.course_offering_id == CourseOffering.id)
             .where(
                 ClassSession.status == ClassSessionStatus.SCHEDULED,
-                (ClassSession.session_date + ClassSession.start_time) < cutoff,
+                (ClassSession.session_date + ClassSession.end_time) < cutoff,     # the window closes some minutes after the class ends
                 ClassSession.attendance_taken_at.is_(None),
                 CourseOffering.attendance_locked_at.is_(None),
             )
