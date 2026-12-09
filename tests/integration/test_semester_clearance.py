@@ -33,7 +33,8 @@ async def test_clearance_then_ending_early_cancels_remaining_classes(app_client,
         assert (await _slot(app_client, oid, p1, "R-1", day=day)).status_code == 201
     st = await _student(db_session, 41, bscs)
     db_session.add(Enrollment(student_id=st.id, course_offering_id=uuid.UUID(o1), status=EnrollmentStatus.ENROLLED, enrolled_at=datetime.now(timezone.utc)))
-    for back in (3, 10):                                     # two classes held with no attendance taken
+    # two classes held with no attendance taken, on days that are not Monday (the weekly slot makes its own Monday classes)
+    for back in [b for b in range(3, 17) if (TODAY - timedelta(days=b)).weekday() != 0][:2]:
         db_session.add(ClassSession(course_offering_id=uuid.UUID(o1), session_date=TODAY - timedelta(days=back), start_time=time(9), end_time=time(10),
                                     room="R-1", status=ClassSessionStatus.SCHEDULED))
     await db_session.commit()

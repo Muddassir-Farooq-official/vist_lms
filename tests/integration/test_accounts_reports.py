@@ -17,7 +17,10 @@ async def _run(client, key, **params):
     return r.json()
 
 
-async def test_the_accounts_reports_add_up(app_client, admin_user, db_session):
+async def test_the_accounts_reports_add_up(app_client, admin_user, db_session, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "fee_payment_max_backdate_days", 3650)     # the fixed dates below grow older every day
     a, _ = await _create_and_activate_student(app_client, cnic="78301-0000001-1")
     b, _ = await _create_and_activate_student(app_client, cnic="78301-0000002-2")
     await _login_admin(app_client)
