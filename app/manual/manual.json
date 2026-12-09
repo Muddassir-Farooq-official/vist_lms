@@ -1,5 +1,5 @@
 {
-  "version": "2.2.5",
+  "version": "2.2.6",
   "title": "VIST LMS user manual",
   "chapters": [
     {
@@ -160,6 +160,18 @@
         "principal",
         "staff",
         "warden"
+      ]
+    },
+    {
+      "slug": "activity-records",
+      "title": "Activity records",
+      "file": "97-activity-records.md",
+      "portals": [
+        "admin",
+        "faculty",
+        "hod",
+        "principal",
+        "staff"
       ]
     }
   ]

@@ -221,14 +221,14 @@ ROLE_CARDS_BY_SLUG = {r["slug"]: r for r in ROLE_CARDS}
 # rendered as inert (no href, no click) rather than a link to a page that
 # doesn't exist. Update this list is the single place to add a new admin
 # section as modules get built.
-def _nav(slug, label, icon, href, *, group=None, mobile=False, short=None, badge=None, hub=False, keywords=""):
+def _nav(slug, label, icon, href, *, group=None, mobile=False, short=None, badge=None, hub=False, keywords="", need=()):
     """One menu entry. `group` puts it under a heading in the side menu (each heading opens and closes);
     `mobile=True` also shows it in the bottom bar on phones (keep it to 4 per portal -- a fifth "More" button opens
     the full menu). `badge` names a count from /api/v1/nav/badges shown beside it. `hub=True`: a rarely used setup page,
     kept off the menu list but found by the menu's search and listed on the Settings page. `keywords`: other words the
-    menu search should find it by."""
+    menu search should find it by. `need`: rights, any one of which shows it (others never see it; administrators always do)."""
     return {"slug": slug, "label": label, "icon": icon, "href": href, "enabled": True,
-            "group": group, "mobile": mobile, "short": short, "badge": badge, "hub": hub, "keywords": keywords}
+            "group": group, "mobile": mobile, "short": short, "badge": badge, "hub": hub, "keywords": keywords, "need": list(need)}
 
 
 # ---- Admin: grouped by the job being done ------------------------------------
@@ -279,6 +279,8 @@ ADMIN_NAV_ITEMS = [
     _nav("overview", "Institute Overview", "dashboard", "/dashboard/admin/overview", group="Reports"),
     _nav("reports", "Reports", "exams", "/dashboard/admin/reports", group="Reports"),
     _nav("monthly", "Monthly report", "exams", "/dashboard/admin/monthly", group="Reports"),
+    _nav("activities", "Activity records", "exams", "/dashboard/admin/activities", group="Reports",
+         keywords="seminar workshop tour trip student week inspection evidence photos co-curricular"),
     _nav("academic-summary", "Academic summary", "exams", "/dashboard/admin/academic-summary", group="Reports",
          keywords="teacher attendance not marked results pending class average print pdf"),
     _nav("morning-summary", "Morning summary", "clock", "/dashboard/admin/morning-summary", group="Reports", keywords="daily digest today"),
@@ -371,6 +373,7 @@ STAFF_NAV_ITEMS = [
     _nav("complaints", "Feedback & Complaints", "ban", "/dashboard/staff/complaints", group="Requests"),
     _nav("calendar", "Calendar", "clock", "/dashboard/staff/calendar", group="Account"),
     _nav("committees", "Committees", "tasks", "/dashboard/staff/committees", group="Account"),
+    _nav("activities", "Activity records", "exams", "/dashboard/staff/activities", group="Account", need=("activity.view", "activity.record", "activity.approve", "activity.verify")),
     _nav("profile", "My Profile", "user", "/dashboard/staff/profile", group="Account"),
     _nav("my-warnings", "My warnings", "alert", "/dashboard/staff/my-warnings", group="Account"),
     _nav("help", "Help & manual", "file", "/dashboard/staff/help", group="Account"),
@@ -404,6 +407,7 @@ PRINCIPAL_NAV_ITEMS = [
     _nav("staff-attendance", "Staff attendance", "clock", "/dashboard/principal/staff-attendance"),
     _nav("calendar", "Calendar", "clock", "/dashboard/principal/calendar"),
     _nav("committees", "Committees", "tasks", "/dashboard/principal/committees"),
+    _nav("activities", "Activity records", "exams", "/dashboard/principal/activities", need=("activity.view", "activity.record", "activity.approve", "activity.verify")),
     _nav("hostel", "Hostel", "students", "/dashboard/principal/hostel"),
     _nav("assets", "Fixed assets", "tasks", "/dashboard/principal/assets"),
     _nav("activity", "Activity log", "clock", "/dashboard/principal/activity"),
@@ -418,6 +422,7 @@ HOD_NAV_ITEMS = [
     _nav("reports", "Reports", "exams", "/dashboard/hod/reports"),
     _nav("calendar", "Calendar", "clock", "/dashboard/hod/calendar"),
     _nav("committees", "Committees", "tasks", "/dashboard/hod/committees"),
+    _nav("activities", "Activity records", "exams", "/dashboard/hod/activities", need=("activity.view", "activity.record", "activity.approve", "activity.verify")),
     _nav("my-announcements", "Post an announcement", "megaphone", "/dashboard/hod/my-announcements"),
     _nav("help", "Help & manual", "file", "/dashboard/hod/help"),
 ]
@@ -567,6 +572,7 @@ FACULTY_NAV_ITEMS = [
     _nav("my-warnings", "My warnings", "alert", "/dashboard/faculty/my-warnings", group="Account"),
     _nav("calendar", "Calendar", "clock", "/dashboard/faculty/calendar", group="Services"),
     _nav("committees", "Committees", "tasks", "/dashboard/faculty/committees", group="Services"),
+    _nav("activities", "Activity records", "exams", "/dashboard/faculty/activities", group="Services", need=("activity.view", "activity.record", "activity.approve", "activity.verify")),
     _nav("help", "Help & manual", "file", "/dashboard/faculty/help", group="Account"),
 ]
 
@@ -832,6 +838,7 @@ from app.paperfiles.router import router as paper_files_router  # noqa: E402
 from app.alumni.router import router as alumni_router  # noqa: E402
 from app.mentoring.router import router as mentoring_router  # noqa: E402
 from app.committees.router import router as committees_router  # noqa: E402
+from app.activities.router import router as activities_router  # noqa: E402
 from app.internship.router import router as internship_router  # noqa: E402
 from app.reports.center_router import router as report_center_router  # noqa: E402
 from app.reports.monthly_router import router as monthly_report_router  # noqa: E402
@@ -858,6 +865,7 @@ app.include_router(paper_files_router, prefix=settings.api_v1_prefix)
 app.include_router(alumni_router, prefix=settings.api_v1_prefix)
 app.include_router(mentoring_router, prefix=settings.api_v1_prefix)
 app.include_router(committees_router, prefix=settings.api_v1_prefix)
+app.include_router(activities_router, prefix=settings.api_v1_prefix)
 app.include_router(internship_router, prefix=settings.api_v1_prefix)
 from app.calendar.router import router as calendar_router  # noqa: E402
 
@@ -1146,6 +1154,33 @@ async def committees_page(portal: str, request: Request):
     base, nav, roles = _CALENDAR_PAGES[portal]
     return templates.TemplateResponse(request, "shared/committees.html", {"base_template": base, "nav_items": globals()[nav], "active_nav": "committees",
                                                                          "allowed_roles": roles, "is_admin_page": portal == "admin"})
+
+
+_ACTIVITY_PORTALS = ("admin", "principal", "hod", "faculty", "staff")
+
+
+@app.get("/dashboard/{portal}/activities", include_in_schema=False)
+async def activities_page(portal: str, request: Request):
+    """Activity records (app/activities): one page in each staff portal; the rights decide what it shows."""
+    if portal not in _ACTIVITY_PORTALS:
+        raise HTTPException(status_code=404)
+    base, nav, roles = _CALENDAR_PAGES[portal]
+    return templates.TemplateResponse(request, "shared/activities.html", {"base_template": base, "nav_items": globals()[nav], "active_nav": "activities",
+                                                                         "allowed_roles": roles, "portal": portal})
+
+
+@app.get("/dashboard/activities", include_in_schema=False)
+async def activities_home(request: Request):
+    """Notification links land here: sent on to Activity records in the person's own portal (the #part is kept by the browser)."""
+    from app.auth.redirects import home_for_roles
+
+    try:
+        roles = decode_access_token(request.cookies.get("access_token") or "").get("roles", [])
+    except Exception:
+        return RedirectResponse("/?reauth=1", status_code=302)
+    home = home_for_roles(roles) or ""
+    portal = home.split("/")[2] if home.count("/") >= 2 else ""
+    return RedirectResponse(f"/dashboard/{portal if portal in _ACTIVITY_PORTALS else 'admin'}/activities", status_code=302)
 
 
 @app.get("/dashboard/my-committees", include_in_schema=False)

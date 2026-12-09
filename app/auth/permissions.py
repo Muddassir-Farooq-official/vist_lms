@@ -260,6 +260,12 @@ class Permissions:
     MENTORING_MANAGE = "mentoring.manage"
     # Make committees and choose their members; read every committee's minutes (administration).
     COMMITTEE_MANAGE = "committee.manage"
+    # Activity records (app/activities): record seminars, workshops, tours... with their evidence; approve proposed ones;
+    # verify and lock (also the module's settings); see every record.
+    ACTIVITY_RECORD = "activity.record"
+    ACTIVITY_APPROVE = "activity.approve"
+    ACTIVITY_VERIFY = "activity.verify"
+    ACTIVITY_VIEW = "activity.view"
     # Make and change the weekly timetable: daily periods, rooms, classes a week, teachers' free times, teachers for
     # sections, generate / publish / clear (administration and the exam department).
     TIMETABLE_MANAGE = "timetable.manage"
@@ -301,6 +307,10 @@ ROLE_PERMISSION_SEED: dict[str, tuple[str, ...]] = {
         Permissions.STUDENT_LOOKUP,
         Permissions.TIMETABLE_MANAGE,
         Permissions.COMMITTEE_MANAGE,
+        Permissions.ACTIVITY_RECORD,
+        Permissions.ACTIVITY_APPROVE,
+        Permissions.ACTIVITY_VERIFY,
+        Permissions.ACTIVITY_VIEW,
         Permissions.MENTORING_MANAGE,
         Permissions.ALUMNI_MANAGE,
         Permissions.DOCUMENT_ISSUE,
@@ -497,10 +507,12 @@ ROLE_PERMISSION_SEED: dict[str, tuple[str, ...]] = {
     Roles.ALUMNUS: (Permissions.ALUMNI_SELF,),
     Roles.PRINCIPAL: (Permissions.STUDENT_LOOKUP, Permissions.INSTITUTE_OVERVIEW, Permissions.WARNING_DECIDE, Permissions.AUDIT_VIEW, Permissions.HOSTEL_VIEW, Permissions.INVENTORY_VIEW, Permissions.ASSET_VIEW, Permissions.STAFF_ATTENDANCE_VIEW, Permissions.ACADEMIC_OVERSIGHT, Permissions.ATTENDANCE_VIEW,
                       Permissions.COURSE_VIEW, Permissions.ENROLLMENT_VIEW, Permissions.STUDENT_VIEW,
-                      Permissions.APPLICATION_SUBMIT, Permissions.TASK_USE, Permissions.PURCHASE_REQUEST),
+                      Permissions.APPLICATION_SUBMIT, Permissions.TASK_USE, Permissions.PURCHASE_REQUEST,
+                      Permissions.ACTIVITY_RECORD, Permissions.ACTIVITY_APPROVE, Permissions.ACTIVITY_VERIFY, Permissions.ACTIVITY_VIEW),
     Roles.HOD: (Permissions.STUDENT_LOOKUP, Permissions.ATTENDANCE_CORRECTION_DECIDE, Permissions.ACADEMIC_OVERSIGHT, Permissions.ATTENDANCE_VIEW,
                 Permissions.COURSE_VIEW, Permissions.ENROLLMENT_VIEW, Permissions.STUDENT_VIEW,
-                Permissions.APPLICATION_SUBMIT, Permissions.TASK_USE, Permissions.PURCHASE_REQUEST),
+                Permissions.APPLICATION_SUBMIT, Permissions.TASK_USE, Permissions.PURCHASE_REQUEST,
+                Permissions.ACTIVITY_RECORD, Permissions.ACTIVITY_APPROVE, Permissions.ACTIVITY_VIEW),
     # General staff: nothing about students, fees, marks or another office's data. Only their own applications, tasks,
     # purchase requests and complaints (payslips, attendance, announcements, calendar and profile need no permission: they are "mine").
     Roles.STAFF: (Permissions.APPLICATION_SUBMIT, Permissions.TASK_USE, Permissions.PURCHASE_REQUEST, Permissions.COMPLAINT_SUBMIT),

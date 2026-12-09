@@ -1,0 +1,15 @@
+{% extends base_template %}
+{% block allowed_roles %}{{ allowed_roles }}{% endblock %}
+{% block title %}Activity records{% endblock %}
+{% block page_title %}Activity records{% endblock %}
+{% block page_subtitle %}<div class="content-subtitle">Seminars, workshops, student week, tours and every other activity, with photos, files and the report: ready for any inspection.</div>{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/activities.css?v={{ app_version() }}" />{% endblock %}
+
+{% block content %}
+<p class="dash-alert error" id="ac-error" role="alert" hidden></p>
+<div id="ac-root" data-portal="{{ portal }}" aria-live="polite"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/activities.js?v={{ app_version() }}"></script>
+{% endblock %}

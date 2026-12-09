@@ -1,5 +1,38 @@
 [
   {
+    "version": "2.2.6",
+    "date": "2026-12-09",
+    "title": "Activity records: seminars, workshops, tours and more, with their evidence for inspections",
+    "summary": "A new place to keep every activity (seminar, workshop, student week, tour, camp...) with photos, files, video links, the report and the students who took part; an evidence checklist per type shows what is missing; activities are proposed, approved, held and verified.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Activity records (administration: Reports → Activity records; principal, heads of department, and teachers or staff given the right: Activity records in their menu). Cards with the cover photo, filters by year, type, department and status, Evidence missing only, and a table view."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Each activity keeps its details (dates, venue, organisers, coordinators, programs and semesters, numbers who took part, guest speakers, budget), About and Report, photos with captions and a cover, files labelled with what they are, video or album links, and the students who took part with their role."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "An evidence checklist per activity type (for example a seminar needs the notification, attendance sheet, report, resource person, feedback forms and 3 photos) shows what is still missing. Settings: your own types, checklist items, minimum photos and defaults."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Activities that need it are proposed and approved (or returned with a note) before they are held; past activities are recorded straight as held. Verify and lock: afterwards only a verifier can change the record, with a reason kept in its history. Nothing is deleted, only archived."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "New rights in Access control (Record activities, Approve proposed activities, Verify and lock, See every record) and a ready-made role, Activity coordinator."
+      }
+    ]
+  },
+  {
     "version": "2.2.5",
     "date": "2026-12-09",
     "title": "Academic summary: who has not marked attendance or done results, class averages, with graphs",
