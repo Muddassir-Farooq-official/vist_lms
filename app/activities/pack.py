@@ -305,8 +305,8 @@ def render_pdf(pack: dict) -> bytes:
         if a["report"]:
             story += [Paragraph("Report", h3), para(a["report"])]
         ev = a["evidence"]
-        marks = " &nbsp; ".join(f"<font color='{'#15803d' if i['done'] else '#c2410c'}'>{'✓' if i['done'] else '✗'}</font> {escape(i['label'])}"
-                                for i in ev["items"])
+        marks = " &nbsp; ".join(f"<font color='#15803d'>\u2022 {escape(i['label'])}</font>" if i["done"]
+                                else f"<font color='#c2410c'>\u2022 {escape(i['label'])} <b>(missing)</b></font>" for i in ev["items"])
         story += [Paragraph("Evidence", h3), Paragraph(marks or "—", cell)]
         if a["files"]:
             story.append(Paragraph("Files: " + escape("; ".join(f"{f['kind']}: {f['name']}" for f in a["files"])) + " (in the attachments ZIP)", small))
@@ -316,7 +316,7 @@ def render_pdf(pack: dict) -> bytes:
             for p in a["photos"]:
                 parts = [photo(p, pw, 62 * mm)]
                 if p["caption"]:
-                    parts.append(Paragraph(escape(p["caption"]), small))
+                    parts.append(Paragraph(escape(p["caption"]), ParagraphStyle("cap", parent=small, alignment=1)))
                 cells.append(parts)
             if len(cells) % 2:
                 cells.append("")
