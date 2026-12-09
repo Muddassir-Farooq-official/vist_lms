@@ -29,7 +29,7 @@ class FeedbackSubmission(Base):
     __tablename__ = "feedback_submissions"
 
     student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), primary_key=True)
-    course_offering_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_offerings.id", ondelete="CASCADE"), primary_key=True)
+    course_offering_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_offerings.id", ondelete="CASCADE"), primary_key=True, index=True)
     submitted_on: Mapped[date] = mapped_column(Date(), nullable=False)
 
 

@@ -24,7 +24,7 @@ class SupplementaryAttempt(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     enrollment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("enrollments.id", ondelete="CASCADE"), nullable=False)
-    offering_assessment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("offering_assessments.id", ondelete="CASCADE"), nullable=False)
+    offering_assessment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("offering_assessments.id", ondelete="CASCADE"), nullable=False, index=True)
     status: Mapped[SupplementaryStatus] = mapped_column(Enum(SupplementaryStatus, name="supplementary_status"), nullable=False,
                                                         default=SupplementaryStatus.REGISTERED)
     obtained_marks: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)

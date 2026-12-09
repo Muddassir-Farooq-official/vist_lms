@@ -118,5 +118,5 @@ class AnnouncementRead(Base):
     __tablename__ = "announcement_reads"
 
     announcement_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("announcements.id", ondelete="CASCADE"), primary_key=True)
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -87,7 +87,7 @@ class ItemMark(Base):
     __tablename__ = "obe_item_marks"
 
     item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("obe_items.id", ondelete="CASCADE"), primary_key=True)
-    enrollment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("enrollments.id", ondelete="CASCADE"), primary_key=True)
+    enrollment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("enrollments.id", ondelete="CASCADE"), primary_key=True, index=True)
     obtained: Mapped[float] = mapped_column(Numeric(6, 2), nullable=False)
     entered_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     entered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
