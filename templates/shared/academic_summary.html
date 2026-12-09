@@ -1,0 +1,72 @@
+{% extends "admin/_base.html" %}
+{% block allowed_roles %}ADMIN,PRINCIPAL{% endblock %}
+{% block title %}Academic summary{% endblock %}
+{% block page_title %}Academic summary{% endblock %}
+{% block page_subtitle %}<div class="content-subtitle">For the terms you choose, from their start to today: which teachers have classes not marked or results still to do, each class's attendance, the weekly trend, programs, and students below the minimum. Download it as a PDF with graphs to print.</div>{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/monthly.css?v={{ app_version() }}" /><link rel="stylesheet" href="/static/css/academic-summary.css?v={{ app_version() }}" />{% endblock %}
+
+{% block content %}
+<section class="panel" aria-labelledby="as-terms-h">
+  <h2 class="panel-title" id="as-terms-h">Terms</h2>
+  <div class="as-terms" id="as-terms" role="group" aria-label="Terms to include"></div>
+  <div class="mr-toolbar as-actions">
+    <button type="button" class="role-btn" id="as-show">Show</button>
+    <a class="role-btn secondary-btn" id="as-pdf" href="#" target="_blank" rel="noopener" aria-disabled="true">Download PDF</a>
+  </div>
+</section>
+<p class="dash-alert error" id="as-error" hidden></p>
+<p class="cc-meta" id="as-span"></p>
+
+<div id="as-report" hidden>
+  <div class="stat-grid" id="as-kpis"></div>
+  <p class="cc-meta">A class counts once it has ended. "On time" means within the marking window after the class. A combined class counts once for its teacher, and a covered class for the substitute. Approved leave counts neither for nor against a student.</p>
+
+  <section class="panel" aria-labelledby="as-t-h">
+    <h2 class="panel-title" id="as-t-h">1. Teacher checklist</h2>
+    <div class="as-chart" id="as-t-chart"></div>
+    <div class="table-scroll"><table class="dash-table" id="as-teachers">
+      <thead><tr><th>Teacher</th><th class="num">Held</th><th class="num">On time</th><th class="num">Late</th><th class="num">Not marked</th><th class="num">On-time %</th><th class="num">Results due</th><th class="num">Results to do</th><th class="num">With office</th><th>Classes not marked</th></tr></thead>
+      <tbody></tbody></table></div>
+  </section>
+
+  <section class="panel" aria-labelledby="as-r-h">
+    <h2 class="panel-title" id="as-r-h">2. Results (terms that have ended)</h2>
+    <div class="stat-grid" id="as-r-kpis"></div>
+    <div class="table-scroll"><table class="dash-table" id="as-results">
+      <thead><tr><th>Course</th><th>Section</th><th>Term</th><th>Teacher</th><th class="num">Students</th><th class="num">Marks entered</th><th>Stage</th></tr></thead>
+      <tbody></tbody></table></div>
+  </section>
+
+  <section class="panel" aria-labelledby="as-c-h">
+    <h2 class="panel-title" id="as-c-h">3. Class attendance (lowest first)</h2>
+    <div class="as-chart" id="as-c-chart"></div>
+    <div class="table-scroll"><table class="dash-table" id="as-classes">
+      <thead><tr><th>Class</th><th>Section</th><th>Term</th><th>Teacher</th><th class="num">Held</th><th class="num">Students</th><th class="num">Average</th><th class="num">Below 75%</th></tr></thead>
+      <tbody></tbody></table></div>
+  </section>
+
+  <section class="panel" aria-labelledby="as-w-h">
+    <h2 class="panel-title" id="as-w-h">4. Weekly trend</h2>
+    <div class="as-chart" id="as-w-chart"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="as-p-h">
+    <h2 class="panel-title" id="as-p-h">5. Programs and semesters</h2>
+    <div class="as-chart" id="as-p-chart"></div>
+    <div class="table-scroll"><table class="dash-table" id="as-programs">
+      <thead><tr><th>Program</th><th class="num">Semester</th><th class="num">Students</th><th class="num">Average</th></tr></thead>
+      <tbody></tbody></table></div>
+  </section>
+
+  <section class="panel" aria-labelledby="as-k-h">
+    <h2 class="panel-title" id="as-k-h">6. Students below 75% in a class</h2>
+    <div class="table-scroll"><table class="dash-table" id="as-risk">
+      <thead><tr><th>Student</th><th>Roll no.</th><th>Class</th><th>Section</th><th>Term</th><th class="num">Classes</th><th class="num">Missed</th><th class="num">Attendance</th></tr></thead>
+      <tbody></tbody></table></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/academic-summary.js?v={{ app_version() }}"></script>
+{% endblock %}
