@@ -60,7 +60,7 @@ class TimetableDraftSlot(UUIDPKMixin, TimestampMixin, Base):
     __table_args__ = (Index("ix_timetable_draft_slots_draft", "draft_id"),)
 
     draft_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("timetable_drafts.id", ondelete="CASCADE"), nullable=False)
-    course_offering_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_offerings.id", ondelete="CASCADE"), nullable=False)
+    course_offering_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_offerings.id", ondelete="CASCADE"), nullable=False, index=True)
     day: Mapped[str] = mapped_column(String(10), nullable=False)
     period_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("periods.id", ondelete="CASCADE"), nullable=False)
     span: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")

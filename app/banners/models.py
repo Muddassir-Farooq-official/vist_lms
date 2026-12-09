@@ -41,7 +41,7 @@ class TopBannerSeen(Base):
     __tablename__ = "top_banner_seen"
 
     banner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("top_banners.id", ondelete="CASCADE"), primary_key=True)
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
     clicked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     clicks: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

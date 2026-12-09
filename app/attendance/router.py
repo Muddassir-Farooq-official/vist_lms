@@ -388,9 +388,10 @@ async def attendance_report_csv(
     out = io.StringIO()
     w = safe_writer(out)
     w.writerow(["roll_number", "name"] + [str(cs.session_date) for cs in sessions] + ["attended", "counted", "percentage", "absent"])
+    pcts = await service.percentages_for(offering_id, [st.id for st in students])
     for st in students:
         row = by_student.get(st.id, {})
-        pct = await service.compute_percentage(st.id, offering_id)
+        pct = pcts[st.id]
         w.writerow([safe(st.roll_number), safe(f"{st.first_name} {st.last_name}")]
                    + [letter.get(row.get(cs.id, ""), "") for cs in sessions]
                    + [pct["present_count"], pct["total_sessions_taken"], pct["percentage"], pct["absent_count"]])

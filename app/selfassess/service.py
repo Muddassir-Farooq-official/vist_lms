@@ -41,7 +41,7 @@ class SelfAssessmentMark(UUIDPKMixin, TimestampMixin, Base):
     __table_args__ = (UniqueConstraint("self_assessment_id", "enrollment_id", name="uq_self_assessment_mark"),)
 
     self_assessment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("self_assessments.id", ondelete="CASCADE"), nullable=False, index=True)
-    enrollment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("enrollments.id", ondelete="CASCADE"), nullable=False)
+    enrollment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("enrollments.id", ondelete="CASCADE"), nullable=False, index=True)
     obtained: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
     absent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     remark: Mapped[str | None] = mapped_column(String(200), nullable=True)

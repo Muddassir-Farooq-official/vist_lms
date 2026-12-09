@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.2.4",
+    "date": "2026-12-09",
+    "title": "Faster pages as the data grows",
+    "summary": "A class's attendance percentages, the fee account page and the data checker now take a few database queries however big the class or account is; 27 indexes keep everyday lookups quick.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Teachers",
+        "text": "A course's attendance percentages (course page, roster, attendance CSV, the lock preview) are worked out in one go for the whole class instead of student by student."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "The fee account page (fee office, students and parents) loads in a few steps however many fees a student has."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration",
+        "text": "The data checker and a student's Courses tab check \"added by mistake\" for all enrollments at once."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration",
+        "text": "Indexes on the links the app searches most (a teacher's courses, a course's timetable and fees, marks by assessment, who holds a role, and more), so these stay fast as the records grow."
+      }
+    ]
+  },
+  {
     "version": "2.2.3",
     "date": "2026-12-08",
     "title": "Store and monthly charges: a second person approves money going out",

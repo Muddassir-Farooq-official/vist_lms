@@ -89,7 +89,7 @@ class AttendanceShortfall(UUIDPKMixin, TimestampMixin, Base):
     )
 
     student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), nullable=False)
-    course_offering_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_offerings.id", ondelete="CASCADE"), nullable=False)
+    course_offering_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_offerings.id", ondelete="CASCADE"), nullable=False, index=True)
     term_label: Mapped[str] = mapped_column(String(50), nullable=False)
     percentage: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False)        # when last evaluated
     band: Mapped[int] = mapped_column(Integer, nullable=False)                       # 1..3 = fine bands, 4 = below the lowest band

@@ -59,7 +59,7 @@ class PaymentChallan(UUIDPKMixin, TimestampMixin, Base):
     # Empty while unpaid, and for challans paid before this column existed.
     paid_entry_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("fee_ledger_entries.id", ondelete="SET NULL"), nullable=True
-    )
+    , index=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 

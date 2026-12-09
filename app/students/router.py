@@ -665,11 +665,10 @@ async def get_student_full_profile(
 
     enrollment_rows = await EnrollmentService(db).list_for_student(student_id)
     may_manage = Permissions.ENROLLMENT_MANAGE in current_user.permissions
+    blocked = await EnrollmentService(db).blocked_ids([e for e in enrollment_rows if e.status.value != "COMPLETED"]) if may_manage else set()
     enrollments = []
     for e in enrollment_rows:
-        can_remove = False
-        if may_manage and e.status.value != "COMPLETED":
-            can_remove = not await EnrollmentService(db).removal_blockers(e)
+        can_remove = may_manage and e.status.value != "COMPLETED" and e.id not in blocked
         offering = await db.get(CourseOffering, e.course_offering_id)
         course = await db.get(Course, offering.course_id) if offering else None
         enrollments.append(

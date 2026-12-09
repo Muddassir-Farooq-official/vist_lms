@@ -43,7 +43,7 @@ class AcademicTerm(Base):
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[TermStatus] = mapped_column(Enum(TermStatus, name="academic_term_status"), nullable=False, default=TermStatus.OPEN)
     # Batches start and end at different times, so a term may belong to one batch: a program + the semester it is in.
-    program_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("programs.id", ondelete="SET NULL"), nullable=True)
+    program_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("programs.id", ondelete="SET NULL"), nullable=True, index=True)
     semester: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The session it belongs to ("Fall 2026" groups every batch's term that runs then): app/academics/sessions.py.
     session_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("academic_sessions.id", ondelete="SET NULL"), nullable=True, index=True)

@@ -77,7 +77,7 @@ class CourseProgram(Base):
     __table_args__ = (CheckConstraint("semester_number > 0", name="positive_semester_number"),)
 
     course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True)
-    program_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("programs.id", ondelete="CASCADE"), primary_key=True)
+    program_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("programs.id", ondelete="CASCADE"), primary_key=True, index=True)
     semester_number: Mapped[int] = mapped_column(Integer, nullable=False)
 
     # lazy="selectin": async SQLAlchemy raises MissingGreenlet on a
@@ -119,7 +119,7 @@ class CourseOffering(UUIDPKMixin, TimestampMixin, Base):
     content_locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     assigned_teacher_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("employees.id", ondelete="SET NULL"), nullable=True
-    )
+    , index=True)
     # Admin-controlled toggle, not a date-based automatic window —
     # keeps "enrollment period is open/closed" a deliberate admin
     # decision rather than something that silently flips on a calendar.
@@ -275,8 +275,8 @@ class TimetableSlot(UUIDPKMixin, TimestampMixin, Base):
 
     course_offering_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("course_offerings.id", ondelete="CASCADE"), nullable=False
-    )
-    period_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("periods.id", ondelete="SET NULL"), nullable=True)
+    , index=True)
+    period_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("periods.id", ondelete="SET NULL"), nullable=True, index=True)
     day_of_week: Mapped[DayOfWeek] = mapped_column(Enum(DayOfWeek, name="day_of_week"), nullable=False)
     start_time: Mapped[time] = mapped_column(Time(), nullable=False)
     end_time: Mapped[time] = mapped_column(Time(), nullable=False)
@@ -426,7 +426,7 @@ class OfferingAssessment(UUIDPKMixin, TimestampMixin, Base):
     )
     assessment_type_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("assessment_types.id", ondelete="CASCADE"), nullable=False
-    )
+    , index=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
@@ -447,7 +447,7 @@ class StudentMark(UUIDPKMixin, TimestampMixin, Base):
     enrollment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("enrollments.id", ondelete="CASCADE"), nullable=False)
     offering_assessment_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("offering_assessments.id", ondelete="CASCADE"), nullable=False
-    )
+    , index=True)
     obtained_marks: Mapped[float] = mapped_column(Numeric(6, 2), nullable=False)
     entered_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     entered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

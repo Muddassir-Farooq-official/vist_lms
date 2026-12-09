@@ -108,7 +108,7 @@ class FeeStructure(UUIDPKMixin, TimestampMixin, Base):
         CheckConstraint("late_fee_per_day IS NULL OR late_fee_per_day >= 0", name="non_negative_late_fee"),
     )
 
-    fee_type_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("fee_types.id", ondelete="RESTRICT"), nullable=False)
+    fee_type_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("fee_types.id", ondelete="RESTRICT"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)  # e.g. "Clinical Fee — Fall 2026 (BSN)"
     term_label: Mapped[str] = mapped_column(String(50), nullable=False)  # e.g. "Fall 2026"
     total_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
@@ -142,7 +142,7 @@ class FeeStructure(UUIDPKMixin, TimestampMixin, Base):
     # to keep the matching semantics unambiguous.
     course_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
-    )
+    , index=True)
 
     status: Mapped[FeeStructureStatus] = mapped_column(
         Enum(FeeStructureStatus, name="fee_structure_status"), default=FeeStructureStatus.DRAFT, nullable=False
@@ -242,7 +242,7 @@ class FeeAssignment(UUIDPKMixin, TimestampMixin, Base):
     # every ordinary program/semester-scoped fee.
     enrollment_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("enrollments.id", ondelete="SET NULL"), nullable=True
-    )
+    , index=True)
     status: Mapped[AssignmentStatus] = mapped_column(
         Enum(AssignmentStatus, name="fee_assignment_status"), default=AssignmentStatus.ACTIVE, nullable=False
     )
@@ -295,7 +295,7 @@ class FeeLedgerEntry(UUIDPKMixin, Base):
     )
     scholarship_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("scholarships.id", ondelete="SET NULL"), nullable=True
-    )
+    , index=True)
     # CREDIT rows only — the installment (DEBIT) this payment was made for, when it was made against that
     # installment's own challan. It settles that installment first; anything left over follows the usual
     # oldest-first rule. Empty for counter payments (oldest installment first) and for older rows.

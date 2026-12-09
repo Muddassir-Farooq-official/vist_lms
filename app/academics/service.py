@@ -934,6 +934,35 @@ class EnrollmentService:
             out.append("a payment is recorded on its course fee")
         return sorted(set(out))
 
+    async def blocked_ids(self, enrollments) -> set:
+        """The bulk form of removal_blockers: which of these enrollments have anything recorded against them, in a few
+        grouped queries however many there are (the data checker, a student's profile)."""
+        from app.academics.models import ClassSession as _CS
+        from app.attendance.models import AttendanceRecord
+        from app.core.database import Base
+        from app.fees.models import FeeAssignment, FeeLedgerEntry, LedgerEntryType
+
+        enrollments = list(enrollments)
+        if not enrollments:
+            return set()
+        ids = [e.id for e in enrollments]
+        blocked: set = set()
+        pairs = {(e.student_id, e.course_offering_id): e.id for e in enrollments}
+        for sid, oid in (await self.session.execute(select(AttendanceRecord.student_id, _CS.course_offering_id).join(
+                _CS, _CS.id == AttendanceRecord.class_session_id).where(
+                AttendanceRecord.student_id.in_({p[0] for p in pairs}), _CS.course_offering_id.in_({p[1] for p in pairs})).distinct())).all():
+            if (sid, oid) in pairs:
+                blocked.add(pairs[(sid, oid)])
+        for table in Base.metadata.tables.values():
+            if table.name == "fee_assignments":
+                continue
+            for fk in table.foreign_keys:
+                if fk.column.table.name == "enrollments" and fk.column.name == "id":
+                    blocked |= set((await self.session.execute(select(fk.parent).where(fk.parent.in_(ids)).distinct())).scalars())
+        blocked |= set((await self.session.execute(select(FeeAssignment.enrollment_id).join(FeeLedgerEntry, FeeLedgerEntry.fee_assignment_id == FeeAssignment.id)
+                                                   .where(FeeAssignment.enrollment_id.in_(ids), FeeLedgerEntry.entry_type == LedgerEntryType.CREDIT).distinct())).scalars())
+        return blocked
+
     async def remove_mistaken(self, enrollment_id: uuid.UUID, *, reason: str, actor_id: uuid.UUID) -> dict:
         """Undo an enrollment made by mistake, as if it never happened: no W on the transcript, and taking the course
         later is not a retake. Only while nothing is recorded against it (see removal_blockers). Its unpaid course fee is

@@ -11,7 +11,7 @@ from app.fees.batch_terms import shown_term
 from app.core.exceptions import ResourceNotFoundError
 from app.employees.models import Employee
 from app.fees.assignment_service import FeeStatusCalculator, late_pause, late_rate
-from app.fees.models import AssignmentStatus, FeeStructure, FeeType, LedgerEntryType, PayerType
+from app.fees.models import AssignmentStatus, FeeLedgerEntry, FeeStructure, FeeType, LedgerEntryType, PayerType
 from app.fees.payment_models import PaymentChallan
 from app.fees.repository import FeeAssignmentRepository
 from app.fees.scholarship_service import OPENING_CODE, ScholarshipService
@@ -50,14 +50,28 @@ class AccountService:
         assignments, out, payments = await self.repo.list_for_payer(payer_type, payer_id), [], []
         totals = dict(charged=0.0, concession=0.0, paid=0.0, remaining=0.0, overdue=0.0, late_fee_accrued=0.0)
         upcoming: list[tuple[date, float]] = []
+        # Everything for all the fees in four queries (not four per fee): this page is the most opened one.
+        ids = [a.id for a in assignments]
+        structures = {s.id: s for s in (await self.session.execute(select(FeeStructure).where(
+            FeeStructure.id.in_({a.fee_structure_id for a in assignments})))).scalars()} if ids else {}
+        fee_types = {t.id: t for t in (await self.session.execute(select(FeeType).where(
+            FeeType.id.in_({s.fee_type_id for s in structures.values()})))).scalars()} if structures else {}
+        ledgers: dict = {}
+        all_challans: dict = {}
+        if ids:
+            for e in (await self.session.execute(select(FeeLedgerEntry).where(FeeLedgerEntry.fee_assignment_id.in_(ids))
+                                                 .order_by(FeeLedgerEntry.due_date, FeeLedgerEntry.created_at))).scalars():
+                ledgers.setdefault(e.fee_assignment_id, []).append(e)
+            for c in (await self.session.execute(select(PaymentChallan).where(PaymentChallan.fee_assignment_id.in_(ids)))).scalars():
+                all_challans.setdefault(c.fee_assignment_id, {})[c.fee_ledger_entry_id] = c
         for a in assignments:
-            structure = await self.session.get(FeeStructure, a.fee_structure_id)
-            fee_type = await self.session.get(FeeType, structure.fee_type_id)
+            structure = structures[a.fee_structure_id]
+            fee_type = fee_types[structure.fee_type_id]
             late = late_rate(structure)
-            entries = await self.repo.get_ledger(a.id)
+            entries = ledgers.get(a.id, [])
             rows = FeeStatusCalculator.installments(entries, late, pause=late_pause(a))
             status = FeeStatusCalculator.compute(entries, late, pause=late_pause(a))
-            challans = {c.fee_ledger_entry_id: c for c in (await self.session.execute(select(PaymentChallan).where(PaymentChallan.fee_assignment_id == a.id))).scalars()}
+            challans = all_challans.get(a.id, {})
             if structure.late_fee_once:                       # School mode vouchers: the month (or "Admission fee") and its items
                 from app.school.fees import voucher_lines
 

@@ -77,7 +77,7 @@ class StockMovement(UUIDPKMixin, TimestampMixin, Base):
     fine_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("fines.id", ondelete="SET NULL"), nullable=True)
     purchase_order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("purchase_orders.id", ondelete="SET NULL"), nullable=True)
     purchase_item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("purchase_items.id", ondelete="SET NULL"), nullable=True)
-    issue_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stock_movements.id", ondelete="SET NULL"), nullable=True)   # a RETURN: the issue it closes
+    issue_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stock_movements.id", ondelete="SET NULL"), nullable=True, index=True)   # a RETURN: the issue it closes
     reverses_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stock_movements.id", ondelete="SET NULL"), nullable=True)  # a REVERSED row: what it undoes
     reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
     recorded_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
