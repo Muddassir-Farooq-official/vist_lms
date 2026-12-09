@@ -86,6 +86,10 @@ class Activity(UUIDPKMixin, TimestampMixin, Base):
     verified_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     archived_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # reminders already sent (the daily round sends each once)
+    reminded_on: Mapped[date | None] = mapped_column(Date, nullable=True)            # coordinators: evidence still missing
+    escalated_on: Mapped[date | None] = mapped_column(Date, nullable=True)           # verifiers: evidence still missing
+    approval_reminded_on: Mapped[date | None] = mapped_column(Date, nullable=True)   # approvers: proposal not yet decided
 
 
 class ActivityCoordinator(Base):

@@ -1,5 +1,5 @@
 /* Activity records (/api/v1/activities): list, one record, add / edit, settings. One page; the part after # picks the view:
-   ""  the list · "a/<id>" one activity · "new" · "edit/<id>" · "settings". */
+   ""  the list · "a/<id>" one activity · "new" · "edit/<id>" · "settings" · "summary" (the year and the inspection pack). */
 (function () {
   "use strict";
   const VA = window.VistAdmin;
@@ -38,6 +38,8 @@
     if (h === "new") return form(null);
     if (h.indexOf("edit/") === 0) return form(h.slice(5));
     if (h === "settings" && m.can.verify) return settings();
+    if (h === "summary") return summary();
+    if (h === "missing") { filters.missing = true; history.replaceState(null, "", location.pathname + location.search); }
     return list();
   }
 
@@ -53,6 +55,7 @@
     root.innerHTML =
       '<div class="ac-bar"><div class="ac-actions">' +
         (META.can.record ? '<a class="role-btn" href="#new">+ New activity</a>' : "") +
+        '<a class="role-btn secondary-btn" href="#summary">Year summary &amp; inspection pack</a>' +
         (META.can.verify ? '<a class="role-btn secondary-btn" href="#settings">Settings</a>' : "") +
       '</div><div class="ac-actions" role="group" aria-label="View">' +
         '<button type="button" class="role-btn small-btn' + (mode === "cards" ? "" : " secondary-btn") + '" data-mode="cards" aria-pressed="' + (mode === "cards") + '">Cards</button>' +
@@ -109,6 +112,72 @@
           "</td><td>" + esc(a.venue || "") + "</td><td>" + esc(a.department || "") + "</td><td>" + esc(a.status_label) + "</td><td>" +
           esc(a.evidence.done + " of " + a.evidence.total) + '</td><td class="num">' + esc(String(a.students || 0)) + "</td></tr>";
       }).join("") + "</tbody></table></div>";
+  }
+
+  // ------------------------------------------------------------------ the year and the inspection pack
+  let sumYear = "";
+  async function summary() {
+    const r = await VA.fetchJson(API + "/summary" + (sumYear ? "?year=" + sumYear : ""));
+    if (!r.ok) { show(msg(r, "Could not load the summary.")); return; }
+    const s = r.body, t = s.totals;
+    sumYear = String(s.year);
+    const years = Array.from(new Set([s.year].concat(META.years))).sort().reverse();
+    const top = Math.max.apply(null, s.by_month.map(function (m) { return m.activities; }).concat([1]));
+    root.innerHTML =
+      '<p><a href="#">← Activity records</a></p>' +
+      '<div class="ac-bar"><div class="form-field"><label for="s-year">Year (Jul–Jun)</label><select id="s-year" class="select-input">' +
+        years.map(function (y) { return opt(String(y), y + "–" + String(y + 1).slice(2), y === s.year); }).join("") + "</select></div>" +
+        '<div class="ac-actions"><a class="role-btn secondary-btn" href="' + API + "/summary?format=csv&year=" + s.year + '" download>Download CSV</a></div></div>' +
+      '<div class="ac-kpis">' +
+        '<div class="ac-kpi"><small>ACTIVITIES</small><b>' + t.activities + "</b></div>" +
+        '<div class="ac-kpi good"><small>VERIFIED</small><b>' + t.verified + "</b></div>" +
+        '<div class="ac-kpi' + (t.missing ? " warn" : "") + '"><small>EVIDENCE MISSING</small><b>' + t.missing + "</b></div>" +
+        '<div class="ac-kpi"><small>STUDENTS REACHED</small><b>' + t.students.toLocaleString() + "</b></div>" +
+        '<div class="ac-kpi"><small>OFF CAMPUS</small><b>' + t.off_campus + "</b></div></div>" +
+      '<div class="ac-two">' +
+        '<section class="panel"><h2>By type</h2>' + (s.by_type.length ? '<div class="ac-table-wrap"><table class="dash-table"><thead><tr><th>Type</th><th class="num">Activities</th><th class="num">Held</th><th class="num">Verified</th><th class="num">Evidence complete</th><th class="num">Students</th></tr></thead><tbody>' +
+          s.by_type.map(function (x) {
+            return "<tr><td>" + esc(x.type) + '</td><td class="num">' + x.activities + '</td><td class="num">' + x.held + '</td><td class="num">' + x.verified +
+              '</td><td class="num">' + x.complete + '</td><td class="num">' + x.students.toLocaleString() + "</td></tr>";
+          }).join("") + "</tbody></table></div>" : '<p class="empty-state">Nothing recorded for this year yet.</p>') + "</section>" +
+        '<section class="panel"><h2>By month</h2><div class="ac-months" role="img" aria-label="Activities by month">' +
+          s.by_month.map(function (m) {
+            return '<div class="ac-month"><span class="ac-month-n">' + (m.activities || "") + '</span><span class="ac-month-bar" data-h="' +
+              Math.round(m.activities / top * 100) + '"></span><small>' + esc(m.month) + "</small></div>";
+          }).join("") + "</div>" +
+          (s.by_department.length ? '<h3 class="ac-h3">By department</h3><ul class="ac-dept">' + s.by_department.map(function (d) {
+            return "<li><span>" + esc(d.department) + "</span><b>" + d.activities + "</b></li>";
+          }).join("") + "</ul>" : "") + "</section></div>" +
+      '<section class="panel"><h2>Inspection pack</h2><p class="ac-meta">A PDF with the year at a glance, an index and one page per held activity with its report, evidence checklist and photos. ' +
+        "The ZIP adds every photo and file, one folder per activity.</p>" +
+        '<form class="ac-filters" id="p-form">' +
+          '<div class="form-field"><label for="p-type">Type</label><select id="p-type" class="select-input">' + opt("", "All types", true) +
+            META.types.map(function (x) { return opt(x.id, x.name, false); }).join("") + "</select></div>" +
+          '<div class="form-field"><label for="p-dept">Department</label><select id="p-dept" class="select-input">' + opt("", "All", true) +
+            META.departments.map(function (x) { return opt(x, x, false); }).join("") + "</select></div>" +
+          '<div class="form-field"><label for="p-photos">Photos per activity in the PDF</label><select id="p-photos" class="select-input">' +
+            [0, 2, 4, 6, 8, 12].map(function (n) { return opt(String(n), n ? String(n) : "None", n === 4); }).join("") + "</select></div>" +
+          '<label class="ac-check"><input type="checkbox" id="p-verified"> Verified only</label></form>' +
+        '<div class="ac-actions"><a class="role-btn" id="p-pdf" href="#">Download PDF</a><a class="role-btn secondary-btn" id="p-zip" href="#">Download ZIP (PDF + all files)</a></div>' +
+        '<p class="ac-meta" id="p-note">' + (t.held ? t.held + " held activit" + (t.held === 1 ? "y" : "ies") + " this year." : "No held activities this year yet.") + "</p></section>";
+    function packQuery() {
+      const q = new URLSearchParams({ year: String(s.year), photos: root.querySelector("#p-photos").value });
+      const ty = root.querySelector("#p-type").value, de = root.querySelector("#p-dept").value;
+      if (ty) q.set("type_id", ty);
+      if (de) q.set("department", de);
+      if (root.querySelector("#p-verified").checked) q.set("verified_only", "true");
+      return q.toString();
+    }
+    function links() {
+      root.querySelector("#p-pdf").href = API + "/inspection.pdf?" + packQuery();
+      root.querySelector("#p-zip").href = API + "/inspection.zip?" + packQuery();
+    }
+    root.querySelectorAll(".ac-month-bar").forEach(function (b) { b.style.height = b.getAttribute("data-h") + "%"; });
+    links();
+    root.querySelector("#p-form").addEventListener("change", links);
+    root.querySelector("#p-form").addEventListener("submit", function (e) { e.preventDefault(); });
+    root.querySelector("#p-zip").addEventListener("click", function () { VA.toast("Preparing the ZIP. Large years can take a minute."); });
+    root.querySelector("#s-year").addEventListener("change", function (e) { sumYear = e.target.value; summary(); });
   }
 
   // ------------------------------------------------------------------ one activity

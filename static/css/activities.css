@@ -73,3 +73,15 @@
   min-height: 32px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .ac-link-btn:hover { color: #1e3a8a; }
 .ac-where { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+
+/* the year summary */
+.ac-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
+.ac-two .panel { margin: 0; }
+.ac-h3 { font-size: 0.95rem; margin: 16px 0 6px; }
+.ac-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; align-items: end; height: 150px; padding-top: 8px; }
+.ac-month { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 2px; min-width: 0; }
+.ac-month-bar { display: block; width: 70%; min-height: 2px; background: var(--accent, #14307a); border-radius: 3px 3px 0 0; }
+.ac-month small { font-size: 0.7rem; color: var(--muted, #5b6785); }
+.ac-month-n { font-size: 0.72rem; font-weight: 600; }
+.ac-dept { list-style: none; margin: 0; padding: 0; }
+.ac-dept li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line, #e3e8f2); }

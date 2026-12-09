@@ -284,6 +284,9 @@ class Settings(BaseSettings):
     notify_family_results: int = 1          # a course result published -> the student and parents (notification, pushed to phones)
     morning_summary: int = 1                # 8 AM Mon-Sat: money, attendance, work waiting, problems to administrators (app/reports/morning.py)
     monthly_report_notice: int = 1          # the 1st of each month: tell the principal last month's report is ready
+    activity_remind_after_days: int = 3     # activity records: remind the coordinators this many days after an activity if evidence is missing (0 = never)
+    activity_escalate_after_days: int = 7   # ... and tell whoever verifies activities this many days after, if still missing (0 = never)
+    activity_approval_reminder_days: int = 2   # remind approvers this many days before a proposed activity not yet decided (0 = never)
     sms_on_school_absence: int = 1           # School mode: a child marked absent or late in the morning roll call (to the guardian)
     sms_on_homework: int = 1                 # School mode: the evening homework message (to the guardian)
     sms_on_reg_no_reminder: int = 1          # a student's university Reg No is missing before the batch's deadline (to the student)
