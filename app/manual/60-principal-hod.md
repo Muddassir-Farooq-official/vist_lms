@@ -7,6 +7,7 @@
 - **Course feedback**: students' anonymous feedback per course and teacher.
 - **Student lookup**: find any student and see their record and transcript.
 - **Monthly report**: one month at a glance, also sent on the 1st.
+- **Academic summary**: for the terms you tick, which teachers have classes not marked or results still to do, each class's attendance, the weekly trend, programs and students below 75%; **Download PDF** prints it with graphs.
 - **Warnings**: formal warnings; decide the action on a third warning.
 - **Reports**: print or download reports.
 - **Staff attendance**: arrivals, departures, late and early marks.
