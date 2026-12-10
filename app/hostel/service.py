@@ -105,7 +105,9 @@ class HostelService:
         return stay
 
     async def check_out(self, stay_id: uuid.UUID, *, end_date: date | None, reason: str, actor_id: uuid.UUID, moving: bool = False) -> HostelStay:
-        stay = await self.session.get(HostelStay, stay_id)
+        # locked: two clicks at once would otherwise both end the stay and credit the unused days twice
+        stay = (await self.session.execute(select(HostelStay).where(HostelStay.id == stay_id).with_for_update()
+                                           .execution_options(populate_existing=True))).scalar_one_or_none()
         if stay is None or stay.end_date is not None:
             raise BusinessRuleViolationError("This stay has already ended.")
         end = end_date or institute_today()
@@ -213,7 +215,8 @@ class HostelService:
                 out["refund_due"] += float(back)
 
     async def move(self, stay_id: uuid.UUID, *, room_id: uuid.UUID, bed_no: str | None, actor_id: uuid.UUID) -> HostelStay:
-        stay = await self.session.get(HostelStay, stay_id)
+        stay = (await self.session.execute(select(HostelStay).where(HostelStay.id == stay_id).with_for_update()
+                                           .execution_options(populate_existing=True))).scalar_one_or_none()
         if stay is None or stay.end_date is not None:
             raise BusinessRuleViolationError("Only a current stay can be moved.")
         if stay.room_id == room_id:

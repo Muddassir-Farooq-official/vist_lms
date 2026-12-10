@@ -119,7 +119,9 @@ class TransportService:
         return {"id": x.id}
 
     async def end_rider(self, rider_id: uuid.UUID, *, end_date: date | None, actor_id: uuid.UUID) -> dict:
-        x = await self.session.get(TransportRider, rider_id)
+        # locked: two clicks at once would otherwise both end the seat and credit the unused days twice
+        x = (await self.session.execute(select(TransportRider).where(TransportRider.id == rider_id).with_for_update()
+                                        .execution_options(populate_existing=True))).scalar_one_or_none()
         if x is None or x.end_date is not None:
             raise BusinessRuleViolationError("This seat has already ended.")
         end = end_date or institute_today()
