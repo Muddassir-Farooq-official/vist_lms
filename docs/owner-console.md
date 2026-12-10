@@ -16,6 +16,10 @@ One private website for **you only**, to see and run every institute on the serv
   institutes going quiet (fewer sign-ins, less work recorded, no administrator for 14 days or more). Sign-ins a day for
   60 days and who signed in by role. Each institute counts this itself (no names, just numbers per module per day,
   kept 400 days); the console reads it about once an hour.
+- **Notices → Message to institutes:** one message to every institute, to those on chosen plans, or to chosen ones: a
+  bar for administrators or everyone for the days you choose, and a notification to their administrators. **Take down
+  everywhere** removes it from all of them. (After every update each institute also tells its own administrators and
+  principal, once, what changed, linking to What's new.)
 - **Notices:** a payment notice on one or many institutes' portals: a bar at the top that nobody can close and, ticked,
   a box once after each sign-in. A different message for management (administrators, principal, HODs), every other
   staff portal, students and parents; leave a group empty and they see nothing. Ready-made wordings fill in the invoice,

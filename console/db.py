@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS notices (
   tone TEXT NOT NULL, popup INTEGER NOT NULL DEFAULT 1, starts_on TEXT, ends_on TEXT, created_at TEXT NOT NULL,
   removed_at TEXT, removed_why TEXT, remove_error TEXT
 );
+CREATE TABLE IF NOT EXISTS broadcasts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL, audience TEXT NOT NULL, tone TEXT NOT NULL, days INTEGER NOT NULL,
+  who TEXT NOT NULL, results TEXT NOT NULL, created_at TEXT NOT NULL, removed_at TEXT
+);
 CREATE TABLE IF NOT EXISTS daily_stats (
   institute_id INTEGER NOT NULL REFERENCES institutes(id) ON DELETE CASCADE, day TEXT NOT NULL,
   checks INTEGER NOT NULL DEFAULT 0, up_checks INTEGER NOT NULL DEFAULT 0, latency_sum INTEGER NOT NULL DEFAULT 0,
