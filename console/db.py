@@ -33,6 +33,12 @@ CREATE TABLE IF NOT EXISTS history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, institute_id INTEGER, action TEXT NOT NULL, detail TEXT
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS daily_stats (
+  institute_id INTEGER NOT NULL REFERENCES institutes(id) ON DELETE CASCADE, day TEXT NOT NULL,
+  checks INTEGER NOT NULL DEFAULT 0, up_checks INTEGER NOT NULL DEFAULT 0, latency_sum INTEGER NOT NULL DEFAULT 0,
+  students INTEGER, staff INTEGER, users INTEGER, signed_in_7d INTEGER, storage_bytes INTEGER, disk_used_pct REAL, version TEXT,
+  PRIMARY KEY (institute_id, day)
+);
 CREATE TABLE IF NOT EXISTS billing_profiles (
   institute_id INTEGER PRIMARY KEY REFERENCES institutes(id) ON DELETE CASCADE,
   amount TEXT NOT NULL DEFAULT '0', cycle_months INTEGER NOT NULL DEFAULT 1, next_period_start TEXT,

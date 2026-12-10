@@ -132,7 +132,7 @@ async def round_once(db: DB, public_url: str = "") -> dict:
     except Exception as e:                                   # noqa: BLE001 - never stop the health checks
         db.log("link.failed", f"{type(e).__name__}: {e}"[:300])
     for inst in db.all("SELECT * FROM institutes ORDER BY name"):
-        snap = await service.refresh(db, inst)
+        snap = await service.refresh(db, inst, record=True)
         for kind, msg in service.problems_for(inst, snap):
             k = _key(inst["id"], kind, msg)
             seen.add(k)

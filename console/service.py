@@ -128,7 +128,9 @@ def import_licence(db: DB, inst_id: int, lic: dict) -> None:
 
 
 # ------------------------------------------------------------------ status
-async def refresh(db: DB, inst: dict) -> dict:
+async def refresh(db: DB, inst: dict, *, record: bool = False) -> dict:
+    """Read the institute's status now. record=True (the 5-minute round only) also counts the check in its day's figures,
+    which give the uptime % and the trends; a check you start by hand is not counted."""
     t0 = time.monotonic()
     try:
         data = await call(inst, "GET", "/internal/console/status")
@@ -139,7 +141,12 @@ async def refresh(db: DB, inst: dict) -> dict:
     except InstituteError as e:
         db.run("""INSERT INTO snapshots (institute_id, taken_at, ok, latency_ms, error) VALUES (?, ?, 0, NULL, ?)
                   ON CONFLICT(institute_id) DO UPDATE SET taken_at = excluded.taken_at, ok = 0, error = excluded.error""", inst["id"], now(), str(e))
-    return snapshot(db, inst["id"])
+    snap = snapshot(db, inst["id"])
+    if record:
+        from console import trends
+
+        trends.record(db, inst, snap)
+    return snap
 
 
 def snapshot(db: DB, inst_id: int) -> dict | None:

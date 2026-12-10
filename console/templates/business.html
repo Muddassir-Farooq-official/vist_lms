@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Business</h1><p class="muted">Money in, recurring revenue, renewals coming up and institutes at risk. From Billing, Documents and the 5-minute checks.</p></div>
+  <div class="actions"><button type="button" class="ghost" id="bz-reload">Reload</button></div>
+</section>
+<section class="tiles" id="bz-tiles"></section>
+<section class="card">
+  <div class="head"><div><h2>Money in, last 12 months</h2><p class="muted small">Subscriptions (Billing) and everything else (Documents).</p></div></div>
+  <div class="chart" id="bz-money" role="img" aria-label="Money in by month"></div>
+  <p class="legend"><span class="key k1"></span> Subscriptions <span class="key k2"></span> Other invoices and receipts</p>
+</section>
+<div class="two">
+  <section class="card">
+    <h2>Renewals in the next 90 days</h2>
+    <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Licence ends</th><th class="num">Per month</th><th class="num">Still to pay</th></tr></thead>
+      <tbody id="bz-renew"></tbody></table></div>
+  </section>
+  <section class="card">
+    <h2>At risk</h2>
+    <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Why</th><th class="num">Per month</th></tr></thead>
+      <tbody id="bz-risk"></tbody></table></div>
+  </section>
+</div>
+<div class="two">
+  <section class="card">
+    <h2>Growth</h2>
+    <div class="chart" id="bz-growth" role="img" aria-label="Students by month"></div>
+    <p class="muted small" id="bz-growth-note"></p>
+  </section>
+  <section class="card">
+    <h2>By plan</h2>
+    <div class="table-wrap"><table class="grid"><thead><tr><th>Plan</th><th class="num">Institutes</th><th class="num">Students</th><th class="num">Per month</th></tr></thead>
+      <tbody id="bz-plans"></tbody></table></div>
+  </section>
+</div>
+<section class="card">
+  <h2>Every institute</h2>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Plan</th><th class="num">Per month</th><th class="num">Students</th><th class="num">Per student</th><th class="num">Paid this year</th><th class="num">Still to pay</th><th class="num">Signed in (7 days)</th></tr></thead>
+    <tbody id="bz-all"></tbody></table></div>
+  <p class="muted small">"Per month" is the agreed amount (Billing) divided by how often they pay.</p>
+</section>
+{% endblock %}
