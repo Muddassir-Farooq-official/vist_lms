@@ -29,6 +29,22 @@ Nothing is deleted: **Archive** (with a reason) takes an activity off the list a
 - **Video or album links**: paste the YouTube, Drive or Facebook link instead of uploading a video.
 - **Students who took part**: search by name or roll number, or **Paste roll numbers** from the attendance sheet. Give each a role: participant, volunteer, organiser, presenter or winner.
 
+## Year summary and the inspection pack
+
+**Year summary & inspection pack** on the list. Choose the year (July to June) to see how many activities were held and verified, how many still miss evidence, the students reached, and the figures by type, by month and by department. **Download CSV** opens it in Excel.
+
+The **inspection pack** is for a visit: **Download PDF** makes one document with the year's figures, a graph by type, an index, and a page for every held activity with its details, report, evidence checklist and photos. **Download ZIP** adds every photo and every file, one folder per activity. Narrow it to one type or department, to verified activities only, and choose how many photos each activity shows in the PDF. Every download is kept in the audit log.
+
+## Reminders
+
+Sent once per activity, from 9 AM, as a notification:
+
+- **Evidence missing**: a few days after an activity (3 by default), its coordinators are told what is still missing.
+- **Still missing after a week**: whoever verifies activities gets one notice listing them.
+- **Waiting for approval**: approvers are reminded 2 days before a proposed activity nobody has decided.
+
+Change the number of days or switch any of them off in **Settings → Activity records**.
+
 ## Settings
 
 For whoever verifies activities: **Settings** on the list. Each **activity type** has its evidence checklist (which items it needs), the minimum number of photos, whether it needs approval first, whether it is shown on the portals by default, and whether it is in use. Add your own types, and your own checklist items (a kind of file, for example "Press clipping"). A type that has records can be switched off, never deleted.

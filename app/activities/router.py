@@ -16,7 +16,7 @@ from app.activities.service import STATUS_LABEL, ActivityService, _has, may_see_
 from app.auth.permissions import Permissions as P
 from app.core.database import get_db
 from app.core.dependencies import CurrentUser, require_any_permission, require_permission
-from app.core.exceptions import ResourceNotFoundError
+from app.core.exceptions import ResourceNotFoundError, ValidationAppError
 from app.core.storage import SAFE_SERVE_HEADERS, attachment_is_inline, get_file_path
 
 router = APIRouter(prefix="/activities", tags=["activities"])
@@ -180,6 +180,86 @@ async def match_rolls(payload: RollsIn, current_user: CurrentUser = Depends(reco
 
 
 # ---------------------------------------------------------------------- records
+# ------------------------------------------------------------------ for an inspection
+def _ids(raw: str | None) -> list[uuid.UUID] | None:
+    if not raw:
+        return None
+    try:
+        return [uuid.UUID(x) for x in raw.split(",") if x.strip()][:300]
+    except ValueError:
+        raise ValidationAppError("Choose the activities again.") from None
+
+
+@router.get("/summary", summary="The year at a glance: by type, department and month (format=csv for a spreadsheet)")
+async def year_summary(year: str | None = None, format: str | None = None, current_user: CurrentUser = Depends(anyone), db=Depends(get_db)):
+    from app.activities.pack import summary_csv
+    from app.activities.pack import year_summary as build
+
+    s = await build(db, current_user, year)
+    if format == "csv":
+        return Response(content="\ufeff" + summary_csv(s), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="activities-{s["year"]}-{s["year"] + 1}.csv"', "Cache-Control": "no-store"})
+    return s
+
+
+async def _pack(db, user, year, type_id, department, verified_only, ids, photos):
+    from app.activities.pack import gather
+
+    return await gather(db, user, year=year, type_id=type_id, department=department, verified_only=verified_only, ids=_ids(ids),
+                        photos_each=photos)
+
+
+@router.get("/inspection.pdf", summary="The inspection pack: summary, index and one page per activity with its photos")
+async def inspection_pdf(year: str | None = None, type_id: uuid.UUID | None = None, department: str | None = None, verified_only: bool = False,
+                         ids: str | None = None, photos: int = Query(default=4, ge=0, le=12),
+                         current_user: CurrentUser = Depends(anyone), db=Depends(get_db)) -> Response:
+    from starlette.concurrency import run_in_threadpool
+
+    from app.activities.pack import render_pdf
+
+    pack = await _pack(db, current_user, year, type_id, department, verified_only, ids, photos)
+    pdf = await run_in_threadpool(render_pdf, pack)
+    await _log_pack(db, current_user, "PDF", pack)
+    return Response(content=pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="activity-records-{pack["generated_on"]:%Y-%m-%d}.pdf"', "Cache-Control": "no-store",
+        **SAFE_SERVE_HEADERS})
+
+
+@router.get("/inspection.zip", summary="The same pack with every photo and file, one folder per activity")
+async def inspection_zip(year: str | None = None, type_id: uuid.UUID | None = None, department: str | None = None, verified_only: bool = False,
+                         ids: str | None = None, photos: int = Query(default=4, ge=0, le=12),
+                         current_user: CurrentUser = Depends(anyone), db=Depends(get_db)):
+    import os
+    import tempfile
+
+    from fastapi.responses import FileResponse
+    from starlette.background import BackgroundTask
+    from starlette.concurrency import run_in_threadpool
+
+    from app.activities.pack import render_pdf, render_zip
+
+    pack = await _pack(db, current_user, year, type_id, department, verified_only, ids, photos)
+    pdf = await run_in_threadpool(render_pdf, pack)
+    fd, path = tempfile.mkstemp(prefix="activities-", suffix=".zip")
+    os.close(fd)
+    try:
+        await run_in_threadpool(render_zip, pack, pdf, path)
+    except Exception:
+        os.unlink(path)
+        raise
+    await _log_pack(db, current_user, "ZIP", pack)
+    return FileResponse(path, media_type="application/zip", filename=f"activity-records-{pack['generated_on']:%Y-%m-%d}.zip",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+                        background=BackgroundTask(os.unlink, path))
+
+
+async def _log_pack(db, user, what: str, pack: dict) -> None:
+    from app.audit.service import AuditService
+
+    await AuditService(db).log(actor_user_id=user.id, action="ACTIVITY_PACK_DOWNLOADED", entity_type="activity", entity_id=None,
+                               metadata={"format": what, "scope": pack["scope"], "activities": len(pack["items"])})
+
+
 @router.get("", summary="Activities, newest first, with filters and this year's figures")
 async def list_activities(q: str | None = Query(default=None, max_length=80), year: str | None = Query(default=None, max_length=4),
                           type_id: uuid.UUID | None = None, department: str | None = Query(default=None, max_length=100),

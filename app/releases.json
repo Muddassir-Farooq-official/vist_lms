@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.2.7",
+    "date": "2026-12-09",
+    "title": "Activity records: the inspection pack, the year summary and reminders",
+    "summary": "Download every held activity as one PDF (with photos) or a ZIP of every photo and file, see the year at a glance by type, month and department, and get reminded when evidence is missing or a proposal waits.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Activity records → Year summary & inspection pack: the year (July to June) by type, month and department, with a CSV. The inspection pack is a PDF with the figures, a graph, an index and one page per held activity (details, report, evidence checklist and photos), or a ZIP with the PDF and every photo and file in one folder per activity. Choose a type, a department, verified only, and how many photos per activity."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Reminders: the coordinators are told a few days after an activity if its photos, files or report are still missing (3 days by default), whoever verifies activities gets one list of those still missing after a week, and approvers are reminded 2 days before a proposed activity nobody has decided. Each is sent once; change or switch them off in Settings → Activity records."
+      }
+    ]
+  },
+  {
     "version": "2.2.6",
     "date": "2026-12-09",
     "title": "Activity records: seminars, workshops, tours and more, with their evidence for inspections",
