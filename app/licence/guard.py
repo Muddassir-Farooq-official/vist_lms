@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from app.licence import state
+from app.licence import state, usage
 from app.licence.catalog import MODULES, module_of
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -52,11 +52,14 @@ class LicenceGuard:
         if not (path.startswith("/api/") or path.startswith("/dashboard/")):
             await self.app(scope, receive, send)
             return
+        method = scope.get("method", "GET")
         lic = await state.current()
         if not lic.set:
+            usage.hit(path, method)
             await self.app(scope, receive, send)
             return
         refused = self._check(scope, path, lic)
+        usage.hit(path, method, blocked=refused is not None and refused[0] == 403)
         if refused is None:
             await self.app(scope, receive, send)
             return

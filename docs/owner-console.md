@@ -11,6 +11,11 @@ One private website for **you only**, to see and run every institute on the serv
   put one institute back on its previous version, or hold one (e.g. during exams). A failing update is put back by itself.
 - **Control:** per institute: set an administrator's password, download a complete backup package, restart or switch
   it off and on, see its recent errors, send its people a message, and see who signed in. **Server:** the whole server.
+- **Usage:** how each institute uses its portal over the last 30 days (and the 30 before): changes and look-ups in each
+  module, modules it pays for but doesn't use, locked modules people keep trying to open (a chance to sell them), and
+  institutes going quiet (fewer sign-ins, less work recorded, no administrator for 14 days or more). Sign-ins a day for
+  60 days and who signed in by role. Each institute counts this itself (no names, just numbers per module per day,
+  kept 400 days); the console reads it about once an hour.
 - **Notices:** a payment notice on one or many institutes' portals: a bar at the top that nobody can close and, ticked,
   a box once after each sign-in. A different message for management (administrators, principal, HODs), every other
   staff portal, students and parents; leave a group empty and they see nothing. Ready-made wordings fill in the invoice,

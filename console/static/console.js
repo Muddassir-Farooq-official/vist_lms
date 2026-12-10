@@ -1034,4 +1034,54 @@
       catch (err) { toast(err.message); x.disabled = false; }
     });
   }
+
+  // ================================================================ usage
+  if (page === "usage") {
+    const LV = { high: ["ok", "Busy"], some: ["ok", "Used"], little: ["warn", "A little"], none: ["none", "Not used"] };
+    const HK = { UNUSED: "warn", UPSELL: "ok", QUIET: "bad", GOOD: "none" };
+    const ROLE = { ADMIN: "Admins", PRINCIPAL: "Principal", HOD: "HODs", TEACHER: "Teachers", STUDENT: "Students", PARENT: "Parents",
+      ACCOUNTS_OFFICER: "Accounts", EXAM_CONTROLLER: "Exams", LIBRARIAN: "Library", STAFF: "Staff" };
+    function card(r) {
+      // rows with something in them; modules on the plan that nobody used are named in the "Not used" hint instead
+      const mods = r.modules.filter(function (m) { return m.reads || m.writes || m.blocked || m.reads_before || m.writes_before; });
+      const sig = r.signins || [];
+      return '<section class="card" data-inst="' + r.id + '"><div class="head"><div><h2><a href="/institutes/' + r.id + '">' + esc(r.name) + "</a></h2>" +
+        '<p class="muted small">' + (r.fetched_at ? "Read " + esc(ago(r.fetched_at)) : "Not read yet") + (r.error ? ' · <span class="bad-text">' + esc(r.error) + "</span>" : "") +
+        (r.admin_last_sign_in ? " · an administrator last signed in " + esc(ago(r.admin_last_sign_in)) : "") + "</p></div>" +
+        '<div class="actions"><button type="button" class="ghost" data-refresh="' + r.id + '">Read now</button></div></div>' +
+        (r.hints.length ? '<ul class="hints">' + r.hints.map(function (h) { return '<li><span class="pill ' + (HK[h.kind] || "none") + '">' + esc({ UNUSED: "Not used", UPSELL: "Upsell", QUIET: "Going quiet", GOOD: "Doing well" }[h.kind] || h.kind) + "</span> " + esc(h.text) + "</li>"; }).join("") + "</ul>" : "") +
+        (mods.length ? '<div class="table-wrap"><table class="grid"><thead><tr><th>Module</th><th>30 days</th><th class="num">Changes</th><th class="num">Pages and look-ups</th><th class="num">The 30 days before</th><th>Last used</th></tr></thead><tbody>' +
+          mods.map(function (m) {
+            const lv = LV[m.level];
+            return "<tr><td>" + esc(m.label) + (m.on ? "" : ' <span class="pill none">not in plan</span>') + "</td><td>" +
+              (m.on ? '<span class="pill ' + lv[0] + '">' + lv[1] + "</span>" : '<span class="pill ok">Tried ' + m.blocked + " times</span>") + "</td>" +
+              '<td class="num">' + Number(m.writes).toLocaleString() + '</td><td class="num">' + Number(m.reads).toLocaleString() + '</td><td class="num">' +
+              Number(m.writes_before).toLocaleString() + " / " + Number(m.reads_before).toLocaleString() + "</td><td>" + esc(m.last_used ? day(m.last_used) : "—") + "</td></tr>";
+          }).join("") + "</tbody></table></div>" : "") +
+        (sig.length ? '<h3>Sign-ins a day, last ' + sig.length + ' days</h3><div class="chart" data-sig="' + r.id + '"></div>' : "") +
+        (Object.keys(r.active_by_role || {}).length ? '<p class="muted small">Signed in during the last 30 days: ' + Object.keys(r.active_by_role).sort(function (a, b) { return r.active_by_role[b] - r.active_by_role[a]; }).map(function (k) { return esc(ROLE[k] || k) + " " + r.active_by_role[k]; }).join(" · ") + "</p>" : "") +
+        "</section>";
+    }
+    async function drawUsage() {
+      const d = await api("GET", "/api/usage");
+      const t = d.totals;
+      $("#us-tiles").innerHTML =
+        '<div class="tile ' + (t.quiet ? "bad" : "") + '"><b>' + t.quiet + "</b><span>going quiet</span></div>" +
+        '<div class="tile good"><b>' + t.upsell + "</b><span>upsell chances (locked modules tried)</span></div>" +
+        '<div class="tile"><b>' + t.unused + "</b><span>paying for modules they don't use</span></div>";
+      $("#us-list").innerHTML = d.institutes.map(card).join("") || '<p class="muted">No institutes yet.</p>';
+      d.institutes.forEach(function (r) {
+        const el = $('[data-sig="' + r.id + '"]'); if (!el) return;
+        svgBars(el, r.signins.map(function (x) { return x.day; }), [{ values: r.signins.map(function (x) { return x.n; }), cls: "bar1" }],
+          { height: 120, showVal: false, label: function (l) { return l.slice(8) + "/" + l.slice(5, 7); } });
+      });
+    }
+    drawUsage();
+    $("#us-list").addEventListener("click", async function (e) {
+      const b = e.target.closest("[data-refresh]"); if (!b) return;
+      b.disabled = true;
+      try { await api("POST", "/api/institutes/" + b.getAttribute("data-refresh") + "/usage/refresh"); await drawUsage(); toast("Read just now."); }
+      catch (err) { toast(err.message); b.disabled = false; }
+    });
+  }
 })();

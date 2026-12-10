@@ -35,3 +35,14 @@ class ConsoleBilling(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)                      # always 1
     data: Mapped[dict] = mapped_column(JSON, nullable=False)                        # {company, customer, contact, invoices: [...]}
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ModuleUsage(Base):
+    """How much each module was used each day (app/licence/usage.py), for the owner console's Usage page."""
+    __tablename__ = "module_usage"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    module: Mapped[str] = mapped_column(String(40), primary_key=True)            # a key of app/licence/catalog.py MODULES, or "core"
+    reads: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    writes: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    blocked: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
