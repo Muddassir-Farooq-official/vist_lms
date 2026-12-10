@@ -27,6 +27,7 @@
   let sessionsCache = [];
   let enrolledStudents = [];
   let mode = "mark"; // "mark" = save directly, "request" = window closed -> ask the admin
+  let lateNow = null; // {days, penalty} when this class's register would be late (Settings -> Attendance)
   const AU = window.AttendanceUI;
   const rosterTools = document.getElementById("roster-tools");
   const reasonField = document.getElementById("correction-reason-field");
@@ -114,6 +115,9 @@
     reasonInput.value = "";
     topicCompletedField.hidden = true;
     saveActions.hidden = true;
+    document.getElementById("changes-recorded").hidden = true;
+    lateNow = null;
+    windowNotice.className = "dash-alert";
     attendanceError.hidden = true;
     attendanceSuccess.hidden = true;
     mode = "mark";
@@ -159,10 +163,16 @@
     rosterTable.hidden = enrolledStudents.length === 0;
     rosterTools.hidden = enrolledStudents.length === 0;
     saveActions.hidden = false;
+    document.getElementById("changes-recorded").hidden = !Object.keys(existingByStudent).length;
 
     if (windowClosed) {
       mode = "request";
-      windowNotice.textContent = "The time to mark this session ended " + windowMinutes + " minutes after the class. You can still send the register to the admin for approval.";
+      const lateDays = clock.config.late_after_days || 0;
+      const daysAfter = Math.floor((clock.now() - clock.closes(session)) / 86400000 + (windowMinutes / 1440));
+      lateNow = lateDays && daysAfter >= lateDays ? { days: daysAfter, penalty: clock.config.late_penalty || 0 } : null;
+      windowNotice.textContent = "The time to mark this session ended " + windowMinutes + " minutes after the class. You can still send the register to the admin for approval." +
+        (lateNow ? " This register is late (" + lateNow.days + " days after the class)" + (lateNow.penalty ? ": once approved, Rs. " + Number(lateNow.penalty).toLocaleString() + " will be taken from your next payslip." : ".") : "");
+      windowNotice.className = lateNow ? "dash-alert error" : "dash-alert";
       windowNotice.hidden = false;
       reasonField.hidden = false;
       topicCompletedField.hidden = true;
@@ -196,6 +206,12 @@
       attendanceSuccess.textContent = "Request sent to the admin. You will be notified when it is decided.";
       attendanceSuccess.hidden = false;
       loadMyRequests();
+      if (reqResult.body && reqResult.body.is_late) {
+        await VA.ask({ title: "This attendance is too late", input: "none", ok: "I understand",
+          intro: "You sent this register more than " + (clock_late_days()) + " days after the class. " +
+            (reqResult.body.late_penalty ? "Once it is approved, a penalty of Rs. " + Number(reqResult.body.late_penalty).toLocaleString() + " for this class will be taken from your next payslip. " : "") +
+            "Please mark attendance on time: within " + (await AU.loadClock()).config.marking_window_minutes + " minutes after each class." });
+      }
       return;
     }
 
@@ -231,7 +247,52 @@
 
     attendanceSuccess.textContent = "Attendance saved.";
     attendanceSuccess.hidden = false;
+    const saved = sessionsCache.find(function (s) { return s.id === sessionSelect.value; });
+    if (saved && (!(saved.title || "").trim() || !(saved.resources || []).length)) topicAndNotes(saved);
   });
+
+  // ---- after saving: ask for the class's topic and notes (both can be skipped) -------------------------
+  function topicAndNotes(s) {
+    const d = document.createElement("dialog");
+    d.className = "modal";
+    d.setAttribute("aria-labelledby", "tn-title");
+    const hasNotes = (s.resources || []).length > 0;
+    d.innerHTML = '<form class="modal-body" method="dialog"><h2 id="tn-title">Add this class\'s topic and notes</h2>' +
+      '<p class="field-hint">Students see them under the course, and they count towards your course progress.</p>' +
+      '<div class="form-field"><label for="tn-topic">Topic taught today</label><input id="tn-topic" class="text-input" maxlength="200" value="' + VA.escapeHtml(s.title || "") + '" placeholder="e.g. Hand hygiene and PPE" /></div>' +
+      (hasNotes ? '<p class="field-hint">Notes or slides are already attached to this class.</p>'
+        : '<div class="form-field"><label for="tn-file">Notes or slides (PDF)</label><input id="tn-file" type="file" accept=".pdf,application/pdf" /></div>') +
+      '<p class="dash-alert error" id="tn-error" hidden></p>' +
+      '<div class="form-actions"><button type="button" class="role-btn secondary-btn" data-tn="later">Later</button>' +
+      '<a class="role-btn secondary-btn" href="/dashboard/faculty/courses?offering=' + encodeURIComponent(s.course_offering_id || offeringSelect.value) + '">Open course materials</a>' +
+      '<button type="button" class="role-btn" data-tn="save">Save</button></div></form>';
+    document.body.appendChild(d);
+    const close = function () { if (d.open) d.close(); d.remove(); };
+    d.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
+    d.querySelector('[data-tn="later"]').addEventListener("click", close);
+    d.querySelector('[data-tn="save"]').addEventListener("click", async function () {
+      const btn = this, err = d.querySelector("#tn-error"), topic = d.querySelector("#tn-topic").value.trim(), file = d.querySelector("#tn-file");
+      btn.disabled = true; err.hidden = true;
+      if (topic && topic !== (s.title || "")) {
+        const r = await VA.fetchJson("/api/v1/academics/class-sessions/" + s.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: topic }) });
+        if (!r.ok) { err.textContent = extractErrorMessage(r.body, "Could not save the topic."); err.hidden = false; btn.disabled = false; return; }
+        s.title = topic;
+      }
+      if (file && file.files && file.files[0]) {
+        const fd = new FormData();
+        fd.append("file", file.files[0]);
+        const r = await VA.fetchJson("/api/v1/academics/class-sessions/" + s.id + "/resources?resource_type=NOTES", { method: "POST", body: fd });
+        if (!r.ok) { err.textContent = extractErrorMessage(r.body, "Could not upload the notes."); err.hidden = false; btn.disabled = false; return; }
+        s.resources = (s.resources || []).concat([r.body]);
+      }
+      close();
+      VA.toast(topic || (file && file.files && file.files[0]) ? "Saved to the course." : "Nothing to save.");
+    });
+    d.showModal();
+    d.querySelector("#tn-topic").focus();
+  }
+
+  function clock_late_days() { return lateNow ? lateNow.days : ""; }
 
   // ---- My correction requests -----------------------------------------------
   const REQUEST_LABEL = { PENDING: "Waiting for the office", APPROVED: "Approved \u2014 attendance applied", REJECTED: "Not approved" };

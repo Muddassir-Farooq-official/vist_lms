@@ -237,6 +237,8 @@ class Permissions:
     RESULT_HISTORY_IMPORT = "result.history.import"
     # Decide teachers' attendance correction requests and see classes left unmarked (admin + HOD).
     ATTENDANCE_CORRECTION_DECIDE = "attendance.correction.decide"
+    # See suspicious attendance changes and late-attendance penalties, mark them checked, waive a penalty (admin + principal).
+    ATTENDANCE_INTEGRITY = "attendance.integrity"
     # See every teacher's course progress (admin + HOD).
     ACADEMIC_OVERSIGHT = "academic.oversight"
     # Read-only institute-wide overview and dashboards (admin + principal).
@@ -323,6 +325,7 @@ ROLE_PERMISSION_SEED: dict[str, tuple[str, ...]] = {
         Permissions.POLICY_MANAGE,
         Permissions.RESULT_HISTORY_IMPORT,
         Permissions.ATTENDANCE_CORRECTION_DECIDE,
+        Permissions.ATTENDANCE_INTEGRITY,
         Permissions.ACADEMIC_OVERSIGHT,
         Permissions.INSTITUTE_OVERVIEW,
         Permissions.EXAM_SCHEDULE_MANAGE,
@@ -505,7 +508,7 @@ ROLE_PERMISSION_SEED: dict[str, tuple[str, ...]] = {
     Roles.PARENT: (Permissions.PARENT_VIEW,),
     Roles.CLINICAL_SUPERVISOR: (Permissions.CLINICAL_SUPERVISE,),
     Roles.ALUMNUS: (Permissions.ALUMNI_SELF,),
-    Roles.PRINCIPAL: (Permissions.STUDENT_LOOKUP, Permissions.INSTITUTE_OVERVIEW, Permissions.WARNING_DECIDE, Permissions.AUDIT_VIEW, Permissions.HOSTEL_VIEW, Permissions.INVENTORY_VIEW, Permissions.ASSET_VIEW, Permissions.STAFF_ATTENDANCE_VIEW, Permissions.ACADEMIC_OVERSIGHT, Permissions.ATTENDANCE_VIEW,
+    Roles.PRINCIPAL: (Permissions.STUDENT_LOOKUP, Permissions.INSTITUTE_OVERVIEW, Permissions.ATTENDANCE_INTEGRITY, Permissions.WARNING_DECIDE, Permissions.AUDIT_VIEW, Permissions.HOSTEL_VIEW, Permissions.INVENTORY_VIEW, Permissions.ASSET_VIEW, Permissions.STAFF_ATTENDANCE_VIEW, Permissions.ACADEMIC_OVERSIGHT, Permissions.ATTENDANCE_VIEW,
                       Permissions.COURSE_VIEW, Permissions.ENROLLMENT_VIEW, Permissions.STUDENT_VIEW,
                       Permissions.APPLICATION_SUBMIT, Permissions.TASK_USE, Permissions.PURCHASE_REQUEST,
                       Permissions.ACTIVITY_RECORD, Permissions.ACTIVITY_APPROVE, Permissions.ACTIVITY_VERIFY, Permissions.ACTIVITY_VIEW),

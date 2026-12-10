@@ -60,6 +60,10 @@ UI: dict[str, dict] = {
     # ---------------------------------------------------------------- attendance
     "attendance_marking_window_minutes": {"section": "Attendance", "sub": "Teachers", "label": "Time a teacher has to mark a class, after it ends",
                                           "control": "number", "after": "minutes"},
+    "attendance_late_after_days": {"section": "Attendance", "sub": "Teachers", "label": "A register sent later than this after the class is late",
+                                   "control": "optional", "after": "days", "off": "Never late", "on": "Late after"},
+    "attendance_late_penalty": {"section": "Attendance", "sub": "Teachers", "label": "Penalty per class marked late (taken on the next payslip)",
+                                "control": "number", "before": "Rs."},
     "missed_class_alerts": {"section": "Attendance", "sub": "Teachers", "label": "Alert the administration when a teacher on campus misses a class",
                             "control": "switch"},
     "attendance_eligibility_threshold_percent": {"section": "Attendance", "sub": "Students", "label": "Minimum attendance to pass a course",

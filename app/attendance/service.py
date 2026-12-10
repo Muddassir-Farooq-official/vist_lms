@@ -41,7 +41,7 @@ class AttendanceService:
 
     async def mark_session(
         self, class_session_id: uuid.UUID, *, present_student_ids: list[uuid.UUID], actor_id: uuid.UUID,
-        actor_is_admin: bool = False, late_note: str | None = None,
+        actor_is_admin: bool = False, late_note: str | None = None, on_behalf_of: uuid.UUID | None = None,
     ) -> list[AttendanceRecord]:
         """All-or-nothing per session: every currently-ENROLLED student
         gets a record — PRESENT if their id is in present_student_ids,
@@ -147,6 +147,12 @@ class AttendanceService:
                     )
                 )
 
+        if changed:
+            # changes a teacher made (or asked for and the office approved) that may favour a student -> Attendance -> Checks
+            from app.attendance.integrity import flag_changes
+
+            teacher = on_behalf_of if on_behalf_of is not None else (None if actor_is_admin else actor_id)
+            await flag_changes(self.session, class_session, offering, changed, teacher_user_id=teacher, applied_by=actor_id, now_local=now_local)
         if window_closed and actor_is_admin:
             class_session.late_marking_note = late_note
         if class_session.attendance_taken_at is None:
@@ -562,10 +568,12 @@ class AttendanceService:
         enrolled = set(await self.repo.list_enrolled_student_ids_for_offering(offering.id))
         if set(present_student_ids) - enrolled:
             raise BusinessRuleViolationError("One or more students are not currently enrolled in this offering.")
+        from app.attendance.integrity import is_late
+
         request = AttendanceCorrectionRequest(
             class_session_id=class_session_id, requested_by=actor_id, reason=reason,
             present_student_ids=[str(x) for x in present_student_ids],
-            status="PENDING",
+            status="PENDING", is_late=is_late(class_session),
         )
         self.session.add(request)
         await self.session.flush()
@@ -602,7 +610,14 @@ class AttendanceService:
                 present_student_ids=[uuid.UUID(x) for x in request.present_student_ids],
                 actor_id=actor_id, actor_is_admin=True,
                 late_note=f"Approved teacher request: {request.reason}",
+                on_behalf_of=request.requested_by,
             )
+        penalty = None
+        if approve and request.is_late:
+            from app.attendance.integrity import record_penalty
+
+            cs = await self.session.get(ClassSession, request.class_session_id)
+            penalty = await record_penalty(self.session, request, cs)
         request.status = "APPROVED" if approve else "REJECTED"
         request.decided_by = actor_id
         request.decided_at = datetime.now(timezone.utc)
@@ -616,7 +631,8 @@ class AttendanceService:
             await create_notification(
                 self.session, user_id=request.requested_by, category=NotificationCategory.GENERAL,
                 title="Attendance correction " + ("approved" if approve else "rejected"),
-                message=(request.decision_note or ("Your correction was applied." if approve else "Your request was rejected.")),
+                message=(request.decision_note or ("Your correction was applied." if approve else "Your request was rejected."))
+                + (f" It was marked late: Rs. {float(penalty.amount):,.0f} will be taken on your next payslip." if penalty else ""),
                 link="/dashboard/faculty/attendance",
             )
         return request

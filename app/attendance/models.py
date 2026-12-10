@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
-from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, TimestampMixin, UUIDPKMixin
@@ -67,6 +68,9 @@ class AttendanceCorrectionRequest(UUIDPKMixin, TimestampMixin, Base):
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # sent more than attendance_late_after_days after the class: once approved, a late-attendance penalty for the teacher
+    is_late: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+
 
 class ShortfallStatus(str, enum.Enum):
     FINED = "FINED"                          # charged the fine for its band; paying (or a waiver) lets the student pass on marks
@@ -98,3 +102,43 @@ class AttendanceShortfall(UUIDPKMixin, TimestampMixin, Base):
     decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AttendanceLatePenalty(UUIDPKMixin, TimestampMixin, Base):
+    """A teacher's class register marked late (sent more than N days after the class, then approved): a penalty taken on
+    their next payslip as a deduction line (source LATE_ATTENDANCE, ref_id = this id). One per class. Waived with a reason."""
+
+    __tablename__ = "attendance_late_penalties"
+
+    class_session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("class_sessions.id", ondelete="CASCADE"), nullable=False, unique=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
+    request_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("attendance_correction_requests.id", ondelete="SET NULL"), nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    days_late: Mapped[int] = mapped_column(Integer, nullable=False)
+    on_date: Mapped[date] = mapped_column(Date, nullable=False)                # the day it was approved: the payslip month it falls in
+    waived_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    waived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    waive_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class AttendanceFlag(UUIDPKMixin, TimestampMixin, Base):
+    """A change to a register that may favour a student (app/attendance/integrity.py), for the principal and admin to check.
+
+    kinds: ABSENT_TO_PRESENT (changed after the register was first saved), REPEATED (the same teacher changed the same student
+    to present 3+ times this month), LATE_EDIT (changed more than 24 hours after the class), NEAR_LIMIT (the change lifted
+    the student over the minimum attendance or out of a fine band)."""
+
+    __tablename__ = "attendance_flags"
+    __table_args__ = (Index("ix_attendance_flags_open", "checked_at", "created_at"),)
+
+    class_session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("class_sessions.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
+    teacher_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    applied_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    kinds: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    from_status: Mapped[str] = mapped_column(String(10), nullable=False)
+    to_status: Mapped[str] = mapped_column(String(10), nullable=False)
+    detail: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    checked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    check_note: Mapped[str | None] = mapped_column(String(300), nullable=True)

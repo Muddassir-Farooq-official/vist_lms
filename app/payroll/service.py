@@ -453,6 +453,11 @@ class PayrollService:
         if late_days > 0:
             ded.append((LineKind.DEDUCTION, "LATE", f"{slip.late_marks} late arrivals / early leavings (every {per_day} = 1 day): {late_days} day{'s' if late_days != 1 else ''}",
                         rules.unpaid_deduction(base, wd, late_days), None))
+        from app.attendance.integrity import penalties_payable   # class registers marked late (Settings -> Attendance)
+
+        for pen in await penalties_payable(self.session, emp.id, rules.month_end(month), run.id):
+            ded.append((LineKind.DEDUCTION, "LATE_ATTENDANCE", await self._late_label(pen),
+                        rules.q2(pen.amount), pen.id))
         carried = None if rate else await self._late_absences(emp, run, teacher)
         if carried is not None:
             ded.append((LineKind.DEDUCTION, "LATE_ABSENT", carried[0], carried[1], carried[2]))
@@ -508,6 +513,14 @@ class PayrollService:
             self.session.add(PayslipLine(payslip_id=slip.id, position=n, kind=kind, source=source, label=label, amount=amount, ref_id=ref))
         slip.gross, slip.deductions = gross, sum((l[3] for l in ded), Decimal(0))
         slip.net = gross - slip.deductions
+
+    async def _late_label(self, pen) -> str:
+        from app.academics.models import ClassSession, Course, CourseOffering
+
+        row = (await self.session.execute(select(ClassSession.session_date, Course.code).join(CourseOffering, CourseOffering.id == ClassSession.course_offering_id)
+                                          .join(Course, Course.id == CourseOffering.course_id).where(ClassSession.id == pen.class_session_id))).first()
+        what = f"{row[1]}, class of {row[0]:%d %b}" if row else "a class"
+        return f"Late attendance: {what} sent {pen.days_late} days after"[:160]
 
     # Pay that moves with the basic salary on an earlier payslip: the basic itself, "% of basic" items, and the per-day cuts
     BASE_LINKED = ("BASE", "ABSENT", "LATE", "UNPAID", "UNPAID_LEAVE")

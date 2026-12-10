@@ -251,6 +251,8 @@ ADMIN_NAV_ITEMS = [
     _nav("clinical", "Clinical rotations", "students", "/dashboard/admin/clinical", group="Teaching & exams",
          keywords="hospital ward placement logbook nursing supervisor"),
     _nav("attendance", "Attendance", "attendance", "/dashboard/admin/attendance", group="Teaching & exams", mobile=True, keywords="absent present"),
+    _nav("attendance-checks", "Attendance checks", "attendance", "/dashboard/admin/attendance-checks", group="Teaching & exams",
+         keywords="suspicious changes favour penalty overdue registers", need=("attendance.integrity",)),
     _nav("progress", "Teacher Progress", "exams", "/dashboard/admin/progress", group="Teaching & exams"),
     _nav("feedback", "Course feedback", "check-circle", "/dashboard/admin/feedback", group="Teaching & exams"),
     _nav("calendar", "Calendar", "clock", "/dashboard/admin/calendar", group="Teaching & exams", keywords="holidays events"),
@@ -405,6 +407,7 @@ PRINCIPAL_NAV_ITEMS = [
     _nav("my-announcements", "Post an announcement", "megaphone", "/dashboard/principal/my-announcements"),
     _nav("reports", "Reports", "exams", "/dashboard/principal/reports"),
     _nav("staff-attendance", "Staff attendance", "clock", "/dashboard/principal/staff-attendance"),
+    _nav("attendance-checks", "Attendance checks", "attendance", "/dashboard/principal/attendance-checks", need=("attendance.integrity",)),
     _nav("calendar", "Calendar", "clock", "/dashboard/principal/calendar"),
     _nav("committees", "Committees", "tasks", "/dashboard/principal/committees"),
     _nav("activities", "Activity records", "exams", "/dashboard/principal/activities", need=("activity.view", "activity.record", "activity.approve", "activity.verify")),
@@ -1157,6 +1160,16 @@ async def committees_page(portal: str, request: Request):
 
 
 _ACTIVITY_PORTALS = ("admin", "principal", "hod", "faculty", "staff")
+
+
+@app.get("/dashboard/{portal}/attendance-checks", include_in_schema=False)
+async def attendance_checks_page(portal: str, request: Request):
+    """Suspicious changes to class registers and late-attendance penalties (app/attendance/integrity.py)."""
+    if portal not in ("admin", "principal"):
+        raise HTTPException(status_code=404)
+    base, nav, roles = _CALENDAR_PAGES[portal]
+    return templates.TemplateResponse(request, "shared/attendance_checks.html", {"base_template": base, "nav_items": globals()[nav],
+                                                                                "active_nav": "attendance-checks", "allowed_roles": roles})
 
 
 @app.get("/dashboard/{portal}/activities", include_in_schema=False)
