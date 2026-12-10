@@ -310,6 +310,9 @@ class Settings(BaseSettings):
     sms_on_certificate_ready: int = 1        # a message (certificate on WhatsApp) when a requested certificate is ready
     sms_on_parent_weekly: int = 1            # Monday note to parents when a child needs attention
     sms_to_guardian: int = 1
+    sms_quiet_from_hour: int = 21                   # no ordinary messages from this hour (institute time)...
+    sms_quiet_to_hour: int = 8                      # ...until this hour; they wait in the queue. Same hours = no quiet time
+    sms_daily_limit: int = 3000                     # at most this many messages sent a day (0 = no limit); the rest wait for tomorrow
     sms_on_security_alert: int = 1                  # text administrators when a security alert fires (at most once per half hour per kind)
     # The weighted-average cutoff on a course's graded components (see
     # app/academics's AssessmentComponent/StudentMark) that separates

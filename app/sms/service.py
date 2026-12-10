@@ -43,6 +43,20 @@ from app.sms.models import SmsMessage, SmsStatus
 
 MAX_ATTEMPTS = 3
 MAX_BODY = 300
+URGENT = frozenset({"SECURITY", "TEST", "PASSWORD_RESET", "FEE_PAID", "FEE_PAID_ONLINE"})   # go even in the quiet hours
+RETRY_DAYS = 3                       # "Retry failed" re-sends only this recent: an old reminder is no longer true
+SAME_WITHIN_MINUTES = 10             # the same text to the same number again this soon is dropped (a double click, an event run twice)
+
+
+def quiet_now(now_local: datetime | None = None) -> bool:
+    """Inside the quiet hours (Settings -> SMS)? From 21 to 8 means 21:00 to 07:59."""
+    from app.core.clock import institute_now
+
+    a, b = int(settings.sms_quiet_from_hour or 0) % 24, int(settings.sms_quiet_to_hour or 0) % 24
+    if a == b:
+        return False
+    h = (now_local or institute_now()).hour
+    return (a <= h < b) if a < b else (h >= a or h < b)
 EVENT_SWITCH = {"ATTENDANCE_FINE": "sms_on_attendance_fine", "ATTENDANCE_WARNING": "sms_on_attendance_warning", "DATESHEET": "sms_on_datesheet",
                 "RESULTS": "sms_on_results", "FEE_OVERDUE": "sms_on_fee_overdue",
                 "SECURITY": "sms_on_security_alert", "FEE_REMINDER": "sms_on_fee_reminder", "PARENT_WEEKLY": "sms_on_parent_weekly",
@@ -79,6 +93,17 @@ class SmsService:
         self.session = session
 
     # ---------------------------------------------------------------- queueing
+    async def _same_recently(self, number: str | None, body: str) -> bool:
+        """The same text already queued or sent to this number in the last few minutes."""
+        norm = normalize_pk_mobile(number)
+        if not norm:
+            return False
+        since = datetime.now(timezone.utc) - timedelta(minutes=SAME_WITHIN_MINUTES)
+        rows = (await self.session.execute(select(SmsMessage.to_number).where(
+            SmsMessage.body == _clip(body), SmsMessage.created_at >= since,
+            SmsMessage.status.in_((SmsStatus.QUEUED, SmsStatus.SENT))))).scalars().all()
+        return any(normalize_pk_mobile(n) == norm for n in rows)
+
     async def queue_for_student(self, student_id: uuid.UUID, *, event: str, body: str, guardian_body: str | None = None,
                                 once_within_days: int | None = None, attachment: str | None = None, to_guardian: bool = True) -> int:
         """Queue to the student's mobile and (policy permitting) the primary guardian's. Returns how many were queued.
@@ -110,6 +135,8 @@ class SmsService:
             if norm in seen and norm is not None:
                 continue                                  # student and guardian share a phone: one message
             seen.add(norm)
+            if await self._same_recently(number, text):
+                continue
             self.session.add(SmsMessage(to_number=(number or "")[:20], recipient=who, body=_clip(text), event=event, student_id=student_id,
                                         attachment=attachment, status=SmsStatus.QUEUED if norm else SmsStatus.SKIPPED,
                                         last_error=None if norm else "Not a valid Pakistani mobile number"))
@@ -129,6 +156,8 @@ class SmsService:
         if g is None or not g.contact_no:
             return 0
         norm = normalize_pk_mobile(g.contact_no)
+        if await self._same_recently(g.contact_no, body):
+            return 0
         self.session.add(SmsMessage(to_number=g.contact_no[:20], recipient="GUARDIAN", body=_clip(body), event=event, student_id=student_id,
                                     attachment=attachment, status=SmsStatus.QUEUED if norm else SmsStatus.SKIPPED,
                                     last_error=None if norm else "Not a valid Pakistani mobile number"))
@@ -141,6 +170,8 @@ class SmsService:
         if switch and not int(getattr(settings, switch, 1)):
             return 0
         norm = normalize_pk_mobile(number)
+        if await self._same_recently(number, body):
+            return 0
         self.session.add(SmsMessage(to_number=(number or "")[:20], recipient="APPLICANT", body=_clip(body), event=event,
                                     status=SmsStatus.QUEUED if norm else SmsStatus.SKIPPED,
                                     last_error=None if norm else "Not a valid Pakistani mobile number"))
@@ -153,7 +184,7 @@ class SmsService:
         if switch and not int(getattr(settings, switch, 1)):
             return 0
         norm = normalize_pk_mobile(employee.contact_no)
-        if not norm:
+        if not norm or await self._same_recently(norm, body):
             return 0
         self.session.add(SmsMessage(to_number=norm[:20], recipient="STAFF", body=_clip(body), event=event, status=SmsStatus.QUEUED))
         await self.session.flush()
@@ -288,8 +319,24 @@ class SmsService:
 
     async def send_pending(self, *, limit: int = 100, client: httpx.AsyncClient | None = None, time_budget: float | None = None) -> dict:
         """Send queued messages. With `time_budget` (seconds), stop starting new deliveries once it is used up; the rest stay queued for the next round."""
-        msgs = list((await self.session.execute(select(SmsMessage).where(SmsMessage.status == SmsStatus.QUEUED)
-                                                .order_by(SmsMessage.created_at).limit(limit).with_for_update(skip_locked=True))).scalars())
+        stmt = select(SmsMessage).where(SmsMessage.status == SmsStatus.QUEUED)
+        if quiet_now():                                   # night: only what can't wait (Settings -> SMS, quiet hours)
+            stmt = stmt.where(SmsMessage.event.in_(URGENT))
+        daily = int(settings.sms_daily_limit or 0)
+        if daily > 0:
+            from zoneinfo import ZoneInfo
+
+            from app.core.clock import institute_today
+
+            start = datetime.combine(institute_today(), datetime.min.time(), tzinfo=ZoneInfo(settings.institute_timezone)).astimezone(timezone.utc)
+            sent_today = (await self.session.execute(select(func.count()).select_from(SmsMessage).where(
+                SmsMessage.status == SmsStatus.SENT, SmsMessage.sent_at >= start))).scalar_one()
+            room = daily - sent_today
+            if room <= 0:
+                stmt = stmt.where(SmsMessage.event.in_(URGENT))   # the day's limit is used: the rest wait for tomorrow
+            else:
+                limit = min(limit, room)
+        msgs = list((await self.session.execute(stmt.order_by(SmsMessage.created_at).limit(limit).with_for_update(skip_locked=True))).scalars())
         if not msgs:
             return {"processed": 0, "sent": 0, "failed": 0, "logged": 0}
         from app.licence.state import load as load_licence
@@ -349,7 +396,11 @@ class SmsService:
             m.channel = "SMS"
 
     async def retry_failed(self) -> int:
-        failed = list((await self.session.execute(select(SmsMessage).where(SmsMessage.status.in_([SmsStatus.FAILED, SmsStatus.LOGGED])))).scalars())
+        # only recent ones: a fee reminder or a result from weeks ago (e.g. logged before the SMS company was set up) is
+        # out of date, and re-sending all of them at once would cost money for nothing
+        since = datetime.now(timezone.utc) - timedelta(days=RETRY_DAYS)
+        failed = list((await self.session.execute(select(SmsMessage).where(SmsMessage.status.in_([SmsStatus.FAILED, SmsStatus.LOGGED]),
+                                                                           SmsMessage.created_at >= since))).scalars())
         for m in failed:
             m.status, m.attempts = SmsStatus.QUEUED, 0
             if m.recipient != "TEST":
