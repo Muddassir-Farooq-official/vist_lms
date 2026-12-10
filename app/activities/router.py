@@ -240,6 +240,15 @@ async def inspection_zip(year: str | None = None, type_id: uuid.UUID | None = No
 
     pack = await _pack(db, current_user, year, type_id, department, verified_only, ids, photos)
     pdf = await run_in_threadpool(render_pdf, pack)
+    import glob
+    import time
+
+    for old in glob.glob(os.path.join(tempfile.gettempdir(), "activities-*.zip")):     # left by a download that was dropped
+        try:
+            if time.time() - os.path.getmtime(old) > 3600:
+                os.unlink(old)
+        except OSError:
+            pass
     fd, path = tempfile.mkstemp(prefix="activities-", suffix=".zip")
     os.close(fd)
     try:

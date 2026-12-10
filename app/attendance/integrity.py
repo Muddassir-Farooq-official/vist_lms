@@ -230,12 +230,17 @@ async def waive(session, penalty_id: uuid.UUID, *, actor_id: uuid.UUID, reason: 
         raise BusinessRuleViolationError("It was already waived.")
     from app.payroll.models import PayrollRun, PayrollStatus, Payslip, PayslipLine
 
-    paid = (await session.execute(select(PayrollRun.status).join(Payslip, Payslip.run_id == PayrollRun.id).join(PayslipLine, PayslipLine.payslip_id == Payslip.id)
-                                  .where(PayslipLine.source == "LATE_ATTENDANCE", PayslipLine.ref_id == p.id,
-                                         PayrollRun.status.in_((PayrollStatus.APPROVED, PayrollStatus.PAID))))).first()
-    if paid:
-        raise BusinessRuleViolationError("It is already on an approved payslip. Give it back as an adjustment on the next payslip instead.")
+    runs = (await session.execute(select(PayrollRun.id, PayrollRun.status).join(Payslip, Payslip.run_id == PayrollRun.id)
+                                  .join(PayslipLine, PayslipLine.payslip_id == Payslip.id)
+                                  .where(PayslipLine.source == "LATE_ATTENDANCE", PayslipLine.ref_id == p.id, PayrollRun.status != PayrollStatus.CANCELLED))).all()
+    if any(st in (PayrollStatus.SUBMITTED, PayrollStatus.APPROVED, PayrollStatus.PAID) for _, st in runs):
+        raise BusinessRuleViolationError("It is already on a payroll sent for approval. Give it back as an adjustment on the next payslip instead.")
     p.waived_by, p.waived_at, p.waive_reason = actor_id, datetime.now(timezone.utc), reason[:300]
+    await session.flush()
+    for run_id, _ in runs:                                   # a draft payroll already holding it: take it off the payslip now
+        from app.payroll.service import PayrollService
+
+        await PayrollService(session).recalculate(run_id, actor_id=actor_id)
     await AuditService(session).log(actor_user_id=actor_id, action="attendance.late_penalty_waived", entity_type="attendance_late_penalty",
                                     entity_id=p.id, metadata={"reason": p.waive_reason, "amount": str(p.amount)})
     return p

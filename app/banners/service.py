@@ -281,6 +281,8 @@ class BannerService:
     def _apply(self, b: TopBanner, data: dict) -> None:
         if "name" in data:
             b.name = " ".join((data["name"] or "").split())[:120] or (data.get("message") or b.message or "Top bar")[:60]
+            if b.name.startswith(OWNER_TAG):            # that prefix marks the owner console's bars (hidden here, can't be changed)
+                b.name = b.name.lstrip("[").strip() or "Top bar"
         if "message" in data:
             msg = " ".join((data["message"] or "").split())
             if len(msg) < 3:

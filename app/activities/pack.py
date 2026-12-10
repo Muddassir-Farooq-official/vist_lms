@@ -276,7 +276,7 @@ def render_pdf(pack: dict) -> bytes:
 
     def photo(p, w, h):
         try:
-            img = Image(p["path"])
+            img = Image(_small(p["path"]))
             iw, ih = img.imageWidth, img.imageHeight
             scale = min(w / iw, h / ih)
             img.drawWidth, img.drawHeight = iw * scale, ih * scale
@@ -335,6 +335,19 @@ def render_pdf(pack: dict) -> bytes:
 
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()
+
+
+def _small(path: str, longest: int = 1000):
+    """A photo for the PDF, at most 1,000 px and JPEG: a pack of hundreds of photos stays a size one can email or print."""
+    from PIL import Image as PILImage
+
+    with PILImage.open(path) as im:
+        im = im.convert("RGB")
+        im.thumbnail((longest, longest))
+        out = io.BytesIO()
+        im.save(out, "JPEG", quality=72, optimize=True)
+    out.seek(0)
+    return out
 
 
 def render_zip(pack: dict, pdf: bytes, target) -> None:
