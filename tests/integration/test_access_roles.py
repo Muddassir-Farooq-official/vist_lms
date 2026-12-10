@@ -29,7 +29,7 @@ async def _give(client, person, code):
 async def test_the_ready_made_roles_keep_recording_and_approving_apart(app_client, admin_user, db_session):
     await _login_admin(app_client)
     tpls = {t["key"]: set(t["rights"]) for t in (await app_client.get(f"{A}/templates")).json()}
-    assert len(tpls) == 14
+    assert len(tpls) == 15
     assert "account.record" in tpls["accountant"] and "account.approve" not in tpls["accountant"]
     assert "account.approve" in tpls["finance_manager"] and "account.record" not in tpls["finance_manager"]
     assert "salary.manage" in tpls["payroll_officer"] and "payroll.approve" not in tpls["payroll_officer"]

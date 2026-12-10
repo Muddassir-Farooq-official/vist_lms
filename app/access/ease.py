@@ -57,6 +57,8 @@ TEMPLATES: list[dict] = [
      "rights": [P.ACCOUNT_SUPPORT, P.EMPLOYEE_VIEW, P.STUDENT_LOOKUP]},
     {"key": "receptionist", "name": "Receptionist", "description": "Looks students up, keeps the visitors' register, takes complaints and applications.",
      "rights": [P.STUDENT_LOOKUP, P.GATE_OPERATE, P.GATE_MANAGE, P.COMPLAINT_MANAGE, P.APPLICATION_MANAGE]},
+    {"key": "activity_coordinator", "name": "Activity coordinator", "description": "Records seminars, workshops, tours and other activities with their photos, files and report.",
+     "rights": [P.ACTIVITY_RECORD]},
 ]
 LEVELS = ("view", "edit", "approve")
 
