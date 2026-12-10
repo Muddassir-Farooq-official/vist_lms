@@ -841,4 +841,113 @@
     });
     $("#al-test").addEventListener("click", async function () { try { const r = await api("POST", "/api/alerts/test"); toast(r.result.join(" · ")); await drawAlerts(); } catch (err) { toast(err.message); } });
   }
+
+  // ================================================================ small charts (SVG, no library)
+  function svgBars(el, labels, series, o) {
+    // series: [{values: [...], cls: "bar1"}] stacked; o: {height, fmt, max, cls: function(i) -> class override}
+    o = o || {};
+    const W = Math.max(280, Math.round(el.clientWidth || 720)), H = o.height || 200, L = 4, B = 22, T = 18, n = labels.length || 1;
+    const sums = labels.map(function (_, i) { return series.reduce(function (a, s) { return a + (Number(s.values[i]) || 0); }, 0); });
+    const max = o.max || Math.max.apply(null, sums.concat([1]));
+    const bw = (W - L * 2) / n, h = H - B - T;
+    let out = '<svg viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" xmlns="http://www.w3.org/2000/svg">';
+    out += '<line class="grid-l" x1="' + L + '" x2="' + (W - L) + '" y1="' + (T + h) + '" y2="' + (T + h) + '"/>';
+    if (o.line != null) { const y = T + h - o.line / max * h; out += '<line class="warn-l" x1="' + L + '" x2="' + (W - L) + '" y1="' + y + '" y2="' + y + '"/>'; }
+    labels.forEach(function (lab, i) {
+      let y = T + h; const x = L + i * bw + bw * 0.15, w = bw * 0.7;
+      series.forEach(function (s) {
+        const v = Number(s.values[i]) || 0, bh = v / max * h;
+        if (bh > 0) { y -= bh; out += '<rect class="' + esc((o.cls && o.cls(i, v)) || s.cls) + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2"><title>' + esc(lab + ": " + (o.fmt ? o.fmt(v) : v)) + "</title></rect>"; }
+      });
+      if (o.showVal !== false && sums[i] > 0 && bw >= 30) out += '<text class="val" text-anchor="middle" x="' + (L + i * bw + bw / 2).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '">' + esc(o.short ? o.short(sums[i]) : sums[i]) + "</text>";
+      if (n <= Math.floor(W / 44) || i % Math.ceil(n / Math.floor(W / 44)) === 0) out += '<text text-anchor="middle" x="' + (L + i * bw + bw / 2).toFixed(1) + '" y="' + (H - 6) + '">' + esc(o.label ? o.label(lab) : lab) + "</text>";
+    });
+    el.innerHTML = out + "</svg>";
+  }
+  function shortNum(v) { v = Number(v) || 0; return v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? Math.round(v / 1e3) + "k" : Math.round(v).toLocaleString(); }
+
+  // ================================================================ business
+  if (page === "business") {
+    async function drawBiz() {
+      const d = await api("GET", "/api/business");
+      cur = d.currency || "Rs";
+      const k = d.kpis;
+      $("#bz-tiles").innerHTML =
+        '<div class="tile good"><b>' + esc(amt(k.mrr)) + "</b><span>recurring per month · " + esc(amt(k.arr)) + " a year</span></div>" +
+        '<div class="tile"><b>' + esc(amt(k.in_this_month)) + "</b><span>in this month · " + esc(amt(k.in_last_month)) + " last month</span></div>" +
+        '<div class="tile"><b>' + esc(amt(k.in_last_12)) + "</b><span>in over the last 12 months</span></div>" +
+        '<div class="tile ' + (Number(k.overdue) > 0 ? "bad" : "") + '"><b>' + esc(amt(k.to_collect)) + "</b><span>still to collect · " + esc(amt(k.overdue)) + " overdue</span></div>" +
+        '<div class="tile"><b>' + k.renew_30 + "</b><span>renewal" + (k.renew_30 === 1 ? "" : "s") + " in 30 days</span></div>" +
+        '<div class="tile ' + (k.at_risk ? "bad" : "") + '"><b>' + k.at_risk + "</b><span>institute" + (k.at_risk === 1 ? "" : "s") + " at risk</span></div>" +
+        '<div class="tile"><b>' + k.institutes + " · " + Number(k.students).toLocaleString() + "</b><span>institutes · active students</span></div>";
+      svgBars($("#bz-money"), d.money_in.map(function (m) { return m.month; }),
+        [{ values: d.money_in.map(function (m) { return m.subscriptions; }), cls: "bar1" }, { values: d.money_in.map(function (m) { return m.other; }), cls: "bar2" }],
+        { fmt: amt, short: shortNum, label: function (l) { return l.slice(0, 3); } });
+      const link = function (r) { return '<a href="/institutes/' + r.id + '">' + esc(r.name) + "</a>"; };
+      $("#bz-renew").innerHTML = d.renewals.map(function (r) {
+        return "<tr><td>" + link(r) + "</td><td>" + esc(day(r.expires_on)) + "<small>" + (r.days_left < 0 ? "ended " + (-r.days_left) + " days ago" : "in " + r.days_left + " days") + "</small></td>" +
+          '<td class="num">' + esc(amt(r.mrr)) + '</td><td class="num">' + (Number(r.left) > 0 ? esc(amt(r.left)) : "—") + "</td></tr>";
+      }).join("") || '<tr><td colspan="4" class="muted">No licence ends in the next 90 days.</td></tr>';
+      $("#bz-risk").innerHTML = d.at_risk.map(function (r) {
+        return "<tr><td>" + link(r) + '</td><td><ul class="risks">' + r.risk.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + '</ul></td><td class="num">' + esc(amt(r.mrr)) + "</td></tr>";
+      }).join("") || '<tr><td colspan="3" class="muted">Nobody at risk.</td></tr>';
+      const g = d.growth.filter(function (m) { return m.students != null; });
+      if (g.length) {
+        svgBars($("#bz-growth"), g.map(function (m) { return m.month; }), [{ values: g.map(function (m) { return m.students; }), cls: "bar1" }],
+          { height: 180, short: shortNum, label: function (l) { return l.slice(0, 3); } });
+        $("#bz-growth-note").textContent = "Active students at the end of each month, across every institute." + (g.length < 3 ? " The history starts from when this page was added, so it fills in month by month." : "");
+      } else {
+        $("#bz-growth").innerHTML = "";
+        $("#bz-growth-note").textContent = "The history starts now: the figures are kept every day from the 5-minute checks, so the graph fills in month by month.";
+      }
+      $("#bz-plans").innerHTML = d.by_plan.map(function (p) {
+        return "<tr><td>" + esc(p.plan) + '</td><td class="num">' + p.institutes + '</td><td class="num">' + Number(p.students).toLocaleString() + '</td><td class="num">' + esc(amt(p.mrr)) + "</td></tr>";
+      }).join("") || '<tr><td colspan="4" class="muted">No institutes yet.</td></tr>';
+      $("#bz-all").innerHTML = d.institutes.map(function (r) {
+        return "<tr><td>" + link(r) + "</td><td>" + esc(r.plan) + '</td><td class="num">' + esc(amt(r.mrr)) + '</td><td class="num">' + Number(r.students).toLocaleString() +
+          '</td><td class="num">' + (r.per_student ? esc(amt(r.per_student)) : "—") + '</td><td class="num">' + esc(amt(r.paid_this_year)) +
+          '</td><td class="num">' + (Number(r.left) > 0 ? esc(amt(r.left)) : "—") + '</td><td class="num">' + (r.signed_in_7d == null ? "—" : r.signed_in_7d) + "</td></tr>";
+      }).join("") || '<tr><td colspan="8" class="muted">No institutes yet.</td></tr>';
+    }
+    drawBiz();
+    $("#bz-reload").addEventListener("click", drawBiz);
+  }
+
+  // ================================================================ institute: uptime & trends
+  if (page === "institute") {
+    (async function drawUptime() {
+      const id = document.body.getAttribute("data-id");
+      let d;
+      try { d = await api("GET", "/api/institutes/" + id + "/trends"); } catch (e) { return; }
+      const pc = function (u) { return u.pct == null ? "—" : u.pct.toFixed(u.pct === 100 ? 0 : 2) + "%"; };
+      const mins = function (m) { return m < 60 ? m + " min" : m < 1440 ? (m / 60).toFixed(1) + " h" : (m / 1440).toFixed(1) + " days"; };
+      const lat = d.days.filter(function (x) { return x.latency_ms != null; });
+      $("#up-tiles").innerHTML =
+        '<div class="tile ' + (d.this_month.pct != null && d.this_month.pct < 99 ? "bad" : "good") + '"><b>' + pc(d.this_month) + "</b><span>uptime this month" + (d.this_month.checks ? " · down about " + mins(d.this_month.down_minutes) : "") + "</span></div>" +
+        '<div class="tile"><b>' + pc(d.last_month) + "</b><span>" + esc(d.last_month.month) + "</span></div>" +
+        '<div class="tile"><b>' + (lat.length ? Math.round(lat.reduce(function (a, x) { return a + x.latency_ms; }, 0) / lat.length) + " ms" : "—") + "</b><span>answers in, on average (30 days)</span></div>";
+      if (d.days.length) {
+        svgBars($("#up-days"), d.days.map(function (x) { return x.day; }), [{ values: d.days.map(function (x) { return x.uptime == null ? 0 : x.uptime; }), cls: "bar1" }],
+          { height: 150, max: 100, line: 99, showVal: false, fmt: function (v) { return v + "%"; }, cls: function (i, v) { return v < 99 ? "barbad" : null; },
+            label: function (l) { return l.slice(8) + "/" + l.slice(5, 7); } });
+      } else { $("#up-days").innerHTML = '<p class="muted small">No checks counted yet: they start with the next 5-minute round.</p>'; }
+      $("#up-months").innerHTML = d.months.map(function (m) {
+        return "<tr><td>" + esc(m.month) + '</td><td class="num">' + pc(m) + '</td><td class="num">' + (m.down_minutes ? mins(m.down_minutes) : "—") + "</td></tr>";
+      }).join("") || '<tr><td colspan="3" class="muted">Nothing yet.</td></tr>';
+    })();
+  }
+
+  // ================================================================ server: disk trend
+  if (page === "server") {
+    (async function drawDisk() {
+      let d;
+      try { d = (await api("GET", "/api/server")).disk_trend; } catch (e) { return; }
+      if (!d || !d.series.length) { $("#sv-disk-note").textContent = "The history starts now: one point a day from the 5-minute checks."; return; }
+      svgBars($("#sv-disk"), d.series.map(function (x) { return x.day; }), [{ values: d.series.map(function (x) { return x.pct; }), cls: "bar1" }],
+        { height: 150, max: 100, line: 85, showVal: false, fmt: function (v) { return v + "%"; }, cls: function (i, v) { return v > 85 ? "barbad" : null; },
+          label: function (l) { return l.slice(8) + "/" + l.slice(5, 7); } });
+      $("#sv-disk-note").textContent = d.growth_per_month_pct == null ? "A forecast appears after a week of figures." :
+        "Growing about " + d.growth_per_month_pct + "% of the disk a month" + (d.full_in_days != null ? "; at this pace it would be full in about " + d.full_in_days + " days." : "; not filling up.");
+    })();
+  }
 })();

@@ -19,6 +19,13 @@ One private website for **you only**, to see and run every institute on the serv
   more): a % on the Institutes table and the list of steps on its page. Their admins see the same list on their dashboard.
 - **Billing:** what each institute pays you, invoices made by themselves, payments you record, and "Who owes me". A paid
   invoice moves the licence end date by itself.
+- **Business:** money in by month (subscriptions and Documents), recurring revenue per month and per year, what is
+  still to collect, renewals in the next 90 days, institutes at risk (overdue, read-only, not answering, nobody signing
+  in), each plan's institutes and revenue, student growth, and every institute's revenue per student.
+- **Uptime & trends:** each institute's uptime % this month, last month and month by month, its speed, and the last 30
+  days day by day (on its page). **Server** shows the disk over 60 days and about when it would be full at that pace.
+  The figures are kept every day from the 5-minute checks (for 3 years), so the graphs fill in from the day this was
+  added. A check you start by hand is not counted. Only you see these.
 - **Alerts:** to your email and/or WhatsApp when an institute is down, a backup failed or is missing, a restore test
   failed, the disk is filling up, a certificate is running out, or a licence is ending.
 

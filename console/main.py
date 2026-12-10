@@ -340,6 +340,23 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
     async def server_page(request: Request):
         return page("server.html", request)
 
+    @app.get("/business", response_class=HTMLResponse)
+    async def business_page(request: Request):
+        return page("business.html", request)
+
+    @app.get("/api/business")
+    async def business_state() -> dict:
+        from console import business
+
+        return business.overview(db)
+
+    @app.get("/api/institutes/{inst_id}/trends")
+    async def institute_trends(inst_id: int) -> dict:
+        from console import trends
+
+        inst_or_404(inst_id)
+        return trends.for_institute(db, inst_id)
+
     @app.get("/downloads/{ticket}")
     async def download(ticket: str):
         t = control.use_ticket(ticket)
@@ -770,7 +787,9 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
 
     @app.get("/api/server")
     async def server_state() -> dict:
-        return {**control.server(db), "requests": updates.requests_list()[:10] if updates.folder().is_dir() else []}
+        from console import trends
+
+        return {**control.server(db), "requests": updates.requests_list()[:10] if updates.folder().is_dir() else [], "disk_trend": trends.disk(db)}
 
     # ------------------------------------------------------------------ API: documents (invoices, quotations, receipts)
     def doc_or(fn, *a, **kw):
