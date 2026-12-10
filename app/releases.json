@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.2.8",
+    "date": "2026-12-10",
+    "title": "Attendance checks, late registers and the class topic after marking",
+    "summary": "Changes that may favour a student are shown to the principal and the administration, a register sent days late carries a penalty on the teacher's payslip, and teachers are asked for the class topic and notes after marking.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Attendance checks (admin and principal): a teacher changing a student from absent to present after saving the register, doing it for the same student again and again, changing a register more than a day after the class, or lifting a student over the attendance limit is listed for you to check, by teacher."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Late registers: a register sent more than 2 days after the class (Settings → Attendance) is marked late. It still needs approval; once approved, Rs. 200 per class (also in Settings) is taken from the teacher's next payslip. Waive one with a reason."
+      },
+      {
+        "kind": "new",
+        "for": "Teachers",
+        "text": "After saving attendance you are asked for the class's topic and notes, with a shortcut to the course materials. A late register shows a warning about the penalty, and changes after first saving a register are recorded."
+      }
+    ]
+  },
+  {
     "version": "2.2.7",
     "date": "2026-12-09",
     "title": "Activity records: the inspection pack, the year summary and reminders",

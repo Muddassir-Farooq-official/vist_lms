@@ -290,7 +290,8 @@
         "<td>" + VA.formatDateLong(r.session_date) + "</td>" +
         "<td>" + VA.escapeHtml(r.course_code) + " \u2014 " + VA.escapeHtml(r.course_title) + "</td>" +
         "<td>" + VA.escapeHtml(r.requested_by_name || "\u2014") + "</td>" +
-        "<td>" + VA.escapeHtml(r.reason) + "</td>" +
+        "<td>" + VA.escapeHtml(r.reason) + (r.is_late ? ' <span class="pill warn" title="Sent late: approving it takes the penalty from the teacher\'s next payslip">Late' +
+          (r.late_penalty ? ": Rs. " + Number(r.late_penalty).toLocaleString() + " penalty" : "") + "</span>" : "") + "</td>" +
         "<td>" + r.present_count + " marked present</td>" +
         '<td class="row-actions"></td>';
       const cell = tr.querySelector(".row-actions");

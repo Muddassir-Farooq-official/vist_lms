@@ -11,6 +11,7 @@
 - **Warnings**: formal warnings; decide the action on a third warning.
 - **Reports**: print or download reports.
 - **Staff attendance**: arrivals, departures, late and early marks.
+- **Attendance checks**: changes to class registers that may favour a student, and registers teachers sent late with the penalty taken on their payslip. Mark a change checked, or waive a penalty with a reason.
 - **Hostel** and **Fixed assets**: read the hostel and asset records.
 - **Activity log**: everything done in the system.
 - **Calendar** and **Post an announcement**.

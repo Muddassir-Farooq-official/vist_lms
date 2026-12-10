@@ -1,0 +1,15 @@
+{% extends base_template %}
+{% block allowed_roles %}{{ allowed_roles }}{% endblock %}
+{% block title %}Attendance checks{% endblock %}
+{% block page_title %}Attendance checks{% endblock %}
+{% block page_subtitle %}<div class="content-subtitle">Changes to class registers that may favour a student, and registers teachers sent late (with the penalty taken on their payslip).</div>{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/activities.css?v={{ app_version() }}" />{% endblock %}
+
+{% block content %}
+<p class="dash-alert error" id="ck-error" role="alert" hidden></p>
+<div id="ck-root" aria-live="polite"><p class="empty-state">Loading…</p></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/attendance-checks.js?v={{ app_version() }}"></script>
+{% endblock %}

@@ -123,6 +123,8 @@ class CorrectionRequestOut(BaseModel):
     decision_note: str | None
     created_at: datetime
     decided_at: datetime | None
+    is_late: bool = False
+    late_penalty: float | None = None          # Rs. the teacher will lose once approved (when late and a penalty is set)
 
 
 class MyAttendanceRecordOut(BaseModel):
@@ -137,3 +139,5 @@ class AttendanceConfigOut(BaseModel):
     eligibility_threshold: float
     fine_threshold: float
     drop_threshold: float
+    late_after_days: int = 0                   # a register sent this many days after the class is late (0 = never)
+    late_penalty: float = 0                    # Rs. per class marked late

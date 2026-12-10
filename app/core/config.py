@@ -319,6 +319,8 @@ class Settings(BaseSettings):
     # exempt and can mark anytime, but must supply a note when marking
     # outside this window (see AttendanceService.mark_session).
     attendance_marking_window_minutes: int = 30          # after the class ENDS (app/attendance/window.py)
+    attendance_late_after_days: int = 2                  # a class's attendance sent this many days after the class is LATE (0 = never)
+    attendance_late_penalty: float = 200.0               # Rs. per class marked late, taken on the teacher's next payslip (0 = no penalty)
     missed_class_alerts: int = 1                    # 1 = tell the administration when a teacher who checked in did not take a class
 
     # Payroll from staff attendance (editable in Settings). A day's pay = basic salary / working days of the run.

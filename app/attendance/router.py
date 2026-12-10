@@ -312,6 +312,8 @@ async def attendance_config(
         eligibility_threshold=settings.attendance_eligibility_threshold_percent,
         fine_threshold=settings.attendance_fine_threshold_percent,
         drop_threshold=settings.attendance_drop_threshold_percent,
+        late_after_days=int(settings.attendance_late_after_days or 0),
+        late_penalty=float(settings.attendance_late_penalty or 0),
     )
 
 
@@ -426,6 +428,7 @@ async def _to_request_out(db, req) -> CorrectionRequestOut:
         session_date=class_session.session_date, start_time=class_session.start_time, requested_by_name=requester,
         reason=req.reason, status=req.status, present_count=len(req.present_student_ids),
         decision_note=req.decision_note, created_at=req.created_at, decided_at=req.decided_at,
+        is_late=bool(req.is_late), late_penalty=float(settings.attendance_late_penalty or 0) if req.is_late and settings.attendance_late_penalty else None,
     )
 
 
@@ -609,3 +612,41 @@ async def shortfalls_waiting_count(current_user: CurrentUser = Depends(require_p
     n = (await db.execute(select(func.count()).select_from(AttendanceShortfall)
                           .where(AttendanceShortfall.status == ShortfallStatus.AWAITING_DECISION.value))).scalar_one()
     return {"waiting": int(n)}
+
+
+# ------------------------------------------------------------------------------------------------ checks (principal + admin)
+class _CheckIn(_BaseModel):
+    note: str | None = _Field(default=None, max_length=300)
+
+
+class _WaiveIn(_BaseModel):
+    reason: str = _Field(min_length=5, max_length=300)
+
+
+@router.get("/checks", summary="Suspicious changes to registers and late-attendance penalties (principal and administration)")
+async def attendance_checks(show: str = "open", current_user: CurrentUser = Depends(require_permission(Permissions.ATTENDANCE_INTEGRITY)),
+                            db=Depends(get_db)) -> dict:
+    from app.attendance import integrity
+
+    out = await integrity.flags(db, open_only=show != "all")
+    out["penalties"] = await integrity.penalties(db)
+    out["settings"] = {"late_after_days": int(settings.attendance_late_after_days or 0), "late_penalty": float(settings.attendance_late_penalty or 0)}
+    return out
+
+
+@router.post("/checks/flags/{flag_id}/checked", summary="Mark a suspicious change as checked, with a note")
+async def attendance_flag_checked(flag_id: uuid.UUID, payload: _CheckIn, current_user: CurrentUser = Depends(require_permission(Permissions.ATTENDANCE_INTEGRITY)),
+                                  db=Depends(get_db)) -> dict:
+    from app.attendance.integrity import check_flag
+
+    f = await check_flag(db, flag_id, actor_id=current_user.id, note=payload.note)
+    return {"id": f.id, "checked_at": f.checked_at}
+
+
+@router.post("/checks/penalties/{penalty_id}/waive", summary="Waive a late-attendance penalty, with the reason")
+async def attendance_penalty_waive(penalty_id: uuid.UUID, payload: _WaiveIn,
+                                   current_user: CurrentUser = Depends(require_permission(Permissions.ATTENDANCE_INTEGRITY)), db=Depends(get_db)) -> dict:
+    from app.attendance.integrity import waive
+
+    p = await waive(db, penalty_id, actor_id=current_user.id, reason=payload.reason)
+    return {"id": p.id, "waived_at": p.waived_at}
