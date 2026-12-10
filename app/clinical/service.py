@@ -366,7 +366,7 @@ class ClinicalService:
 
         members = {s["id"] for s in await self.group_students(r.group_id)}
         locked = await locked_ids(self.session, members)
-        n = 0
+        n, changed = 0, []
         for x in entries:
             sid, status = uuid.UUID(str(x["student_id"])), str(x["status"]).upper()
             if sid not in members:
@@ -380,9 +380,15 @@ class ClinicalService:
             if row is None:
                 self.session.add(ClinicalAttendance(rotation_id=r.id, student_id=sid, day=day, status=status, marked_by=user.id))
             else:
+                if row.status != status:
+                    changed.append(f"{sid}:{row.status}->{status}")
                 row.status, row.marked_by, row.marked_at = status, user.id, datetime.now(timezone.utc)
             n += 1
         await self.session.flush()
+        from app.audit.service import AuditService
+
+        await AuditService(self.session).log(actor_user_id=user.id, action="clinical.attendance_marked", entity_type="clinical_rotation", entity_id=r.id,
+                                             metadata={"day": str(day), "marked": n, "changed": changed[:50]})
         return {"marked": n}
 
     async def to_sign(self, rotation_id: uuid.UUID, user, *, manager: bool) -> list[dict]:
@@ -396,7 +402,8 @@ class ClinicalService:
                  "note": e.note, "status": e.status, "reject_note": e.reject_note} for e, k, s in rows]
 
     async def sign(self, entry_id: uuid.UUID, *, approve: bool, note: str | None, user, manager: bool) -> dict:
-        e = await self.session.get(LogEntry, entry_id)
+        e = (await self.session.execute(select(LogEntry).where(LogEntry.id == entry_id).with_for_update()
+                                        .execution_options(populate_existing=True))).scalar_one_or_none()
         if e is None:
             raise ResourceNotFoundError("Entry not found.")
         await self._own_rotation(e.rotation_id, user, manager=manager)
@@ -407,6 +414,11 @@ class ClinicalService:
         e.status = "SIGNED" if approve else "REJECTED"
         e.decided_by, e.decided_at, e.reject_note = user.id, datetime.now(timezone.utc), None if approve else note.strip()[:300]
         await self.session.flush()
+        from app.audit.service import AuditService
+
+        await AuditService(self.session).log(actor_user_id=user.id, action="clinical.logbook_" + ("signed" if approve else "rejected"),
+                                             entity_type="clinical_log_entry", entity_id=e.id,
+                                             metadata={"student": str(e.student_id), "times": e.times, "note": e.reject_note})
         return {"status": e.status}
 
     # ------------------------------------------------------------------ the student

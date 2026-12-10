@@ -282,9 +282,19 @@ class ObeService:
         return out
 
     # ------------------------------------------------------------------ question-part marks
+    async def _assessment_of(self, offering_id: uuid.UUID, assessment_id: uuid.UUID) -> None:
+        """The assessment must belong to this class (the route only checks the teacher teaches offering_id)."""
+        from app.academics.models import OfferingAssessment
+
+        oa = await self.session.get(OfferingAssessment, assessment_id)
+        if oa is None or oa.course_offering_id != offering_id:
+            raise ResourceNotFoundError("That assessment is not part of this class.")
+
     async def part_marks(self, offering_id: uuid.UUID, assessment_id: uuid.UUID) -> dict:
         from app.academics.models import Enrollment, EnrollmentStatus
         from app.students.models import Student
+
+        await self._assessment_of(offering_id, assessment_id)
 
         items = (await self.session.execute(select(AssessmentItem).where(AssessmentItem.offering_assessment_id == assessment_id,
                                                                          AssessmentItem.label.is_not(None)).order_by(AssessmentItem.position))).scalars().all()
@@ -299,6 +309,7 @@ class ObeService:
     async def save_part_marks(self, offering_id: uuid.UUID, assessment_id: uuid.UUID, entries: list[dict], *, actor_id: uuid.UUID) -> dict:
         from app.academics.models import Enrollment
 
+        await self._assessment_of(offering_id, assessment_id)
         items = {i.id: i for i in (await self.session.execute(select(AssessmentItem).where(AssessmentItem.offering_assessment_id == assessment_id,
                                                                                            AssessmentItem.label.is_not(None)))).scalars()}
         enr = set((await self.session.execute(select(Enrollment.id).where(Enrollment.course_offering_id == offering_id))).scalars())
@@ -321,6 +332,10 @@ class ObeService:
                 row.obtained, row.entered_by, row.entered_at = v, actor_id, datetime.now(timezone.utc)
             n += 1
         await self.session.flush()
+        from app.audit.service import AuditService
+
+        await AuditService(self.session).log(actor_user_id=actor_id, action="obe.part_marks_saved", entity_type="course_offering", entity_id=offering_id,
+                                             metadata={"assessment": str(assessment_id), "marks": n})
         return {"saved": n}
 
     # ------------------------------------------------------------------ attainment

@@ -117,6 +117,14 @@ async def test_rotation_attendance_logbook_and_letter(app_client, admin_user, db
     assert (await _ok(await app_client.post(f"{C}/logbook/{e2}/sign", json={"approve": False, "note": "Not observed"})))["status"] == "REJECTED"
     assert (await app_client.post(f"{C}/logbook/{e1}/sign", json={"approve": False, "note": "changed mind"})).status_code == 422
 
+    # every mark and sign-off is in the audit log
+    from sqlalchemy import select as _sel
+
+    from app.audit.models import AuditLog
+
+    acts = {a for (a,) in (await db_session.execute(_sel(AuditLog.action).where(AuditLog.action.like("clinical.%")))).all()}
+    assert {"clinical.attendance_marked", "clinical.logbook_signed", "clinical.logbook_rejected"} <= acts
+
     # the other supervisor cannot sign group A's entries
     await _first_login(app_client, "bushra.mayo", other["temporary_password"])
     assert (await app_client.post(f"{C}/supervise/{r1}/attendance", json={"day": str(today), "entries": marks})).status_code == 403

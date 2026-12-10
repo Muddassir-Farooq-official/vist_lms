@@ -91,7 +91,9 @@ class AlumniService:
                                                   "note": e.result_note} for e, s in rows]}
 
     async def _draft(self, list_id: uuid.UUID) -> GraduationList:
-        g = await self.session.get(GraduationList, list_id)
+        # locked: two "Confirm" clicks at once would graduate the list twice (the second marking everyone "skipped")
+        g = (await self.session.execute(select(GraduationList).where(GraduationList.id == list_id).with_for_update()
+                                        .execution_options(populate_existing=True))).scalar_one_or_none()
         if g is None:
             raise ResourceNotFoundError("List not found.")
         if g.status != "DRAFT":
