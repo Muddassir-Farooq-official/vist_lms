@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -46,9 +46,14 @@ async def _certificate_pdf(result: dict) -> Response:
 
 
 @public_router.get("/verify/{code}", summary="Check a certificate or ID card by its code (public)")
-async def verify_json(code: str, db=Depends(get_db)) -> dict:
+async def verify_json(code: str, request: Request, db=Depends(get_db)) -> dict:
+    from app.core.net import client_ip
+    from app.records.service import verify_allowed, verify_missed
+
+    await verify_allowed(client_ip(request))
     result = await RecordsService(db).verify(code[:20])
     if result is None:
+        await verify_missed(client_ip(request))
         raise ResourceNotFoundError("No certificate or card has this code.")
     return result
 

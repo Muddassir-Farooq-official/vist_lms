@@ -1250,9 +1250,13 @@ async def manual_pdf(portal: str | None = None, current_user=Depends(_current_us
 @app.get("/verify/{code}", include_in_schema=False)
 async def verify_certificate_page(code: str, request: Request, db=Depends(get_db)):
     """Public: anyone holding a certificate or ID card can check it is genuine (the QR code points here)."""
-    from app.records.service import RecordsService
+    from app.core.net import client_ip
+    from app.records.service import RecordsService, verify_allowed, verify_missed
 
+    await verify_allowed(client_ip(request))
     result = await RecordsService(db).verify(code[:20])
+    if result is None:
+        await verify_missed(client_ip(request))
     response = templates.TemplateResponse(request, "verify.html", {"result": result, "code": code[:20], "app_name": settings.app_name},
                                           status_code=200 if result else 404)
     response.headers["Cache-Control"] = "no-store"

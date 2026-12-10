@@ -103,6 +103,12 @@ class AuthRepository:
         now = datetime.now(timezone.utc)
         for token in (await self.session.execute(stmt)).scalars():
             token.revoked_at = now
+        # Access tokens are stateless and live up to jwt_access_token_expire_minutes: remember the moment so every one
+        # issued before it is refused too (a stolen session ends now, not 15 minutes later). The caller's own session,
+        # when spared, is given a fresh access token straight after (app/auth/router.py change_password).
+        from app.core.dependencies import revoke_access_tokens
+
+        await revoke_access_tokens(user_id)
 
     async def revoke_token(self, token: RefreshToken, *, replaced_by_id: uuid.UUID | None = None) -> None:
         token.revoked_at = datetime.now(timezone.utc)

@@ -33,6 +33,18 @@ class AuthTokens:
     expires_in_minutes: int
 
 
+_DUMMY: list[str] = []
+
+
+def _dummy_hash() -> str:
+    """A real Argon2 hash of a random password, made once: checking against it costs what a real check costs."""
+    if not _DUMMY:
+        import secrets as _secrets
+
+        _DUMMY.append(hash_password(_secrets.token_urlsafe(16)))
+    return _DUMMY[0]
+
+
 class AuthService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -55,6 +67,8 @@ class AuthService:
         per_ip = int(await redis.get(f"ratelimit:login:{username}:{ip or 'unknown'}") or 0)
         if per_ip >= settings.rate_limit_login_per_minute:
             raise RateLimitedError("Too many wrong passwords. Please wait a minute and try again.")
+        if ip and int(await redis.get(f"ratelimit:login:ip:{ip}") or 0) >= int(getattr(settings, "rate_limit_login_failures_per_ip_per_hour", 100) or 100):
+            raise RateLimitedError("Too many wrong passwords from this network. Please wait a while and try again.")
         total = int(await redis.get(f"ratelimit:login:global:{username}") or 0)
         if total >= settings.rate_limit_login_per_username_per_hour and not await self._known_place(username, ip):
             raise RateLimitedError("Too many wrong passwords for this account from different places. Try again later, "
@@ -81,6 +95,10 @@ class AuthService:
         k2 = f"ratelimit:login:global:{username}"
         if await redis.incr(k2) == 1:
             await redis.expire(k2, 3600)
+        if ip:                                   # many usernames tried from one address (password spraying)
+            k3 = f"ratelimit:login:ip:{ip}"
+            if await redis.incr(k3) == 1:
+                await redis.expire(k3, 3600)
 
     async def _clear_failures(self, *, username: str, ip: str | None) -> None:
         await get_redis().delete(f"ratelimit:login:{username}:{ip or 'unknown'}")
@@ -135,7 +153,9 @@ class AuthService:
         # confirm a username exists and is deactivated without ever
         # having the right password, which is exactly the information
         # leak this ordering avoids.
-        password_ok = bool(user) and verify_password(password, user.password_hash)
+        # an unknown username takes as long as a known one (a hash is checked either way), so timing never tells which exist
+        password_ok = verify_password(password, user.password_hash if user else _dummy_hash())
+        password_ok = password_ok and bool(user)
 
         success = password_ok and bool(user) and user.is_active
         if success:

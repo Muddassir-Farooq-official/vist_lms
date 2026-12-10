@@ -59,7 +59,34 @@ async def _fresh_account(db: AsyncSession, user_id: str) -> tuple | None:
         return None
     roles, perms, extra = await effective(db, uid)
     must_verify = not (row[2] and row[3]) and await email_gate_on(db)
-    return bool(row[0]), bool(row[1]), roles, perms, must_verify, extra
+    return bool(row[0]), bool(row[1]), roles, perms, must_verify, extra, await _revoked_before(str(uid))
+
+
+REVOKED_KEY = "auth:revoked_before:{}"
+
+
+async def revoke_access_tokens(user_id) -> None:
+    """Every access token of this person issued before now stops working (password changed or reset, account switched
+    off, rights taken away, signed out everywhere). Kept in Redis as long as an access token can live. Never raises."""
+    import logging
+
+    try:
+        from app.core.redis import get_redis
+
+        await get_redis().set(REVOKED_KEY.format(user_id), str(int(time.time())), ex=int(settings.jwt_access_token_expire_minutes) * 60 + 120)
+    except Exception as exc:  # noqa: BLE001 - Redis down: the refresh tokens are still revoked in the database
+        logging.getLogger(__name__).warning("revoke_access_tokens_failed: %s", str(exc)[:200])
+    forget_session(user_id)
+
+
+async def _revoked_before(user_id: str) -> int:
+    try:
+        from app.core.redis import get_redis
+
+        v = await get_redis().get(REVOKED_KEY.format(user_id))
+        return int(v) if v else 0
+    except Exception:  # noqa: BLE001 - Redis down: rely on the database checks
+        return 0
 
 
 def forget_session(user_id) -> None:
@@ -102,7 +129,9 @@ async def _decode_current_user(
         if len(_session_ok) > 5000:
             _session_ok.clear()
         _session_ok[user_id] = cached
-    _, _, must_change, roles, perms, must_verify, extra = cached
+    _, _, must_change, roles, perms, must_verify, extra, revoked_before = cached
+    if revoked_before and int(payload.get("iat") or 0) < revoked_before:
+        raise AuthenticationError("You were signed out (the password was changed or the account was updated). Please sign in again.")
 
     viewer = payload.get("va")
     return CurrentUser(
