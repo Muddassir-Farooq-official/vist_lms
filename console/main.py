@@ -36,6 +36,17 @@ class InstituteIn(BaseModel):
     billing_notes: str | None = Field(default=None, max_length=1000)
     notes: str | None = Field(default=None, max_length=2000)
 
+class BroadcastIn(BaseModel):
+    who: str = Field(pattern="^(ALL|PLANS|CHOSEN)$")
+    plans: list[str] = []
+    institute_ids: list[int] = []
+    message: str = Field(min_length=3, max_length=300)
+    audience: str = Field(pattern="^(ADMINS|EVERYONE)$")
+    days: int = Field(default=3, ge=1, le=60)
+    tone: str = Field(default="blue", pattern="^(blue|green|orange|red|purple|teal|ink|yellow)$")
+    notify_admins: bool = True
+
+
 class NoticeIn(BaseModel):
     institute_ids: list[int] = Field(min_length=1, max_length=200)
     messages: dict[str, str] = {}
@@ -393,6 +404,34 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
             raise HTTPException(404, str(e)) from e
         except service.InstituteError as e:
             raise HTTPException(502, f"The institute did not answer: {e} Try again in a few minutes.") from e
+
+    @app.get("/api/broadcasts")
+    async def broadcasts_state() -> dict:
+        from console import broadcast
+
+        plans = db.all("SELECT code, name FROM plans ORDER BY name")
+        for p in plans:
+            p["institutes"] = db.one("SELECT count(*) AS n FROM institutes WHERE plan_code = ?", p["code"])["n"]
+        return {"broadcasts": broadcast.listing(db), "plans": plans,
+                "institutes": db.all("SELECT id, name, plan_code FROM institutes ORDER BY name")}
+
+    @app.post("/api/broadcasts", status_code=201)
+    async def broadcasts_send(body: BroadcastIn) -> dict:
+        from console import broadcast
+
+        try:
+            return await broadcast.send(db, body.model_dump())
+        except broadcast.BroadcastError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/api/broadcasts/{bid}/remove")
+    async def broadcasts_remove(bid: int) -> dict:
+        from console import broadcast
+
+        try:
+            return await broadcast.take_down(db, bid)
+        except broadcast.BroadcastError as e:
+            raise HTTPException(404, str(e)) from e
 
     @app.get("/usage", response_class=HTMLResponse)
     async def usage_page(request: Request):

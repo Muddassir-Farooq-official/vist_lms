@@ -1,10 +1,30 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="head">
-  <div><h1>Payment notices</h1><p class="muted">A bar at the top of an institute's portal that nobody can close, and (ticked) a box once after each sign-in. A different message for management, staff, students and parents. Leave a group empty and they see nothing.</p></div>
+  <div><h1>Notices</h1><p class="muted">A message to many institutes at once (maintenance tonight, a new feature, a holiday), and payment notices.</p></div>
 </section>
 <section class="card">
-  <h2>Place a notice</h2>
+  <h2>Message to institutes</h2>
+  <p class="muted small">A bar at the top of their portal for the days you choose (they can close it), and a notification to their administrators.</p>
+  <form id="bc-form" class="stack">
+    <div class="cols">
+      <label>Who gets it<select name="who" id="bc-who"><option value="ALL">Every institute</option><option value="PLANS">Institutes on chosen plans</option><option value="CHOSEN">Chosen institutes</option></select></label>
+      <label>Shown to<select name="audience"><option value="ADMINS">Administrators</option><option value="EVERYONE">Everyone who signs in</option></select></label>
+      <label>For how many days<input type="number" name="days" min="1" max="60" value="3" /></label>
+      <label>Colour<select name="tone"><option value="blue">Blue</option><option value="green">Green</option><option value="orange">Orange</option><option value="red">Red</option><option value="purple">Purple</option></select></label>
+    </div>
+    <div class="mods" id="bc-plans" hidden></div>
+    <div class="mods" id="bc-insts" hidden></div>
+    <label>Message<textarea name="message" rows="3" maxlength="300" required placeholder="e.g. The portal will be down for maintenance tonight from 11 PM to 11:30 PM."></textarea></label>
+    <label class="check"><input type="checkbox" name="notify_admins" checked /> Also send their administrators a notification</label>
+    <p class="alert bad" id="bc-err" hidden></p>
+    <div class="row-end"><span class="muted small" id="bc-count"></span><button type="submit" class="primary">Send</button></div>
+  </form>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Message</th><th>Sent to</th><th>Sent</th><th></th></tr></thead><tbody id="bc-body"></tbody></table></div>
+</section>
+<section class="card">
+  <h2>Payment notice</h2>
+  <p class="muted small">A bar at the top that nobody can close, and (ticked) a box once after each sign-in. A different message for management, staff, students and parents. Leave a group empty and they see nothing.</p>
   <form id="nt-form" class="stack">
     <fieldset><legend>Institutes</legend>
       <div class="mods" id="nt-insts"></div>
@@ -32,7 +52,7 @@
   </form>
 </section>
 <section class="card">
-  <h2>Notices</h2>
+  <h2>Payment notices</h2>
   <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Who sees it</th><th>Status</th><th>Invoice</th><th>Placed</th><th></th></tr></thead>
     <tbody id="nt-body"></tbody></table></div>
 </section>

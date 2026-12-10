@@ -1084,4 +1084,54 @@
       catch (err) { toast(err.message); b.disabled = false; }
     });
   }
+
+  // ================================================================ one message to many institutes (Notices page)
+  if (page === "notices") {
+    let B = null;
+    function bcCount() {
+      const f = $("#bc-form"), who = f.who.value;
+      $("#bc-plans").hidden = who !== "PLANS"; $("#bc-insts").hidden = who !== "CHOSEN";
+      let n = B.institutes.length;
+      if (who === "PLANS") { const ps = $$("#bc-plans input:checked").map(function (x) { return x.value; }); n = B.institutes.filter(function (i) { return ps.indexOf(i.plan_code || "") >= 0; }).length; }
+      if (who === "CHOSEN") n = $$("#bc-insts input:checked").length;
+      $("#bc-count").textContent = n + " institute" + (n === 1 ? "" : "s");
+    }
+    async function bcDraw() {
+      B = await api("GET", "/api/broadcasts");
+      if (!$("#bc-plans").children.length) {
+        $("#bc-plans").innerHTML = B.plans.map(function (p) { return '<label class="check"><input type="checkbox" value="' + esc(p.code) + '"> <span>' + esc(p.name) + "<small>" + p.institutes + " institute" + (p.institutes === 1 ? "" : "s") + "</small></span></label>"; }).join("") || '<p class="muted">No plans yet.</p>';
+        $("#bc-insts").innerHTML = B.institutes.map(function (i) { return '<label class="check"><input type="checkbox" value="' + i.id + '"> <span>' + esc(i.name) + "</span></label>"; }).join("");
+      }
+      bcCount();
+      $("#bc-body").innerHTML = B.broadcasts.map(function (b) {
+        const ok = b.results.filter(function (r) { return r.ok; }), bad = b.results.filter(function (r) { return !r.ok; });
+        const live = ok.some(function (r) { return !r.removed; });
+        return "<tr><td>" + esc(b.message) + "<small>" + (b.audience === "EVERYONE" ? "Everyone" : "Administrators") + " · " + b.days + " day" + (b.days === 1 ? "" : "s") + "</small></td><td>" +
+          ok.length + " of " + b.results.length + (bad.length ? '<small class="bad-text">Not reached: ' + esc(bad.map(function (r) { return r.name; }).join(", ")) + "</small>" : "") +
+          (b.removed_at ? "<small>Taken down " + esc(day(b.removed_at)) + "</small>" : "") + "</td><td>" + esc(day(b.created_at)) + "</td><td>" +
+          (live && !b.removed_at ? '<button type="button" class="ghost danger" data-bc-down="' + b.id + '">Take down everywhere</button>' : "") + "</td></tr>";
+      }).join("") || '<tr><td colspan="4" class="muted">Nothing sent yet.</td></tr>';
+    }
+    bcDraw();
+    $("#bc-form").addEventListener("change", bcCount);
+    $("#bc-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#bc-err").hidden = true;
+      const f = e.target, btn = e.submitter; if (btn) btn.disabled = true;
+      const body = { who: f.who.value, audience: f.audience.value, days: Number(f.days.value), tone: f.tone.value, message: f.message.value, notify_admins: f.notify_admins.checked,
+        plans: $$("#bc-plans input:checked").map(function (x) { return x.value; }), institute_ids: $$("#bc-insts input:checked").map(function (x) { return Number(x.value); }) };
+      try {
+        const r = await api("POST", "/api/broadcasts", body);
+        const ok = r.results.filter(function (x) { return x.ok; }).length;
+        toast("Sent to " + ok + " of " + r.results.length + " institutes.");
+        f.message.value = ""; await bcDraw();
+      } catch (err) { $("#bc-err").textContent = err.message; $("#bc-err").hidden = false; }
+      if (btn) btn.disabled = false;
+    });
+    $("#bc-body").addEventListener("click", async function (e) {
+      const x = e.target.closest("[data-bc-down]"); if (!x) return;
+      x.disabled = true;
+      try { const r = await api("POST", "/api/broadcasts/" + x.getAttribute("data-bc-down") + "/remove"); toast(r.removed_at ? "Taken down everywhere." : "Some institutes did not answer; try again later."); await bcDraw(); }
+      catch (err) { toast(err.message); x.disabled = false; }
+    });
+  }
 })();

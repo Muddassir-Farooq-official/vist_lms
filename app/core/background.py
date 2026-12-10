@@ -82,6 +82,9 @@ async def send_due(session: AsyncSession, *, time_budget: float = 20) -> dict:
     from app.reports.monthly import send_on_the_first
 
     await send_on_the_first(session)                                     # the 1st from 8 AM: last month's report is ready; never raises
+    from app.core.whats_new import whats_new_round
+
+    await whats_new_round(session)                                       # after an update: tell the administrators and principal what changed, once per version; never raises
     from app.activities.reminders import daily_round as activity_round
 
     await activity_round(session)                                        # activity records: evidence missing / proposal undecided, once per activity; never raises
