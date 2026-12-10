@@ -171,7 +171,7 @@ class InventoryService:
     async def receive_from_purchase(self, order_id: uuid.UUID, lines: list[dict], *, actor_id: uuid.UUID) -> list[StockMovement]:
         from app.purchasing.models import PurchaseItem, PurchaseOrder, PurchaseStatus
 
-        order = await self.session.get(PurchaseOrder, order_id)
+        order = (await self.session.execute(select(PurchaseOrder).where(PurchaseOrder.id == order_id).with_for_update())).scalar_one_or_none()
         if order is None:
             raise ResourceNotFoundError("Purchase order not found.")
         if order.status not in (PurchaseStatus.RECEIVED, PurchaseStatus.PAID):
@@ -181,7 +181,8 @@ class InventoryService:
         ref = f"PO-{order.created_at.year}-{order.serial_no:05d}"
         made = []
         for line in lines:
-            pi = await self.session.get(PurchaseItem, line["purchase_item_id"])
+            # locked, as the asset register locks it: the same line can't be put into stock (or registered) twice at once
+            pi = (await self.session.execute(select(PurchaseItem).where(PurchaseItem.id == line["purchase_item_id"]).with_for_update())).scalar_one_or_none()
             if pi is None or pi.order_id != order.id:
                 raise BusinessRuleViolationError("That line does not belong to this purchase order.")
             got = _d(pi.received_quantity if pi.received_quantity is not None else pi.quantity)
@@ -296,6 +297,10 @@ class InventoryService:
         return m
 
     # ------------------------------------------------------------------ back in: returns
+    async def _movement_locked(self, movement_id: uuid.UUID) -> StockMovement | None:
+        return (await self.session.execute(select(StockMovement).where(StockMovement.id == movement_id).with_for_update()
+                                           .execution_options(populate_existing=True))).scalar_one_or_none()
+
     async def _returned(self, issue_id: uuid.UUID) -> Decimal:
         total = (await self.session.execute(select(func.coalesce(func.sum(StockMovement.quantity), 0)).where(StockMovement.issue_id == issue_id))).scalar_one()
         return _d(total)
@@ -316,7 +321,7 @@ class InventoryService:
 
     async def return_items(self, issue_id: uuid.UUID, quantity, *, reason: str | None, actor_id: uuid.UUID, refund: bool = False,
                            refund_method: str | None = None, refund_reference: str | None = None) -> StockMovement:
-        issue = await self.session.get(StockMovement, issue_id)
+        issue = await self._movement_locked(issue_id)            # two returns of the same issue at once wait for each other
         if issue is None or issue.kind != MovementKind.ISSUED:
             raise BusinessRuleViolationError("Choose the issue the items are coming back from.")
         if await self._is_reversed(issue.id):
@@ -411,7 +416,7 @@ class InventoryService:
         reason = (reason or "").strip()
         if len(reason) < 5:
             raise BusinessRuleViolationError("Say why this is being reversed.")
-        m = await self.session.get(StockMovement, movement_id)
+        m = await self._movement_locked(movement_id)              # so it can't be reversed twice at once
         if m is None:
             raise ResourceNotFoundError("Stock movement not found.")
         if m.kind == MovementKind.REVERSED:
