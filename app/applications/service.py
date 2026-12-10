@@ -235,14 +235,17 @@ class ApplicationService:
         return key
 
     # ------------------------------------------------------------------ reading
-    async def get(self, application_id: uuid.UUID) -> Application:
-        app = await self.session.get(Application, application_id)
+    async def get(self, application_id: uuid.UUID, *, lock: bool = False) -> Application:
+        # lock=True for decisions: two admins approving at once would grant the leave twice; a withdraw racing an approval
+        app = ((await self.session.execute(select(Application).where(Application.id == application_id).with_for_update()
+                                          .execution_options(populate_existing=True))).scalar_one_or_none() if lock
+               else await self.session.get(Application, application_id))
         if app is None:
             raise ResourceNotFoundError("Application not found.")
         return app
 
-    async def _visible(self, application_id: uuid.UUID, user_id: uuid.UUID, is_admin: bool) -> Application:
-        app = await self.get(application_id)
+    async def _visible(self, application_id: uuid.UUID, user_id: uuid.UUID, is_admin: bool, *, lock: bool = False) -> Application:
+        app = await self.get(application_id, lock=lock)
         if not is_admin and app.applicant_user_id != user_id:
             raise ResourceNotFoundError("Application not found.")          # other people's applications simply are not there
         return app
@@ -391,7 +394,7 @@ class ApplicationService:
         return att
 
     async def withdraw(self, application_id: uuid.UUID, *, user_id: uuid.UUID) -> Application:
-        app = await self._visible(application_id, user_id, False)
+        app = await self._visible(application_id, user_id, False, lock=True)
         if app.status not in OPEN_STATUSES:
             raise BusinessRuleViolationError("Only an application that is still waiting can be withdrawn.")
         app.status, app.decided_at, app.decision_note = ApplicationStatus.WITHDRAWN, _now(), "Withdrawn by the applicant."
@@ -402,7 +405,7 @@ class ApplicationService:
 
     # ------------------------------------------------------------------ the administration decides
     async def review(self, application_id: uuid.UUID, *, admin_id: uuid.UUID, action: str, note: str | None) -> Application:
-        app = await self.get(application_id)
+        app = await self.get(application_id, lock=True)
         from app.core.controls import refuse_self
 
         refuse_self(admin_id, app.applicant_user_id, "This is your own application, so another administrator must review it.")
@@ -425,6 +428,8 @@ class ApplicationService:
             await self._notify_applicant(app, "More information needed", f"{note} \u00b7 On \u201c{app.subject}\u201d \u00b7 {ref}")
         elif action in ("APPROVE", "REJECT"):
             approved = action == "APPROVE"
+            if approved and app.status == ApplicationStatus.APPROVED:          # a second approval would grant the leave twice
+                raise BusinessRuleViolationError("This application is already approved.")
             app.status = ApplicationStatus.APPROVED if approved else ApplicationStatus.REJECTED
             app.reviewed_at = app.reviewed_at or _now()
             app.decided_at, app.decided_by, app.decision_note = _now(), admin_id, note
