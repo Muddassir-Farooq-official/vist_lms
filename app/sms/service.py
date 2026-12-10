@@ -93,14 +93,16 @@ class SmsService:
         self.session = session
 
     # ---------------------------------------------------------------- queueing
-    async def _same_recently(self, number: str | None, body: str) -> bool:
-        """The same text already queued or sent to this number in the last few minutes."""
+    async def _same_recently(self, number: str | None, body: str, student_id: uuid.UUID | None = None) -> bool:
+        """The same text already queued or sent to this number (about the same student) in the last few minutes.
+        Per student: siblings who share a parent's number each get their own message, even when the words are the same."""
         norm = normalize_pk_mobile(number)
         if not norm:
             return False
         since = datetime.now(timezone.utc) - timedelta(minutes=SAME_WITHIN_MINUTES)
         rows = (await self.session.execute(select(SmsMessage.to_number).where(
             SmsMessage.body == _clip(body), SmsMessage.created_at >= since,
+            SmsMessage.student_id == student_id if student_id is not None else SmsMessage.student_id.is_(None),
             SmsMessage.status.in_((SmsStatus.QUEUED, SmsStatus.SENT))))).scalars().all()
         return any(normalize_pk_mobile(n) == norm for n in rows)
 
@@ -135,7 +137,7 @@ class SmsService:
             if norm in seen and norm is not None:
                 continue                                  # student and guardian share a phone: one message
             seen.add(norm)
-            if await self._same_recently(number, text):
+            if await self._same_recently(number, text, student_id):
                 continue
             self.session.add(SmsMessage(to_number=(number or "")[:20], recipient=who, body=_clip(text), event=event, student_id=student_id,
                                         attachment=attachment, status=SmsStatus.QUEUED if norm else SmsStatus.SKIPPED,
@@ -156,7 +158,7 @@ class SmsService:
         if g is None or not g.contact_no:
             return 0
         norm = normalize_pk_mobile(g.contact_no)
-        if await self._same_recently(g.contact_no, body):
+        if await self._same_recently(g.contact_no, body, student_id):
             return 0
         self.session.add(SmsMessage(to_number=g.contact_no[:20], recipient="GUARDIAN", body=_clip(body), event=event, student_id=student_id,
                                     attachment=attachment, status=SmsStatus.QUEUED if norm else SmsStatus.SKIPPED,

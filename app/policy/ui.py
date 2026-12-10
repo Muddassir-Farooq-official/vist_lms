@@ -189,7 +189,8 @@ UI: dict[str, dict] = {
     "sms_to_guardian": {"section": "SMS messages", "label": "Also send each message to the guardian", "control": "switch"},
     "sms_quiet_from_hour": {"section": "SMS messages", "label": "Quiet time starts at (hour, 0-23)", "control": "number"},
     "sms_quiet_to_hour": {"section": "SMS messages", "label": "Quiet time ends at (hour, 0-23)", "control": "number"},
-    "sms_daily_limit": {"section": "SMS messages", "label": "Most messages a day (0 = no limit)", "control": "number"},
+    "sms_daily_limit": {"section": "SMS messages", "label": "Most messages a day", "control": "optional",
+                        "after": "messages", "off": "No limit", "on": "Limit it"},
     # ---------------------------------------------------------------- other
     "notify_sound_tone": {"section": "Notifications", "sub": "Sound in the portal", "label": "Tone for a new notification", "control": "choice", "preview": "sound",
                           "choices": [[0, "Off (no sound)"], [1, "Soft chime"], [2, "Bell"], [3, "Marimba"], [4, "Digital beep"], [5, "Phone ring (long, about 5 s)"], [6, "Melody (long, about 4 s)"]]},
