@@ -149,3 +149,6 @@ li.link { cursor: pointer; }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
 .key.k1 { background: var(--brand); } .key.k2 { background: var(--gold); } .key.kbad { background: var(--bad); }
 .risks { margin: 0; padding-left: 16px; color: var(--bad); font-size: .85rem; }
+.notice-prev { margin: 8px 0; padding: 12px 16px; } .notice-prev h3 { margin: 0 0 6px; }
+.bad-text { color: var(--bad) !important; }
+.mods label.check span small { display: block; color: var(--muted); font-weight: 400; }

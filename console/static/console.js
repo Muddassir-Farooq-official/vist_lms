@@ -950,4 +950,88 @@
         "Growing about " + d.growth_per_month_pct + "% of the disk a month" + (d.full_in_days != null ? "; at this pace it would be full in about " + d.full_in_days + " days." : "; not filling up.");
     })();
   }
+
+  // ================================================================ payment notices
+  if (page === "institute") {
+    const a = $("#in-notice"); if (a) a.href = "/notices?institute=" + encodeURIComponent(document.body.getAttribute("data-id"));
+  }
+  if (page === "notices") {
+    let M = null;
+    const want = new URLSearchParams(location.search).get("institute");
+    const ST = { SHOWING: ["bad", "Showing"], WAITING: ["warn", "Starts " ], ENDED: ["none", "Ended"], REMOVED: ["none", "Taken down"] };
+    const chosen = function () { return $$("#nt-insts input:checked").map(function (x) { return Number(x.value); }); };
+    function drawInvoices() {
+      const ids = chosen();
+      const one = ids.length === 1 ? M.institutes.find(function (i) { return i.id === ids[0]; }) : null;
+      $("#nt-inv").innerHTML = one && one.open_invoice ? '<option value="' + one.open_invoice.id + '">' + esc(one.open_invoice.number) + " · " + esc(amt(one.open_invoice.left)) + " · due " + esc(day(one.open_invoice.due_on)) + "</option><option value=\"\">No invoice</option>"
+        : '<option value="">' + (ids.length > 1 ? "Each institute's oldest unpaid invoice" : "No unpaid invoice") + "</option>";
+    }
+    function useTemplate(key) {
+      const t = M.templates.find(function (x) { return x.key === key; }); if (!t) return;
+      Object.keys(M.groups).forEach(function (g) { $("#nt-m-" + g).value = t.messages[g] || ""; });
+      $("#nt-form").tone.value = t.tone;
+    }
+    function body() {
+      const f = $("#nt-form"), b = { institute_ids: chosen(), messages: {}, tone: f.tone.value, popup: f.popup.checked, invoice_button: f.invoice_button.checked,
+        remove_when_paid: f.remove_when_paid.checked, notify: f.notify.checked, starts_on: f.starts_on.value || null, ends_on: f.ends_on.value || null,
+        stop_on: f.stop_on.value || null, invoice_id: f.invoice_id.value ? Number(f.invoice_id.value) : null };
+      Object.keys(M.groups).forEach(function (g) { b.messages[g] = $("#nt-m-" + g).value; });
+      return b;
+    }
+    async function draw() {
+      M = await api("GET", "/api/notices");
+      cur = M.currency || "Rs";
+      if (!$("#nt-insts").children.length) {
+        $("#nt-insts").innerHTML = M.institutes.map(function (i) {
+          return '<label class="check"><input type="checkbox" value="' + i.id + '"' + (String(i.id) === want || (!want && M.institutes.length === 1) ? " checked" : "") + "> <span>" + esc(i.name) +
+            "<small>" + (i.open_invoice ? esc(i.open_invoice.number) + " · " + esc(amt(i.open_invoice.left)) + (i.open_invoice.state === "OVERDUE" ? " · overdue" : " · due " + esc(day(i.open_invoice.due_on))) : "No unpaid invoice") + "</small></span></label>";
+        }).join("") || '<p class="muted">No institutes yet.</p>';
+        $("#nt-tpl").innerHTML = '<option value="">Choose…</option>' + M.templates.map(function (t) { return '<option value="' + esc(t.key) + '">' + esc(t.name) + "</option>"; }).join("");
+        $("#nt-msgs").innerHTML = Object.keys(M.groups).map(function (g) {
+          return '<label>' + esc(M.groups[g]) + '<textarea id="nt-m-' + g + '" rows="6" maxlength="400" placeholder="Empty: they see nothing"></textarea></label>';
+        }).join("");
+        drawInvoices();
+      }
+      $("#nt-body").innerHTML = M.notices.map(function (n) {
+        const st = ST[n.status] || ["none", n.status];
+        return "<tr><td><b>" + esc(n.institute) + "</b></td><td>" + Object.keys(n.messages).map(function (g) { return '<span class="pill none" title="' + esc(n.messages[g]) + '">' + esc(M.groups[g].split(" (")[0]) + "</span>"; }).join(" ") +
+          (n.popup ? '<small>bar + box at sign-in</small>' : "<small>bar only</small>") + "</td>" +
+          '<td><span class="pill ' + st[0] + '">' + esc(st[1]) + (n.status === "WAITING" ? esc(day(n.starts_on)) : "") + "</span>" + (n.ends_on && n.status === "SHOWING" ? "<small>until " + esc(day(n.ends_on)) + "</small>" : "") +
+          (n.removed_why ? "<small>" + esc(n.removed_why) + "</small>" : "") + (n.remove_error && !n.removed_at ? '<small class="bad-text">' + esc(n.remove_error) + "</small>" : "") + "</td>" +
+          "<td>" + (n.invoice_number ? esc(n.invoice_number) + "<small>" + (n.remove_when_paid ? "down by itself when paid" : "") + "</small>" : "—") + "</td>" +
+          "<td>" + esc(day(n.created_at)) + "</td><td>" + (n.status !== "REMOVED" ? '<button type="button" class="ghost danger" data-down="' + n.id + '">Take down</button>' : "") + "</td></tr>";
+      }).join("") || '<tr><td colspan="6" class="muted">No notices yet.</td></tr>';
+    }
+    draw();
+    $("#nt-insts").addEventListener("change", drawInvoices);
+    $("#nt-tpl").addEventListener("change", function (e) { useTemplate(e.target.value); });
+    $("#nt-prev").addEventListener("click", async function () {
+      $("#nt-err").hidden = true;
+      try {
+        const r = await api("POST", "/api/notices/preview", body());
+        $("#nt-preview").innerHTML = r.previews.map(function (p) {
+          return '<div class="card notice-prev"><h3>' + esc(p.name) + (p.invoice ? ' <span class="muted small">' + esc(p.invoice.number) + "</span>" : "") + "</h3>" +
+            (p.problem ? '<p class="alert bad">' + esc(p.problem) + "</p>" : "") +
+            Object.keys(p.messages).map(function (g) { return '<p class="small"><b>' + esc(M.groups[g].split(" (")[0]) + ":</b> " + esc(p.messages[g]) + ' <span class="muted">(' + p.messages[g].length + ")</span></p>"; }).join("") + "</div>";
+        }).join("");
+      } catch (err) { $("#nt-err").textContent = err.message; $("#nt-err").hidden = false; }
+    });
+    $("#nt-form").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("#nt-err").hidden = true;
+      const b = e.submitter; if (b) b.disabled = true;
+      try {
+        const r = await api("POST", "/api/notices", body());
+        toast("Placed on " + r.placed.length + " institute" + (r.placed.length === 1 ? "" : "s") + "." + (r.failed.length ? " Not placed: " + r.failed.map(function (f) { return f.name + " (" + f.error + ")"; }).join("; ") : ""));
+        $("#nt-preview").innerHTML = "";
+        await draw();
+      } catch (err) { $("#nt-err").textContent = err.message; $("#nt-err").hidden = false; }
+      if (b) b.disabled = false;
+    });
+    $("#nt-body").addEventListener("click", async function (e) {
+      const x = e.target.closest("[data-down]"); if (!x) return;
+      x.disabled = true;
+      try { await api("POST", "/api/notices/" + x.getAttribute("data-down") + "/remove"); toast("Taken down."); await draw(); }
+      catch (err) { toast(err.message); x.disabled = false; }
+    });
+  }
 })();

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="head">
+  <div><h1>Payment notices</h1><p class="muted">A bar at the top of an institute's portal that nobody can close, and (ticked) a box once after each sign-in. A different message for management, staff, students and parents. Leave a group empty and they see nothing.</p></div>
+</section>
+<section class="card">
+  <h2>Place a notice</h2>
+  <form id="nt-form" class="stack">
+    <fieldset><legend>Institutes</legend>
+      <div class="mods" id="nt-insts"></div>
+      <p class="muted small">With more than one, each institute's own oldest unpaid invoice fills in {invoice}, {amount} and {due_date}.</p>
+    </fieldset>
+    <div class="cols">
+      <label>Ready-made wording<select id="nt-tpl"></select></label>
+      <label>Colour<select name="tone"><option value="red">Red</option><option value="orange">Orange</option><option value="yellow">Yellow</option><option value="blue">Blue</option></select></label>
+      <label id="nt-inv-wrap">Invoice<select name="invoice_id" id="nt-inv"></select></label>
+    </div>
+    <div class="cols" id="nt-msgs"></div>
+    <p class="muted small">You can use {institute}, {invoice}, {amount} (what is still to pay), {due_date}, {stop_date} (the read-only date below, or the licence end + grace days) and {contact} (who to contact, from the licence). At most 300 letters once filled in.</p>
+    <div class="cols">
+      <label>Show from<input type="date" name="starts_on" /></label>
+      <label>Until (the last day; empty = until taken down)<input type="date" name="ends_on" /></label>
+      <label>Read-only date for {stop_date} (optional)<input type="date" name="stop_on" /></label>
+    </div>
+    <label class="check"><input type="checkbox" name="popup" checked /> Also open it as a box once after each sign-in (the bar stays)</label>
+    <label class="check"><input type="checkbox" name="invoice_button" checked /> A "View invoice" button for administrators</label>
+    <label class="check"><input type="checkbox" name="remove_when_paid" checked /> Take it down by itself when the invoice is paid in full</label>
+    <label class="check"><input type="checkbox" name="notify" checked /> Also send management a notification</label>
+    <p class="alert bad" id="nt-err" hidden></p>
+    <div id="nt-preview"></div>
+    <div class="row-end"><button type="button" class="ghost" id="nt-prev">Preview</button><button type="submit" class="primary">Place the notice</button></div>
+  </form>
+</section>
+<section class="card">
+  <h2>Notices</h2>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Who sees it</th><th>Status</th><th>Invoice</th><th>Placed</th><th></th></tr></thead>
+    <tbody id="nt-body"></tbody></table></div>
+</section>
+{% endblock %}

@@ -36,6 +36,19 @@ class InstituteIn(BaseModel):
     billing_notes: str | None = Field(default=None, max_length=1000)
     notes: str | None = Field(default=None, max_length=2000)
 
+class NoticeIn(BaseModel):
+    institute_ids: list[int] = Field(min_length=1, max_length=200)
+    messages: dict[str, str] = {}
+    tone: str = Field(default="red", pattern="^(red|orange|yellow|blue)$")
+    popup: bool = True
+    starts_on: str | None = Field(default=None, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    ends_on: str | None = Field(default=None, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    stop_on: str | None = Field(default=None, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    invoice_id: int | None = None
+    invoice_button: bool = True
+    remove_when_paid: bool = True
+    notify: bool = True
+
 class RemoveIn(BaseModel):
     confirm: str
 
@@ -340,6 +353,47 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
     async def server_page(request: Request):
         return page("server.html", request)
 
+    @app.get("/notices", response_class=HTMLResponse)
+    async def notices_page(request: Request):
+        return page("notices.html", request)
+
+    @app.get("/api/notices")
+    async def notices_state(institute_id: int | None = None) -> dict:
+        from console import notices
+
+        insts = db.all("SELECT id, name, slug FROM institutes ORDER BY name")
+        for i in insts:
+            inv = notices.open_invoice(db, i["id"])
+            i["open_invoice"] = {"id": inv["id"], "number": inv["number"], "left": inv["left"], "due_on": inv["due_on"], "state": inv["state"]} if inv else None
+        return {"notices": notices.listing(db, institute_id), "institutes": insts, "groups": notices.GROUPS, "templates": notices.TEMPLATES,
+                "currency": billing.company(db)["currency"]}
+
+    @app.post("/api/notices/preview")
+    async def notices_preview(body: NoticeIn) -> dict:
+        from console import notices
+
+        return {"previews": notices.preview(db, body.institute_ids, body.messages, body.invoice_id, body.stop_on)}
+
+    @app.post("/api/notices", status_code=201)
+    async def notices_place(body: NoticeIn) -> dict:
+        from console import notices
+
+        try:
+            return await notices.place(db, body.model_dump())
+        except notices.NoticeError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/api/notices/{notice_id}/remove")
+    async def notices_remove(notice_id: int) -> dict:
+        from console import notices
+
+        try:
+            return await notices.take_down(db, notice_id)
+        except notices.NoticeError as e:
+            raise HTTPException(404, str(e)) from e
+        except service.InstituteError as e:
+            raise HTTPException(502, f"The institute did not answer: {e} Try again in a few minutes.") from e
+
     @app.get("/business", response_class=HTMLResponse)
     async def business_page(request: Request):
         return page("business.html", request)
@@ -584,7 +638,12 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
                 except service.InstituteError as e:
                     extended["error"] = f"{e} It will be sent again every few minutes until it arrives."
         await service.push_billing(db, inst, force=True)
-        return {"invoice": billing.invoice(db, inv_id), "licence": extended}
+        taken = 0
+        if inv["status"] == "PAID":
+            from console import notices
+
+            taken = await notices.after_payment(db, inv_id)
+        return {"invoice": billing.invoice(db, inv_id), "licence": extended, "notices_removed": taken}
 
     @app.post("/api/payments/{payment_id}/undo")
     async def undo(payment_id: int) -> dict:
