@@ -177,7 +177,10 @@ def save_uploaded_file(
 def get_file_path(storage_key: str | None) -> Path | None:
     if not storage_key:
         return None
-    path = Path(settings.storage_local_path) / storage_key
+    root = Path(settings.storage_local_path).resolve()
+    path = (root / storage_key).resolve()
+    if root != path and root not in path.parents:        # a key is always made here, but never serve outside the folder
+        return None
     return path if path.exists() else None
 
 

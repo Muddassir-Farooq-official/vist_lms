@@ -147,6 +147,7 @@ class Settings(BaseSettings):
     # than the per-IP limit (a real user retrying a forgotten password
     # a few times shouldn't get locked out) but caps the AGGREGATE.
     rate_limit_login_per_username_per_hour: int = 20
+    rate_limit_login_failures_per_ip_per_hour: int = 100     # wrong passwords from one address, any username (a campus shares one address)
     rate_limit_import_per_hour: int = 10
 
     # Fee payments — VIST has applied for 1LINK 1Bill biller API access

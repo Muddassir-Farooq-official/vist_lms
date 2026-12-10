@@ -523,3 +523,30 @@ class RecordsService:
         base = f"/api/v1/{'students' if owner_type == 'STUDENT' else 'employees'}/{owner_id}"
         return {"photo": {"name": p.photo_original_name, "url": base + "/photo"} if p.photo_storage_key else None,
                 "certificate": {"name": p.certificate_original_name, "url": base + "/certificate"} if p.certificate_storage_key else None}
+
+# ------------------------------------------------------------------ the public check: wrong codes per address
+VERIFY_MISSES_PER_HOUR = 30
+
+
+async def verify_allowed(ip: str | None) -> None:
+    """Raises after too many wrong codes from one address in an hour (someone guessing codes). Right codes never count."""
+    from app.core.exceptions import RateLimitedError
+    from app.core.redis import get_redis
+
+    try:
+        n = int(await get_redis().get(f"ratelimit:verify:{ip or 'unknown'}") or 0)
+    except Exception:  # noqa: BLE001 - Redis down: the 10-character random codes are still unguessable
+        return
+    if n >= VERIFY_MISSES_PER_HOUR:
+        raise RateLimitedError("Too many codes checked from here. Please try again in an hour.")
+
+
+async def verify_missed(ip: str | None) -> None:
+    from app.core.redis import get_redis
+
+    try:
+        r, key = get_redis(), f"ratelimit:verify:{ip or 'unknown'}"
+        if await r.incr(key) == 1:
+            await r.expire(key, 3600)
+    except Exception:  # noqa: BLE001
+        pass
