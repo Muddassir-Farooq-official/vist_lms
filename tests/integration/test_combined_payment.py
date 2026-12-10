@@ -19,7 +19,10 @@ async def _fee(client, code, name, amount):
     assert (await client.post(f"{FE}/structures/{s.json()['id']}/activate")).status_code == 200
 
 
-async def test_one_old_challan_paid_tuition_clinical_and_retention(app_client, admin_user, db_session):
+async def test_one_old_challan_paid_tuition_clinical_and_retention(app_client, admin_user, db_session, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "fee_payment_max_backdate_days", 3650)     # the fixed dates below grow older every day
     sid, _ = await _create_and_activate_student(app_client, cnic="78201-0000001-1")
     await _login_admin(app_client)
     for code, name, amount in (("TUI", "Tuition Fee", 50000), ("CLN", "Clinical Fee", 8000), ("RET", "Retention Fee", 2000)):
