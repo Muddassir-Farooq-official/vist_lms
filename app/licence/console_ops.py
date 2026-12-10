@@ -336,11 +336,15 @@ async def place_notice(body: NoticeIn, db=Depends(get_db)) -> dict:
     if body.notify and "management" in msgs and start <= datetime.now(timezone.utc) + timedelta(minutes=1):
         from app.auth.models import Role, User, UserRole
 
-        users = (await db.execute(select(User).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
-                                  .where(Role.code.in_(MANAGEMENT), User.is_active.is_(True)).distinct())).scalars().all()
-        for u in users:
-            await create_notification(db, user_id=u.id, category=NotificationCategory.GENERAL, title="Notice from your portal provider",
-                                      message=msgs["management"], link=f"/api/v1/licence/invoices/{int(body.invoice_id)}" if body.invoice_id else None)
+        rows = (await db.execute(select(User.id, Role.code).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
+                                 .where(Role.code.in_(MANAGEMENT), User.is_active.is_(True)))).all()
+        people: dict = {}
+        for uid, code in rows:
+            people.setdefault(uid, set()).add(code)
+        for uid, codes in people.items():
+            link = f"/api/v1/licence/invoices/{int(body.invoice_id)}" if body.invoice_id and "ADMIN" in codes else None   # the invoice page is the administrators'
+            await create_notification(db, user_id=uid, category=NotificationCategory.GENERAL, title="Notice from your portal provider",
+                                      message=msgs["management"], link=link)
             told += 1
     await _audit(db, "owner.notice_placed", None, {"notice": nid, "groups": sorted(msgs), "popup": body.popup,
                                                    "starts_on": body.starts_on, "ends_on": body.ends_on, "invoice_id": body.invoice_id})
