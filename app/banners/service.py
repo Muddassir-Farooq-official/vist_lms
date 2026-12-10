@@ -21,6 +21,8 @@ ROLE_LABELS = {
 STAFF_ROLES = ["TEACHER", "HOD", "PRINCIPAL", "ACCOUNTS_OFFICER", "LIBRARIAN", "EXAM_CONTROLLER", "HOSTEL_WARDEN", "SECURITY_GUARD", "STAFF"]
 MAX_PEOPLE = 3000
 MAX_SHOWN = 3
+OWNER_TAG = "[owner"                 # bars from the owner console ("[owner] " messages, "[owner-notice:...]" payment notices):
+                                     # not listed, changed or deleted here; only the console takes them down
 
 
 def clean_url(url: str | None) -> str | None:
@@ -111,8 +113,14 @@ class BannerService:
         bars = [b for b in bars if self._live(b, now)]
         if not bars:
             return []
-        closed = set((await self.session.execute(select(TopBannerSeen.banner_id).where(
-            TopBannerSeen.user_id == user_id, TopBannerSeen.dismissed_at.is_not(None), TopBannerSeen.banner_id.in_([b.id for b in bars])))).scalars().all())
+        seen = {r.banner_id: r for r in (await self.session.execute(select(TopBannerSeen).where(
+            TopBannerSeen.user_id == user_id, TopBannerSeen.banner_id.in_([b.id for b in bars])))).scalars().all()}
+        closed = {k for k, r in seen.items() if r.dismissed_at is not None}
+        signed_in = None
+        if any(b.popup for b in bars):
+            from app.auth.models import User
+
+            signed_in = (await self.session.execute(select(User.last_login_at).where(User.id == user_id))).scalar_one_or_none()
         student = await self._student_of(user_id) if "STUDENT" in roles else None
         children = []
         if "PARENT" in roles and any((b.audience or {}).get("include_parents") for b in bars):
@@ -127,9 +135,11 @@ class BannerService:
         for b in bars:
             if b.id in closed and b.dismissible and can_close:
                 continue
-            if self._matches(b, user_id, roles, student, children):
+            if self._matches(b, user_id, roles, student, children) and not any(o["message"] == b.message for o in out):   # one bar per message
+                popped = (seen.get(b.id).popup_at if b.id in seen else None)
                 out.append({"id": str(b.id), "message": b.message, "button_label": b.button_label if b.button_url else None, "button_url": b.button_url,
-                            "new_tab": b.new_tab, "tone": b.tone, "dismissible": b.dismissible and can_close})
+                            "new_tab": b.new_tab, "tone": b.tone, "dismissible": b.dismissible and can_close,
+                            "popup": bool(b.popup and (popped is None or (signed_in is not None and popped < signed_in)))})
             if len(out) >= MAX_SHOWN:
                 break
         return out
@@ -147,6 +157,17 @@ class BannerService:
             row.clicked_at = row.clicked_at or now
         else:
             row.dismissed_at = now
+        await self.session.flush()
+
+    async def popup_closed(self, banner_id, user_id) -> None:
+        """The pop-up was closed: not shown again until the next sign-in."""
+        if await self.session.get(TopBanner, banner_id) is None:
+            raise ResourceNotFoundError("That bar no longer exists.")
+        row = await self.session.get(TopBannerSeen, (banner_id, user_id))
+        if row is None:
+            row = TopBannerSeen(banner_id=banner_id, user_id=user_id)
+            self.session.add(row)
+        row.popup_at = datetime.now(timezone.utc)
         await self.session.flush()
 
     async def clicked(self, banner_id, user_id) -> None:
@@ -246,13 +267,14 @@ class BannerService:
 
     async def listing(self) -> list[dict]:
         now = datetime.now(timezone.utc)
-        bars = (await self.session.execute(select(TopBanner).order_by(TopBanner.is_active.desc(), TopBanner.position, TopBanner.created_at.desc()))).scalars().all()
+        bars = (await self.session.execute(select(TopBanner).where(~TopBanner.name.startswith(OWNER_TAG))
+                                           .order_by(TopBanner.is_active.desc(), TopBanner.position, TopBanner.created_at.desc()))).scalars().all()
         stats = await self._stats([b.id for b in bars])
         return [await self._out(b, now, stats) for b in bars]
 
     async def get(self, banner_id: uuid.UUID) -> TopBanner:
         b = await self.session.get(TopBanner, banner_id)
-        if b is None:
+        if b is None or b.name.startswith(OWNER_TAG):
             raise ResourceNotFoundError("That bar was not found.")
         return b
 

@@ -4659,3 +4659,9 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 #tm-form > * { min-width: 0; }
 .tm-apply { grid-column: 1 / -1; display: flex; gap: 8px; align-items: flex-start; }
 .tm-apply small { display: block; }
+
+/* the owner console's payment notice, once after each sign-in (admin-common.js showTopBars) */
+.notice-pop .modal-body { border-top: 6px solid #b42318; }
+.notice-pop.tone-orange .modal-body { border-top-color: #c2410c; } .notice-pop.tone-yellow .modal-body { border-top-color: #ca8a04; }
+.notice-pop.tone-blue .modal-body { border-top-color: #1d4ed8; }
+.notice-pop-text { font-size: 1.02rem; line-height: 1.55; white-space: pre-line; margin: 8px 0 16px; }

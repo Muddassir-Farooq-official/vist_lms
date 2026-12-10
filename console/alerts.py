@@ -236,6 +236,12 @@ async def billing_round(db: DB, public_url: str = "", today=None, only: int | No
                 pass
         if await service.push_billing(db, inst, notify=notify, today=today):
             pushed += 1
+    try:
+        from console import notices
+
+        await notices.retry_paid(db)                      # payment notices whose invoice was paid while the institute was away
+    except Exception as e:                               # noqa: BLE001 - never stop the round
+        db.log("notice.retry_failed", f"{type(e).__name__}: {e}"[:300])
     return {"invoices_made": made, "reminders": reminded, "billing_sent": pushed}
 
 

@@ -7,6 +7,8 @@
 /internal/console/activity             GET   recent sign-ins, failed sign-ins, who is active, the latest activity-log lines
 /internal/console/messages             GET   the owner's messages shown here (top bars);  POST  a new one;
 /internal/console/messages/{id}        DELETE  take one down
+/internal/console/notices              GET   the owner's payment notices;  POST  a new one (a bar per group, optional pop-up)
+/internal/console/notices/{id}         DELETE  take one down (every group's bar)
 /internal/console/exports              POST  prepare the complete package (database + uploaded files + restore guide, one ZIP)
 /internal/console/exports/{id}         GET   how that is going;  /download  the file itself (streams; 1 hour)
 
@@ -221,6 +223,145 @@ async def remove_message(banner_id: uuid.UUID, db=Depends(get_db)) -> dict:
     b.ends_at = datetime.now(timezone.utc)
     await _audit(db, "owner.message_removed", b.id)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------- payment notices (a bar per group + a pop-up at sign-in)
+NOTICE_TAG = "[owner-notice:"            # name: "[owner-notice:<notice id>] <group>"
+MANAGEMENT = ["ADMIN", "PRINCIPAL", "HOD"]
+GROUPS = {"management": "Management (administrators, principal, HODs)", "staff": "Every other staff portal",
+          "students": "Students", "parents": "Parents"}
+
+
+class NoticeIn(BaseModel):
+    messages: dict[str, str] = Field(description="group -> its message: management, staff, students, parents")
+    tone: str = Field(default="red", pattern="^(red|orange|yellow|blue)$")
+    popup: bool = True
+    starts_on: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    ends_on: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    invoice_id: int | None = None                       # the owner's invoice: administrators get a "View invoice" button
+    notify: bool = True                                 # a notification to the management too
+
+
+async def _staff_roles(db) -> list[str]:
+    from app.auth.models import Role
+
+    codes = (await db.execute(select(Role.code))).scalars().all()
+    return sorted({c for c in codes if c not in MANAGEMENT + ["STUDENT", "PARENT"]} | {"TEACHER", "STAFF"})
+
+
+def _day(v: str | None, *, end: bool = False):
+    if not v:
+        return None
+    from datetime import date as _date
+    from zoneinfo import ZoneInfo
+
+    from app.core.config import settings
+
+    try:
+        d = _date.fromisoformat(v)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Choose a real date.") from None
+    if end:
+        d = d + timedelta(days=1)                       # to the end of that day, the institute's time
+    return datetime(d.year, d.month, d.day, tzinfo=ZoneInfo(settings.institute_timezone))
+
+
+def _notice_id(b) -> str | None:
+    n = b.name or ""
+    return n[len(NOTICE_TAG):].split("]", 1)[0] if n.startswith(NOTICE_TAG) else None
+
+
+@ops.get("/notices")
+async def notices(db=Depends(get_db)) -> dict:
+    from app.banners.models import TopBanner, TopBannerSeen
+
+    now = datetime.now(timezone.utc)
+    bars = (await db.execute(select(TopBanner).where(TopBanner.name.startswith(NOTICE_TAG)).order_by(TopBanner.created_at.desc())
+                             .limit(200))).scalars().all()
+    seen = dict((await db.execute(select(TopBannerSeen.banner_id, func.count()).where(
+        TopBannerSeen.banner_id.in_([b.id for b in bars] or [uuid.uuid4()]), TopBannerSeen.popup_at.is_not(None))
+        .group_by(TopBannerSeen.banner_id))).all())
+    out: dict = {}
+    for b in bars:
+        nid = _notice_id(b)
+        group = (b.name.split("] ", 1) + [""])[1]
+        n = out.setdefault(nid, {"id": nid, "created_at": b.created_at, "starts_at": b.starts_at, "ends_at": b.ends_at, "popup": b.popup,
+                                 "tone": b.tone, "messages": {}, "opened_by": 0,
+                                 "status": "SHOWING" if b.is_active and (b.starts_at is None or b.starts_at <= now) and (b.ends_at is None or b.ends_at > now)
+                                 else ("WAITING" if b.is_active and b.starts_at and b.starts_at > now else "ENDED")})
+        if group == "admins":
+            n["messages"]["management"] = b.message
+        elif group != "principal-hod":
+            n["messages"][group] = b.message
+        n["opened_by"] += seen.get(b.id, 0)
+    return {"notices": list(out.values())[:30], "groups": GROUPS}
+
+
+@ops.post("/notices", status_code=201)
+async def place_notice(body: NoticeIn, db=Depends(get_db)) -> dict:
+    from app.banners.models import TopBanner
+    from app.notifications.models import NotificationCategory
+    from app.notifications.service import create_notification
+
+    msgs = {g: (m or "").strip() for g, m in body.messages.items() if g in GROUPS and (m or "").strip()}
+    if not msgs:
+        raise HTTPException(status_code=422, detail="Write a message for at least one group.")
+    for g, m in msgs.items():
+        if not 5 <= len(m) <= 300:
+            raise HTTPException(status_code=422, detail=f"The message for {GROUPS[g].lower()} must be 5 to 300 letters.")
+    start = _day(body.starts_on) or datetime.now(timezone.utc)
+    end = _day(body.ends_on, end=True)
+    if end is not None and end <= start:
+        raise HTTPException(status_code=422, detail="The last day must be on or after the first day.")
+    nid = uuid.uuid4().hex[:12]
+    staff = await _staff_roles(db)
+    plan = []                                            # (group name, roles, message, button)
+    if "management" in msgs:
+        button = ("View invoice", f"/api/v1/licence/invoices/{int(body.invoice_id)}") if body.invoice_id else (None, None)
+        plan.append(("admins", ["ADMIN"], msgs["management"], button))
+        plan.append(("principal-hod", ["PRINCIPAL", "HOD"], msgs["management"], (None, None)))   # the invoice page is for administrators
+    if "staff" in msgs:
+        plan.append(("staff", staff, msgs["staff"], (None, None)))
+    if "students" in msgs:
+        plan.append(("students", ["STUDENT"], msgs["students"], (None, None)))
+    if "parents" in msgs:
+        plan.append(("parents", ["PARENT"], msgs["parents"], (None, None)))
+    for group, roles, message, (label, url) in plan:
+        db.add(TopBanner(name=f"{NOTICE_TAG}{nid}] {group}", message=message, tone=body.tone, audience={"roles": roles},
+                         button_label=label, button_url=url, new_tab=True, starts_at=start, ends_at=end, is_active=True,
+                         dismissible=False, popup=body.popup, position=-2))
+    await db.flush()
+    told = 0
+    if body.notify and "management" in msgs and start <= datetime.now(timezone.utc) + timedelta(minutes=1):
+        from app.auth.models import Role, User, UserRole
+
+        users = (await db.execute(select(User).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
+                                  .where(Role.code.in_(MANAGEMENT), User.is_active.is_(True)).distinct())).scalars().all()
+        for u in users:
+            await create_notification(db, user_id=u.id, category=NotificationCategory.GENERAL, title="Notice from your portal provider",
+                                      message=msgs["management"], link=f"/api/v1/licence/invoices/{int(body.invoice_id)}" if body.invoice_id else None)
+            told += 1
+    await _audit(db, "owner.notice_placed", None, {"notice": nid, "groups": sorted(msgs), "popup": body.popup,
+                                                   "starts_on": body.starts_on, "ends_on": body.ends_on, "invoice_id": body.invoice_id})
+    return {"id": nid, "bars": len(plan), "told": told}
+
+
+@ops.delete("/notices/{notice_id}")
+async def remove_notice(notice_id: str, db=Depends(get_db)) -> dict:
+    from app.banners.models import TopBanner
+
+    if not notice_id.isalnum() or len(notice_id) > 32:
+        raise HTTPException(status_code=404, detail="No such notice.")
+    bars = (await db.execute(select(TopBanner).where(TopBanner.name.startswith(f"{NOTICE_TAG}{notice_id}]")))).scalars().all()
+    if not bars:
+        return {"ok": True, "removed": 0}               # already gone (e.g. the institute was restored from a backup)
+    now = datetime.now(timezone.utc)
+    for b in bars:
+        if b.is_active:
+            b.is_active = False
+            b.ends_at = min(b.ends_at, now) if b.ends_at else now
+    await _audit(db, "owner.notice_removed", None, {"notice": notice_id})
+    return {"ok": True, "removed": len(bars)}
 
 
 # ---------------------------------------------------------------------- the complete package (sites.sh jobs: EXPORT_FULL)

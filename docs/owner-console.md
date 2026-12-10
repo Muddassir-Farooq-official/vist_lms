@@ -11,6 +11,12 @@ One private website for **you only**, to see and run every institute on the serv
   put one institute back on its previous version, or hold one (e.g. during exams). A failing update is put back by itself.
 - **Control:** per institute: set an administrator's password, download a complete backup package, restart or switch
   it off and on, see its recent errors, send its people a message, and see who signed in. **Server:** the whole server.
+- **Notices:** a payment notice on one or many institutes' portals: a bar at the top that nobody can close and, ticked,
+  a box once after each sign-in. A different message for management (administrators, principal, HODs), every other
+  staff portal, students and parents; leave a group empty and they see nothing. Ready-made wordings fill in the invoice,
+  amount, due date and read-only date; administrators get a **View invoice** button. Choose when it starts and ends,
+  take it down from the list, or let it come down by itself when the invoice is paid in full. The institute's
+  administrators cannot remove it under Top bars.
 - **Support:** problems your institutes' administrators report (System → Support in their portal), with screenshots.
   You are alerted for each new report or reply; you answer in the console and they are notified.
 - **Videos:** how-to videos for every institute (unlisted YouTube links). Each institute's admins choose who sees each one.

@@ -1095,6 +1095,28 @@ window.VistAdmin = (function () {
       if (a) record(a.getAttribute("data-bar"), "click");
       if (x) { record(x.getAttribute("data-close"), "dismiss"); x.closest(".topbar").remove(); if (!holder.children.length) holder.remove(); }
     });
+    // a notice that also opens as a box once after each sign-in (the owner console's payment notices); the bar stays
+    const pops = r.body.filter(function (b) { return b.popup; });
+    (async function popOne(i) {
+      const b = pops[i];
+      if (!b) return;
+      const d = document.createElement("dialog");
+      d.className = "modal notice-pop tone-" + b.tone;
+      d.setAttribute("aria-labelledby", "notice-pop-title");
+      d.innerHTML = '<div class="modal-body"><h2 id="notice-pop-title">Important notice</h2><p class="notice-pop-text">' + escapeHtml(b.message) + "</p>" +
+        '<div class="form-actions">' + (b.button_url ? '<a class="role-btn secondary-btn" href="' + escapeHtml(b.button_url) + '"' + (b.new_tab ? ' target="_blank" rel="noopener noreferrer"' : "") +
+        ">" + escapeHtml(b.button_label || "Open") + "</a>" : "") + '<button type="button" class="role-btn" data-pop-ok>OK, I understand</button></div></div>';
+      document.body.appendChild(d);
+      const done = function () {
+        if (d.open) d.close(); d.remove();
+        if (!me.viewing_as_by) { try { fetch("/api/v1/banners/" + encodeURIComponent(b.id) + "/popup-closed", { method: "POST", credentials: "same-origin", keepalive: true }); } catch (e) { /* ignore */ } }
+        popOne(i + 1);
+      };
+      d.querySelector("[data-pop-ok]").addEventListener("click", done);
+      d.addEventListener("cancel", function (e) { e.preventDefault(); done(); });
+      d.showModal();
+      d.querySelector("[data-pop-ok]").focus();
+    })(0);
   }
 
   // The institute's licence (owner console, app/licence): modules switched off by the plan leave the menus, and a bar says

@@ -44,6 +44,13 @@ async def banner_click(banner_id: uuid.UUID, current_user: CurrentUser = Depends
     return Response(status_code=204)
 
 
+@router.post("/{banner_id}/popup-closed", status_code=204, summary="I closed this bar's pop-up (shown again after my next sign-in)")
+async def banner_popup_closed(banner_id: uuid.UUID, current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> Response:
+    if not getattr(current_user, "viewing_as_by", None):
+        await BannerService(db).popup_closed(banner_id, current_user.id)
+    return Response(status_code=204)
+
+
 @router.post("/{banner_id}/dismiss", status_code=204, summary="Close this bar for me (only bars that allow it)")
 async def banner_dismiss(banner_id: uuid.UUID, current_user: CurrentUser = Depends(get_current_user), db=Depends(get_db)) -> Response:
     await BannerService(db).dismissed(banner_id, current_user.id, current_user.roles)
