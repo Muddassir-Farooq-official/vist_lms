@@ -125,7 +125,8 @@ Then check that the copy on Drive can really be restored:
 bash scripts/server/backup.sh verify
 ```
 
-This should print `Verify OK: … readable (N tables with data)`.
+This should print `Verify OK: … restored into an empty database (N tables with data; M users, schema …)`.
+The check really restores the copy: into a throwaway database server with no network, deleted afterwards.
 
 ### 2c. Every night at 2:30 AM Pakistan time
 
@@ -164,7 +165,7 @@ If the time zone is `Asia/Karachi`:
   - If no backup has run for 36 hours, it warns too.
 - **Log:** `backups/backup.log`.
 
-Once a month, run `bash scripts/server/backup.sh verify` to check that the backups can still be opened.
+Once a month, run `bash scripts/server/backup.sh verify` to check that the newest backup can really be restored.
 
 ### Restoring (only if the database is lost)
 
@@ -176,8 +177,14 @@ Ask for help before restoring. The outline is:
    docker run --rm -v /root/.config/rclone:/config/rclone -v $PWD/backups:/backups rclone/rclone:1.68 copy vistbackup:daily/<file>.dump /backups/
    ```
 
-2. Restore it into an **empty** database with `pg_restore --no-owner -d <url> backups/<file>.dump`.
-3. Unpack `vist-files-….tar.gz` into `var/`.
+2. Restore it into an **empty** database with `pg_restore --no-owner --no-privileges -d <url> backups/<file>.dump`.
+3. Copy the uploaded files back from `files/current` on the remote:
+
+   ```bash
+   docker run --rm -v /root/.config/rclone:/config/rclone -v $PWD/var/storage:/storage rclone/rclone:1.68 copy vistbackup:files/current /storage
+   ```
+
+   A file that was changed or deleted in the last 30 days is still in `files/changed/<date>/` if you need the older version.
 
 ---
 
