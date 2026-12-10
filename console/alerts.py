@@ -237,6 +237,12 @@ async def billing_round(db: DB, public_url: str = "", today=None, only: int | No
         if await service.push_billing(db, inst, notify=notify, today=today):
             pushed += 1
     try:
+        from console import usage
+
+        await usage.round_once(db)                       # how each institute uses its portal, about once an hour each
+    except Exception as e:                               # noqa: BLE001 - never stop the round
+        db.log("usage.failed", f"{type(e).__name__}: {e}"[:300])
+    try:
         from console import notices
 
         await notices.retry_paid(db)                      # payment notices whose invoice was paid while the institute was away

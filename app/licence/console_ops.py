@@ -8,6 +8,7 @@
 /internal/console/messages             GET   the owner's messages shown here (top bars);  POST  a new one;
 /internal/console/messages/{id}        DELETE  take one down
 /internal/console/notices              GET   the owner's payment notices;  POST  a new one (a bar per group, optional pop-up)
+/internal/console/usage                GET   how much each module was used (30 days and the 30 before), sign-ins by day, who is active
 /internal/console/notices/{id}         DELETE  take one down (every group's bar)
 /internal/console/exports              POST  prepare the complete package (database + uploaded files + restore guide, one ZIP)
 /internal/console/exports/{id}         GET   how that is going;  /download  the file itself (streams; 1 hour)
@@ -362,6 +363,14 @@ async def remove_notice(notice_id: str, db=Depends(get_db)) -> dict:
             b.ends_at = min(b.ends_at, now) if b.ends_at else now
     await _audit(db, "owner.notice_removed", None, {"notice": notice_id})
     return {"ok": True, "removed": len(bars)}
+
+
+# ---------------------------------------------------------------------- how much each module is used (Usage page)
+@ops.get("/usage")
+async def module_usage(days: int = 30, db=Depends(get_db)) -> dict:
+    from app.licence.usage import summary
+
+    return await summary(db, max(7, min(days, 90)))
 
 
 # ---------------------------------------------------------------------- the complete package (sites.sh jobs: EXPORT_FULL)

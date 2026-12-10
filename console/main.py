@@ -394,6 +394,24 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         except service.InstituteError as e:
             raise HTTPException(502, f"The institute did not answer: {e} Try again in a few minutes.") from e
 
+    @app.get("/usage", response_class=HTMLResponse)
+    async def usage_page(request: Request):
+        return page("usage.html", request)
+
+    @app.get("/api/usage")
+    async def usage_state() -> dict:
+        from console import usage
+
+        return usage.overview(db)
+
+    @app.post("/api/institutes/{inst_id}/usage/refresh")
+    async def usage_refresh(inst_id: int) -> dict:
+        from console import usage
+
+        inst = inst_or_404(inst_id)
+        u = await usage.fetch(db, inst, force=True)
+        return usage.analyse(db, inst, u)
+
     @app.get("/business", response_class=HTMLResponse)
     async def business_page(request: Request):
         return page("business.html", request)
