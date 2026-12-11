@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.3.2",
+    "date": "2026-12-12",
+    "title": "A new home page with big tiles for teachers and office staff (being tried out)",
+    "summary": "Teachers and office staff can get a home page with a big tile for every page they use. Each institute gets it when its portal provider switches it on.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Teachers and office staff",
+        "text": "New home page: under your key numbers, a big tile for every page in your menu, including pages given to you on Access control, with a red count when something is waiting (for example classes not marked). On a phone the tiles sit three in a row, like apps."
+      }
+    ]
+  },
+  {
     "version": "2.3.1",
     "date": "2026-12-12",
     "title": "A new sign-in page (being tried out)",

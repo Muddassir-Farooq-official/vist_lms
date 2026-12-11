@@ -4790,3 +4790,40 @@ button.att-cal-day { cursor: pointer; }
 .att-cal-class.missing .att-cal-go { background: #1d4ed8; color: #fff; }
 .att-cal-class.on .att-cal-go { background: #1d4ed8; color: #fff; }
 @media (max-width: 699px) { .att-cal-grid { gap: 4px; } .att-cal-day { min-height: 44px; font-size: .85rem; } }
+
+/* Home pages, new design C (owner console -> Designs -> Home pages: New): big tiles for every page in the menu
+   (static/js/home-tiles.js). The quick-action buttons give way to the tiles, which sit under the key numbers; everything else stays. */
+.home-v2 .dash-hero .dash-actions { display: none; }
+.home-tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.home-tiles[hidden] { display: none; }
+.home-tile {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 14px 16px; box-sizing: border-box;
+  background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 18px; text-decoration: none; color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(11, 22, 48, 0.04); transition: transform .12s ease, box-shadow .12s ease;
+}
+.home-tile:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(11, 22, 48, 0.08); }
+.home-tile:focus-visible { outline: 2px solid var(--blue-500); outline-offset: 2px; }
+.home-tile-icon { flex: none; width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; }
+.home-tile-icon svg { width: 22px; height: 22px; }
+.home-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-right: 26px; }
+.home-tile-text b { font-size: .98rem; font-weight: 700; line-height: 1.25; }
+.home-tile-text small { font-size: .78rem; color: var(--text-secondary); }
+.home-tile-badge {
+  position: absolute; top: 10px; right: 10px; min-width: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; border-radius: 12px;
+  background: #dc2626; color: #fff; font-size: .78rem; font-weight: 800; display: grid; place-items: center;
+}
+.home-tile[data-tone="blue"] .home-tile-icon { background: #dbeafe; color: #1e40af; }
+.home-tile[data-tone="green"] .home-tile-icon { background: #dcfce7; color: #166534; }
+.home-tile[data-tone="amber"] .home-tile-icon { background: #fef3c7; color: #92400e; }
+.home-tile[data-tone="violet"] .home-tile-icon { background: #ede9fe; color: #5b21b6; }
+.home-tile[data-tone="pink"] .home-tile-icon { background: #fce7f3; color: #9d174d; }
+.home-tile[data-tone="teal"] .home-tile-icon { background: #ccfbf1; color: #115e59; }
+@media (max-width: 699px) {
+  .home-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .home-tile { flex-direction: column; justify-content: center; text-align: center; gap: 7px; min-height: 100px; padding: 12px 6px; border-radius: 16px; }
+  .home-tile-icon { width: 42px; height: 42px; border-radius: 12px; }
+  .home-tile-text { padding: 0; }
+  .home-tile-text b { font-size: .8rem; }
+  .home-tile-text small { display: none; }
+  .home-tile-badge { top: 6px; right: 6px; min-width: 20px; height: 20px; font-size: .7rem; }
+}

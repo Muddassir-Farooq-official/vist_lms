@@ -2341,12 +2341,19 @@ async def student_fines_page(request: Request):
     )
 
 
+async def _home_new(db) -> bool:
+    """The owner console's design switch for home pages (app/designs.py): classic unless chosen."""
+    from app import designs
+
+    return await designs.is_new(db, "home")
+
+
 @app.get("/dashboard/faculty", include_in_schema=False)
-async def faculty_portal_page(request: Request):
+async def faculty_portal_page(request: Request, db=Depends(get_db)):
     """TEACHER-only self-service portal (see student_portal_page above for
     the same auth-checking pattern)."""
     return templates.TemplateResponse(
-        request, "faculty/home.html", {"nav_items": FACULTY_NAV_ITEMS, "active_nav": "home"}
+        request, "faculty/home.html", {"nav_items": FACULTY_NAV_ITEMS, "active_nav": "home", "home_new": await _home_new(db)}
     )
 
 
@@ -2428,9 +2435,10 @@ async def my_profile_redirect(request: Request):
 
 
 @app.get("/dashboard/staff", include_in_schema=False)
-async def staff_home_page(request: Request):
+async def staff_home_page(request: Request, db=Depends(get_db)):
     """General staff (office boy, IT, driver, cleaner...): today's attendance, tasks, requests and notices."""
-    return templates.TemplateResponse(request, "staff/home.html", {"nav_items": STAFF_NAV_ITEMS, "active_nav": "home"})
+    return templates.TemplateResponse(request, "staff/home.html",
+                                      {"nav_items": STAFF_NAV_ITEMS, "active_nav": "home", "home_new": await _home_new(db)})
 
 
 def _staff_page(page: str):
