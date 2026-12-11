@@ -70,6 +70,16 @@ async def send_message(db: DB, inst: dict, body: dict) -> dict:
     return out
 
 
+async def designs(inst: dict) -> dict:
+    return await service.call(inst, "GET", "/internal/console/designs")
+
+
+async def set_design(db: DB, inst: dict, key: str, value: str) -> dict:
+    out = await service.call(inst, "PUT", "/internal/console/designs", {"key": key, "value": value})
+    db.log("design.changed", f"{key}: {value}", inst["id"])
+    return out
+
+
 async def remove_message(db: DB, inst: dict, message_id: str) -> dict:
     out = await service.call(inst, "DELETE", f"/internal/console/messages/{message_id}")
     db.log("message.removed", message_id, inst["id"])

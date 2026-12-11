@@ -396,7 +396,19 @@
       }).join("");
     } catch (e) { $("#pw-user").innerHTML = '<option value="">' + esc(e.message) + "</option>"; }
     if ($("#tf-user")) $("#tf-user").innerHTML = $("#pw-user").innerHTML;
-    drawMessages(id); drawPackage(id);
+    drawMessages(id); drawPackage(id); drawDesigns(id);
+  }
+  async function drawDesigns(id) {
+    const box = $("#ds-box"); if (!box) return;
+    try {
+      const r = await api("GET", "/api/institutes/" + id + "/designs");
+      box.classList.remove("muted");
+      box.innerHTML = r.designs.map(function (d) {
+        return '<label class="cols"><span>' + esc(d.label) + '</span><select data-design="' + esc(d.key) + '">' +
+          '<option value="classic"' + (d.value === "classic" ? " selected" : "") + ">Classic</option>" +
+          '<option value="new"' + (d.value === "new" ? " selected" : "") + ">New</option></select></label>";
+      }).join("");
+    } catch (e) { box.textContent = e.message; }
   }
   async function drawMessages(id) {
     try {
@@ -462,6 +474,13 @@
     $("#msg-list").addEventListener("click", async function (e) {
       const a = e.target.closest("[data-unmsg]"); if (!a) return; e.preventDefault();
       try { await api("DELETE", "/api/institutes/" + id + "/messages/" + a.getAttribute("data-unmsg")); toast("Taken down."); drawMessages(id); } catch (err) { toast(err.message); }
+    });
+    $("#ds-box").addEventListener("change", async function (e) {
+      const sel = e.target.closest("[data-design]"); if (!sel) return;
+      sel.disabled = true;
+      try { await api("PUT", "/api/institutes/" + id + "/designs", { key: sel.getAttribute("data-design"), value: sel.value }); toast("Saved. People see it within a minute."); }
+      catch (err) { toast(err.message); }
+      drawDesigns(id);
     });
     $("#ac-load").addEventListener("click", async function () {
       $("#ac-box").textContent = "Loading…";
