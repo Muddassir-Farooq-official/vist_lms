@@ -19,6 +19,9 @@ from app.core.config import settings
 # Two-step sign-in is required for administrators in production (the default). Most tests sign in as an administrator
 # to test something else, so it is off here; tests/integration/test_two_factor.py turns it on.
 settings.two_factor_required_for_admins = 0
+# SMS quiet hours (no ordinary messages at night) would make sending tests depend on the hour they run at: off here;
+# tests/integration/test_sms_audit.py turns them on.
+settings.sms_quiet_from_hour = settings.sms_quiet_to_hour = 0
 from app.core.security import hash_password
 from app.employees import models as _employees_models  # noqa: F401
 from app.notifications import models as _notifications_models  # noqa: F401
