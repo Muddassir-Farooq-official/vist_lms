@@ -1,6 +1,7 @@
 // Admin > Support: report a problem to the portal provider (app/support), with an optional pasted screenshot.
 (function () {
   "use strict";
+  const VA = window.VistAdmin;     // was missing: the whole page stopped with "VA is not defined"
   const $ = function (s) { return document.querySelector(s); };
   const esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   const STATUS = { OPEN: "Waiting for the provider", ANSWERED: "Answered", CLOSED: "Solved" };

@@ -1,6 +1,7 @@
 // Admin > Training videos: watch each one and choose which roles see it (/api/v1/videos/manage, /{id}/audience).
 (function () {
   "use strict";
+  const VA = window.VistAdmin;     // was missing: the whole page stopped with "VA is not defined"
   const $ = function (s) { return document.querySelector(s); };
   const esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   const json = function (method, body) { return { method: method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }; };
