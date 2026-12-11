@@ -71,6 +71,11 @@
         "text": "People given extra pages on Access control could open a portal whose top bar, portal switch and figures did not load; it now loads normally, also in View as."
       },
       {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "The Training videos and Support pages open again, Staff attendance → Record leave lists the staff again, and people given administration pages can open Help & manual."
+      },
+      {
         "kind": "security",
         "for": "Everyone",
         "text": "Signing someone out, changing a password or switching an account off now takes effect at once on every device, and repeated wrong sign-in attempts from one place are slowed down."
