@@ -210,8 +210,9 @@ async def _can_manage_marks_for_offering(db, offering: CourseOffering, current_u
     return False
 
 
-def _to_class_session_out(class_session, resources) -> ClassSessionOut:
+def _to_class_session_out(class_session, resources, marked: bool = False) -> ClassSessionOut:
     return ClassSessionOut(
+        attendance_marked=marked,
         id=class_session.id, course_offering_id=class_session.course_offering_id,
         timetable_slot_id=class_session.timetable_slot_id, session_date=class_session.session_date,
         start_time=class_session.start_time, end_time=class_session.end_time, room=class_session.room,
@@ -2030,7 +2031,14 @@ async def list_class_sessions(
         )).scalars().all()
         for r in rows:
             by_session.setdefault(r.class_session_id, []).append(r)
-    return [_to_class_session_out(cs, by_session.get(cs.id, [])) for cs in sessions]
+    # which classes already have attendance (one query) -- the marking pages highlight the ones still missing
+    from app.attendance.models import AttendanceRecord
+
+    marked: set = set()
+    if sessions:
+        marked = set((await db.execute(select(AttendanceRecord.class_session_id).where(
+            AttendanceRecord.class_session_id.in_([cs.id for cs in sessions])).distinct())).scalars().all())
+    return [_to_class_session_out(cs, by_session.get(cs.id, []), cs.id in marked) for cs in sessions]
 
 
 @router.patch(

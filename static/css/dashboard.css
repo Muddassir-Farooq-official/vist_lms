@@ -3404,6 +3404,11 @@ form + .dt-scroll, .form-grid + .dt-scroll, .inline-form + .dt-scroll, .toolbar 
 .att-span2 { grid-column: span 2; }
 .att-span3 { grid-column: span 3; }
 .att-span4 { grid-column: 1 / -1; }
+/* class dropdown: classes still waiting for attendance (colours show where the browser styles options, e.g. Chrome/Edge on Windows) */
+.att-opt-missing { color: #b42318; background: #fef3f2; font-weight: 600; }
+.att-opt-done { color: #067647; }
+.att-opt-upcoming { color: #667085; }
+.att-missing-hint { grid-column: 1 / -1; margin: 4px 0 0; color: #b42318; font-size: .875rem; font-weight: 600; }
 .att-pick { margin-bottom: 4px; }
 .att-lock-box { margin: 8px 0 14px; }
 .att-lock-box .empty-state { margin: 0; }
