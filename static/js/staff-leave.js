@@ -114,7 +114,9 @@
     if (!rec || $("lr-emp").options.length) return;
     const r = await VA.fetchJson("/api/v1/staff-attendance/board?day=" + todayIso(), { quiet: true });
     if (!r.ok) { $("lv-record-panel").hidden = true; return; }
-    $("lr-emp").innerHTML = '<option value="">Choose…</option>' + r.body.map(function (p) {
+    // the board answers {day, people: [...]} (a plain list in an older version): the list of staff is "people"
+    const staff = Array.isArray(r.body) ? r.body : ((r.body && r.body.people) || []);
+    $("lr-emp").innerHTML = '<option value="">Choose…</option>' + staff.map(function (p) {
       return '<option value="' + esc(p.employee_id) + '">' + esc(p.name) + (p.employee_code ? " · " + esc(p.employee_code) : "") + "</option>";
     }).join("");
   }

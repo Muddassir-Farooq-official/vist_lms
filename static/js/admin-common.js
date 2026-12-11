@@ -583,6 +583,8 @@ window.VistAdmin = (function () {
     const allowed = allowedRoles();
     if ((roles || []).some(function (r) { return allowed.indexOf(r) !== -1; })) return true;
     const extra = (me && me.extra_permissions) || [];
+    // Help & manual stays in a trimmed administration menu (trimAdminMenu): anyone given some of its pages may read it
+    if (extra.length && /^\/dashboard\/admin\/help\/?$/.test(window.location.pathname)) return true;
     return pageRights().some(function (p) { return extra.indexOf(p) !== -1; });
   }
   // Buttons marked data-need="right,..." are hidden from someone holding none of those rights (e.g. given a page as

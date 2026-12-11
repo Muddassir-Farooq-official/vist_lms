@@ -13,6 +13,21 @@ env:
   APP_DIR: /opt/vist-lms     # folder on the VPS
 
 jobs:
+  # Every page script uses only names it defines or the browser has: a missing one ("VA is not defined") stops that
+  # page completely in people's browsers (it happened to Videos and Support), so a deploy waits for this check.
+  page-scripts:
+    name: Page scripts (no undefined names)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: No undefined names in static/js
+        run: |
+          npm install --no-save --no-package-lock eslint@9 globals@15 >/dev/null
+          npx eslint -c scripts/eslint.config.mjs --no-config-lookup static/js/*.js
+
   # Migration checks run once, on their own (fast). The test suite runs as 4 parallel jobs, each with its own
   # PostgreSQL + Redis, so a push is checked in about a quarter of the time. scripts/ci_shard.py splits the test
   # files into 4 groups of about equal run time; every file is in exactly one group (checked in the first step).
@@ -172,7 +187,7 @@ jobs:
 
   deploy:
     name: Deploy to VPS (all institutes)
-    needs: [migrations, test, lint, secrets]      # only runs if all 4 test groups, the migration checks, lint and the secrets check passed
+    needs: [migrations, test, lint, secrets, page-scripts]      # only runs if all 4 test groups, the migration checks, lint, the secrets check and the page-script check passed
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # The job pauses here until a required reviewer approves it in GitHub (Settings -> Environments -> production ->
