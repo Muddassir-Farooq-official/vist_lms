@@ -91,6 +91,12 @@ async def test_internship_flow(app_client, admin_user, db_session):
     ev = await _ok(await app_client.post(f"{I}/placements/{pl}/evaluate", json={"scores": {"clinical_skills": 4, "professionalism": 5, "communication": 4,
                                                                                          "punctuality": 3, "patient_care": 4}, "comment": "Good"}), 201)
     assert ev["average"] == 4.0
+    from sqlalchemy import select as _sel
+
+    from app.audit.models import AuditLog
+
+    acts = {a for (a,) in (await db_session.execute(_sel(AuditLog.action).where(AuditLog.action.like("internship.%")))).all()}
+    assert {"internship.leave_approved", "internship.duty_verified", "internship.evaluated"} <= acts
 
     # completion: 8 of 12 hours -> needs a reason; the graduation check sees the ongoing internship
     await _login_admin(app_client)

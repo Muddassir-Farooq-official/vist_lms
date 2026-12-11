@@ -160,6 +160,8 @@ class InternshipService:
             raise ValidationAppError("Say why it is not approved.")
         lv.status, lv.decided_by, lv.decided_at, lv.decision_note = ("APPROVED" if approve else "REJECTED"), actor_id, _now(), (note or "").strip()[:300] or None
         await self.session.flush()
+        await AuditService(self.session).log(actor_user_id=actor_id, action="internship.leave_" + ("approved" if approve else "rejected"),
+                                             entity_type="intern_leave", entity_id=lv.id, metadata={"note": lv.decision_note})
         await self._tell_intern(lv.internship_id, f"Your internship leave was {'approved' if approve else 'not approved'}", lv.decision_note or "")
         return self._leave(lv)
 
@@ -250,6 +252,8 @@ class InternshipService:
         x.status, x.decided_by, x.decided_at = ("VERIFIED" if approve else "REJECTED"), user.id, _now()
         x.reject_note = None if approve else note.strip()[:300]
         await self.session.flush()
+        await AuditService(self.session).log(actor_user_id=user.id, action="internship.duty_" + ("verified" if approve else "rejected"),
+                                             entity_type="duty_log", entity_id=x.id, metadata={"hours": str(x.hours), "note": x.reject_note})
         return self._log(x)
 
     async def evaluate(self, placement_id: uuid.UUID, *, scores: dict, comment: str | None, user, admin: bool) -> dict:
@@ -265,6 +269,8 @@ class InternshipService:
                              comment=(comment or "").strip()[:1000] or None, evaluated_by=user.id)
         self.session.add(e)
         await self.session.flush()
+        await AuditService(self.session).log(actor_user_id=user.id, action="internship.evaluated", entity_type="internship", entity_id=p.internship_id,
+                                             metadata={"placement": str(p.id), "average": str(e.average)})
         return {"id": e.id, "average": float(e.average)}
 
     # ------------------------------------------------------------------ the intern
