@@ -712,6 +712,66 @@ window.VistAdmin = (function () {
     document.addEventListener("click", function (e) { if (!menu.hidden && !wrap.contains(e.target)) open(false); });
   }
 
+  // Phones (design 2B): one clean top-bar row -- title, portal, bell and a "More" button. The page's star, the Tour button,
+  // the Urdu/English switch and the profile move into More's menu (CSS hides the originals on phones only); each menu item
+  // simply presses the original, so everything they do stays exactly as it is.
+  function addMoreMenu(me) {
+    const holder = document.querySelector(".content-topbar-right");
+    if (!holder || !me || document.getElementById("tb-more-btn")) return;
+    const wrap = document.createElement("div");
+    wrap.className = "tb-more";
+    wrap.innerHTML = '<button type="button" id="tb-more-btn" class="tb-more-btn" aria-label="More" aria-haspopup="true" aria-expanded="false" aria-controls="tb-more-menu">' +
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>' +
+      '<div class="tb-more-menu" id="tb-more-menu" role="menu" aria-label="More" hidden></div>';
+    holder.appendChild(wrap);
+    const btn = wrap.querySelector("button"), menu = wrap.querySelector(".tb-more-menu");
+    function item(label, act) {
+      const b = document.createElement(act.href ? "a" : "button");
+      if (act.href) b.href = act.href; else b.type = "button";
+      b.className = "tb-more-item" + (act.danger ? " danger" : "");
+      b.setAttribute("role", "menuitem");
+      b.textContent = label;
+      if (act.click) b.addEventListener("click", function () { open(false); act.click(); });
+      menu.appendChild(b);
+    }
+    function build() {
+      menu.innerHTML = "";
+      const who = document.getElementById("whoami");
+      const name = who && who.querySelector("strong"), sub = who && who.querySelector("small");
+      if (name) {
+        const head = document.createElement("div");
+        head.className = "tb-more-who";
+        head.innerHTML = "<b>" + escapeHtml(name.textContent) + "</b>" + (sub ? "<small>" + escapeHtml(sub.textContent) + "</small>" : "");
+        menu.appendChild(head);
+      }
+      const star = document.querySelector(".content-topbar .page-star");
+      if (star) item(star.getAttribute("aria-pressed") === "true" ? "\u2605 Remove from My shortcuts" : "\u2606 Add this page to My shortcuts", { click: function () { star.click(); } });
+      const tour = document.getElementById("vg-tour");
+      if (tour) item("Take a tour of this page", { click: function () { tour.click(); } });
+      const lang = document.querySelector(".content-topbar [data-lang-toggle]");
+      if (lang) item(lang.getAttribute("aria-label") || lang.textContent, { click: function () { lang.click(); } });
+      const pw = document.getElementById("change-password-link");
+      if (pw) item("Change password", { href: pw.getAttribute("href") });
+      const out = document.getElementById("logout-btn");
+      if (out) item("Logout", { danger: true, click: function () { out.click(); } });
+    }
+    function open(yes) {
+      if (yes) build();
+      menu.hidden = !yes;
+      btn.setAttribute("aria-expanded", yes ? "true" : "false");
+      if (yes) { const f = menu.querySelector(".tb-more-item"); if (f) f.focus(); }
+    }
+    btn.addEventListener("click", function () { open(menu.hidden); });
+    menu.addEventListener("keydown", function (e) {
+      const items = Array.prototype.slice.call(menu.querySelectorAll(".tb-more-item"));
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "Escape") { open(false); btn.focus(); }
+      else if (e.key === "ArrowDown" && items.length) { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === "ArrowUp" && items.length) { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    });
+    document.addEventListener("click", function (e) { if (!menu.hidden && !wrap.contains(e.target)) open(false); });
+  }
+
   // "My decisions (N)" in the top bar when something waits for this person's approval (app/approvals/inbox.py).
   const DECISION_PORTALS = ["admin", "accounts", "library", "gate", "exam", "warden", "faculty", "principal", "hod", "staff", "clinical"];
   function addDecisionsChip(me) {
@@ -1799,6 +1859,7 @@ window.VistAdmin = (function () {
     trimAdminMenu(me);
     hideWhatTheyCannotDo(me);
     addPortalSwitcher(me);
+    addMoreMenu(me);
     addDecisionsChip(me);
     payClearanceDialog(me);
     document.dispatchEvent(new CustomEvent("vistadmin:ready", { detail: { me: me } }));

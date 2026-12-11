@@ -1592,6 +1592,27 @@ html.net-refreshing .content-main .dash-table tbody { pointer-events: none; }
    ===================================================================== */
 .content-topbar-right { display: flex; align-items: center; gap: 10px; }
 .bell-wrap { position: relative; }
+/* Phone top bar, design 2B (admin-common.js addMoreMenu): title, portal, bell and "More"; star, Tour, language and the
+   profile chip move into More on phones only. Wide screens are unchanged. */
+.tb-more { display: none; position: relative; flex: none; }
+.tb-more-btn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #e2e8f0; background: #fff; color: #0f172a; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.tb-more-btn[aria-expanded="true"] { background: #eff6ff; border-color: #bfdbfe; }
+.tb-more-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 9990; width: 250px; max-width: calc(100vw - 16px); background: #fff; color: #0f172a;
+  border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 18px 40px rgba(15,23,42,.22); padding: 6px; display: flex; flex-direction: column; }
+.tb-more-menu[hidden] { display: none; }
+.tb-more-who { display: flex; flex-direction: column; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; margin-bottom: 4px; }
+.tb-more-who small { color: #475569; }
+.tb-more-item { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: .95rem;
+  text-align: left; color: #0f172a; text-decoration: none; cursor: pointer; }
+.tb-more-item:hover, .tb-more-item:focus-visible { background: #f1f5f9; color: #0f172a; outline: none; }
+.tb-more-item.danger { color: #b91c1c; }
+@media (max-width: 699px) {
+  .tb-more { display: block; }
+  .content-topbar .page-star, .content-topbar #vg-tour, .content-topbar .lang-toggle, .content-topbar .lang-switch, .content-topbar #whoami { display: none !important; }
+  .content-topbar .content-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .content-topbar .content-title-group { min-width: 0; flex: 1; }
+}
+
 .bell-btn {
   position: relative; width: 44px; height: 44px; display: grid; place-items: center;
   border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text-primary); cursor: pointer;
