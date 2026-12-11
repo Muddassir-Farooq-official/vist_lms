@@ -171,13 +171,7 @@
     sessionsCache.sort(function (a, b) { return a.session_date.localeCompare(b.session_date); });
     enrolledStudents = rosterResult.ok ? rosterResult.body.filter(function (e) { return e.status === "ENROLLED"; }) : [];
 
-    sessionSelect.innerHTML = '<option value="">— Choose a session —</option>';
-    sessionsCache.forEach(function (s) {
-      const opt = document.createElement("option");
-      opt.value = s.id;
-      opt.textContent = VA.formatDateLong(s.session_date) + " \u00b7 " + VA.formatTimeShort(s.start_time) + (s.title ? " \u2014 " + s.title : "");
-      sessionSelect.appendChild(opt);
-    });
+    await AU.fillSessionSelect(sessionSelect, sessionsCache, "\u2014 Choose a session \u2014");
     sessionPickerArea.hidden = false;
     resetSessionArea();
   }
@@ -264,6 +258,7 @@
 
     attendanceSuccess.textContent = "Attendance saved.";
     attendanceSuccess.hidden = false;
+    AU.markSessionSaved(sessionSelect, sessionsCache, sessionSelect.value);
     loadNeedsAttention();
     if (offeringSelect.value) loadLockPreview(offeringSelect.value);
   });

@@ -73,5 +73,57 @@
     return clock;
   }
 
-  window.AttendanceUI = { renderRoster: renderRoster, collect: collect, markAll: markAll, loadClock: loadClock, esc: esc };
+  // The class dropdown: classes that have already happened but have no attendance yet are marked "Not marked"
+  // (and coloured, where the browser allows), saved ones get a tick, and a line under the box counts the missing.
+  function sessionLabel(s, missing) {
+    const VA = window.VistAdmin;
+    const text = VA.formatDateLong(s.session_date) + " \u00b7 " + VA.formatTimeShort(s.start_time) + (s.title ? " \u2014 " + s.title : "");
+    if (missing) return "\u26a0 Not marked \u2014 " + text;
+    return (s.attendance_marked ? "\u2713 " : "") + text;
+  }
+  async function fillSessionSelect(select, sessions, placeholder) {
+    const c = await loadClock();
+    const now = c.now();
+    let missing = 0;
+    select.innerHTML = "";
+    const first = document.createElement("option");
+    first.value = "";
+    first.textContent = placeholder;
+    select.appendChild(first);
+    sessions.forEach(function (s) {
+      const isMissing = !s.attendance_marked && c.start(s) <= now;
+      if (isMissing) missing += 1;
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = sessionLabel(s, isMissing);
+      opt.className = isMissing ? "att-opt-missing" : (s.attendance_marked ? "att-opt-done" : "att-opt-upcoming");
+      select.appendChild(opt);
+    });
+    let hint = document.getElementById(select.id + "-missing");
+    if (!hint) {
+      hint = document.createElement("p");
+      hint.id = select.id + "-missing";
+      hint.className = "att-missing-hint";
+      (select.closest("label") || select).insertAdjacentElement("afterend", hint);
+    }
+    hint.textContent = missing ? "\u26a0 " + missing + (missing === 1 ? " class has" : " classes have") + " no attendance yet \u2014 shown as \u201cNot marked\u201d in the list." : "";
+    hint.hidden = !missing;
+  }
+  // after a save: that class is no longer missing (the option is changed in place, so the selection stays)
+  function markSessionSaved(select, sessions, id) {
+    const s = sessions.find(function (x) { return x.id === id; });
+    if (!s || s.attendance_marked) return;
+    s.attendance_marked = true;
+    const opt = Array.prototype.find.call(select.options, function (o) { return o.value === id; });
+    if (opt) { opt.textContent = sessionLabel(s, false); opt.className = "att-opt-done"; }
+    const hint = document.getElementById(select.id + "-missing");
+    const left = Array.prototype.filter.call(select.options, function (o) { return o.className === "att-opt-missing"; }).length;
+    if (hint) {
+      hint.textContent = left ? "\u26a0 " + left + (left === 1 ? " class has" : " classes have") + " no attendance yet \u2014 shown as \u201cNot marked\u201d in the list." : "";
+      hint.hidden = !left;
+    }
+  }
+
+  window.AttendanceUI = { renderRoster: renderRoster, collect: collect, markAll: markAll, loadClock: loadClock, esc: esc,
+    fillSessionSelect: fillSessionSelect, markSessionSaved: markSessionSaved };
 })();

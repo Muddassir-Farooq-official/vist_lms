@@ -444,6 +444,7 @@ class ClassSessionOut(BaseModel):
     topic_completed: bool
     content_locked: bool = False
     late_marking_note: str | None
+    attendance_marked: bool = False         # at least one student's attendance is saved for this class
     resources: list[ClassSessionResourceOut] = []
 
 
