@@ -44,8 +44,14 @@ class PurchasingService:
         self.accounts = AccountsService(session)
 
     # ------------------------------------------------------------------ helpers
-    async def _order(self, order_id: uuid.UUID) -> PurchaseOrder:
-        o = await self.session.get(PurchaseOrder, order_id)
+    async def _order(self, order_id: uuid.UUID, *, lock: bool = False) -> PurchaseOrder:
+        """lock=True for every step that changes it: two clicks (or two people) at once wait for each other, so the same
+        order can never be paid, received or approved twice."""
+        if lock:
+            o = (await self.session.execute(select(PurchaseOrder).where(PurchaseOrder.id == order_id).with_for_update()
+                                            .execution_options(populate_existing=True))).scalar_one_or_none()
+        else:
+            o = await self.session.get(PurchaseOrder, order_id)
         if o is None:
             raise ResourceNotFoundError("Purchase request not found.")
         return o
@@ -124,7 +130,7 @@ class PurchasingService:
         return o
 
     async def cancel(self, order_id: uuid.UUID, *, actor_id: uuid.UUID, is_admin: bool, reason: str | None) -> PurchaseOrder:
-        o = await self._order(order_id)
+        o = await self._order(order_id, lock=True)
         if o.status == S.REQUESTED and (o.requested_by == actor_id or is_admin):
             pass
         elif is_admin and o.status in (S.APPROVED, S.ORDERED):
@@ -143,7 +149,7 @@ class PurchasingService:
 
     # ------------------------------------------------------------------ the administration decides
     async def decide(self, order_id: uuid.UUID, *, admin_id: uuid.UUID, approve: bool, note: str | None) -> PurchaseOrder:
-        o = await self._order(order_id)
+        o = await self._order(order_id, lock=True)
         if o.status != S.REQUESTED:
             raise BusinessRuleViolationError("This request is not waiting for a decision.")
         if not approve and len((note or "").strip()) < 3:
@@ -164,7 +170,7 @@ class PurchasingService:
 
     # ------------------------------------------------------------------ the accounts office buys, receives and pays
     async def place_order(self, order_id: uuid.UUID, *, actor_id: uuid.UUID, vendor_id: uuid.UUID, expected_delivery: date | None, note: str | None) -> PurchaseOrder:
-        o = await self._order(order_id)
+        o = await self._order(order_id, lock=True)
         if o.status != S.APPROVED:
             raise BusinessRuleViolationError("Only an approved request can be ordered.")
         v = await self.session.get(Vendor, vendor_id)
@@ -179,7 +185,7 @@ class PurchasingService:
         return o
 
     async def receive(self, order_id: uuid.UUID, *, actor_id: uuid.UUID, invoice_no: str, lines: list[dict]) -> PurchaseOrder:
-        o = await self._order(order_id)
+        o = await self._order(order_id, lock=True)
         if o.status != S.ORDERED:
             raise BusinessRuleViolationError("Only an order that has been placed can be received.")
         items = {i.id: i for i in (await self.session.execute(select(PurchaseItem).where(PurchaseItem.order_id == o.id))).scalars()}
@@ -236,7 +242,7 @@ class PurchasingService:
                                  metadata={"note": message[:200]})
 
     async def approve_price(self, order_id: uuid.UUID, *, admin_id: uuid.UUID) -> PurchaseOrder:
-        o = await self._order(order_id)
+        o = await self._order(order_id, lock=True)
         if o.status != S.RECEIVED or not self.needs_price_approval(o):
             raise BusinessRuleViolationError("This purchase does not need its price approved.")
         if self.above_limit(o.actual_total):
@@ -248,7 +254,7 @@ class PurchasingService:
         return o
 
     async def pay(self, order_id: uuid.UUID, *, actor_id: uuid.UUID, method: PaymentMethod, reference: str | None, paid_date: date, files: list[tuple[str, bytes, str | None]]) -> PurchaseOrder:
-        o = await self._order(order_id)
+        o = await self._order(order_id, lock=True)
         if o.status != S.RECEIVED:
             raise BusinessRuleViolationError("Only goods that have been received can be paid for.")
         if self.needs_price_approval(o):
@@ -300,7 +306,7 @@ class PurchasingService:
         return o
 
     async def reverse_payment(self, order_id: uuid.UUID, *, admin_id: uuid.UUID, reason: str) -> PurchaseOrder:
-        o = await self._order(order_id)
+        o = await self._order(order_id, lock=True)
         if o.status != S.PAID:
             raise BusinessRuleViolationError("Only a paid purchase can have its payment reversed.")
         e = await self.session.get(Expense, o.expense_id) if o.expense_id else None
