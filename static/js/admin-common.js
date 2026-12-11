@@ -628,6 +628,10 @@ window.VistAdmin = (function () {
     name.className = "drawer-group-name";
     name.textContent = "Given to you";
     btn.appendChild(name);
+    const badge = document.createElement("span");          // every section has one: wireNavMenu counts into it
+    badge.className = "drawer-group-badge";
+    badge.hidden = true;
+    btn.appendChild(badge);
     const list = document.createElement("div");
     list.className = "drawer-group-items";
     list.id = "nav-given";
@@ -1479,6 +1483,7 @@ window.VistAdmin = (function () {
     const sections = Array.prototype.slice.call(nav.querySelectorAll(".drawer-section"));
     function setOpen(sec, open) {
       const btn = sec.querySelector(".drawer-group"), list = sec.querySelector(".drawer-group-items");
+      if (!btn || !list) return;
       btn.setAttribute("aria-expanded", open ? "true" : "false");
       list.hidden = !open;
       groupBadges();
@@ -1490,7 +1495,9 @@ window.VistAdmin = (function () {
       });
     }
     sections.forEach(function (sec) {
-      sec.querySelector(".drawer-group").addEventListener("click", function () {
+      const head = sec.querySelector(".drawer-group");
+      if (!head) return;
+      head.addEventListener("click", function () {
         if (nav.classList.contains("searching")) return;
         const open = this.getAttribute("aria-expanded") !== "true";
         setOpen(sec, open);
@@ -1502,6 +1509,7 @@ window.VistAdmin = (function () {
     function groupBadges() {
       sections.forEach(function (sec) {
         const b = sec.querySelector(".drawer-group-badge");
+        if (!b || !sec.querySelector(".drawer-group")) return;     // a section without a badge: nothing to count into
         let n = 0;
         sec.querySelectorAll(".drawer-group-items .nav-badge").forEach(function (x) { n += parseInt(x.textContent, 10) || 0; });
         const closed = sec.querySelector(".drawer-group").getAttribute("aria-expanded") !== "true";
@@ -1512,7 +1520,7 @@ window.VistAdmin = (function () {
     }
     // only the links' own badges are watched (not the group badges this writes), so it cannot loop
     const watch = new MutationObserver(groupBadges);
-    sections.forEach(function (sec) { watch.observe(sec.querySelector(".drawer-group-items"), { childList: true, subtree: true, characterData: true }); });
+    sections.forEach(function (sec) { const items = sec.querySelector(".drawer-group-items"); if (items) watch.observe(items, { childList: true, subtree: true, characterData: true }); });
 
     const input = document.getElementById("nav-search");
     const none = document.getElementById("nav-noresult");
