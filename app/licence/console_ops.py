@@ -10,6 +10,7 @@
 /internal/console/notices              GET   the owner's payment notices;  POST  a new one (a bar per group, optional pop-up)
 /internal/console/usage                GET   how much each module was used (30 days and the 30 before), sign-ins by day, who is active
 /internal/console/notices/{id}         DELETE  take one down (every group's bar)
+/internal/console/designs              GET   classic or new, for each part (sign-in page, home pages);  PUT  change one
 /internal/console/exports              POST  prepare the complete package (database + uploaded files + restore guide, one ZIP)
 /internal/console/exports/{id}         GET   how that is going;  /download  the file itself (streams; 1 hour)
 
@@ -224,6 +225,32 @@ async def remove_message(banner_id: uuid.UUID, db=Depends(get_db)) -> dict:
     b.ends_at = datetime.now(timezone.utc)
     await _audit(db, "owner.message_removed", b.id)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------- designs: classic or new, per part (app/designs.py)
+class DesignIn(BaseModel):
+    key: str = Field(pattern="^[a-z]{2,20}$")
+    value: str = Field(pattern="^(classic|new)$")
+
+
+@ops.get("/designs")
+async def designs_now(db=Depends(get_db)) -> dict:
+    from app import designs
+
+    return {"designs": designs.describe(await designs.get_all(db, fresh=True))}
+
+
+@ops.put("/designs")
+async def designs_set(body: DesignIn, db=Depends(get_db)) -> dict:
+    from app import designs
+
+    if body.key not in designs.PARTS:
+        raise HTTPException(status_code=404, detail="No such part.")
+    before = (await designs.get_all(db, fresh=True))[body.key]
+    now = await designs.set_choice(db, body.key, body.value)
+    if before != body.value:
+        await _audit(db, "owner.design_changed", None, {"part": body.key, "from": before, "to": body.value})
+    return {"designs": designs.describe(now)}
 
 
 # ---------------------------------------------------------------------- payment notices (a bar per group + a pop-up at sign-in)

@@ -149,6 +149,11 @@ class MessageIn(BaseModel):
 class CodeIn(BaseModel):
     code: str = Field(max_length=12)
 
+
+class DesignIn(BaseModel):
+    key: str = Field(pattern="^[a-z]{2,20}$")
+    value: str = Field(pattern="^(classic|new)$")
+
 class ServerActionIn(BaseModel):
     action: str = Field(pattern="^(restart|off|on|logs)$")
     confirm: str | None = Field(default=None, max_length=40)
@@ -865,6 +870,14 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         if not re.fullmatch(r"[0-9a-fA-F-]{36}", message_id):
             raise HTTPException(404)
         return await via(control.remove_message, db, inst_or_404(inst_id), message_id)
+
+    @app.get("/api/institutes/{inst_id}/designs")
+    async def inst_designs(inst_id: int) -> dict:
+        return await via(control.designs, inst_or_404(inst_id))
+
+    @app.put("/api/institutes/{inst_id}/designs")
+    async def inst_set_design(inst_id: int, body: DesignIn) -> dict:
+        return await via(control.set_design, db, inst_or_404(inst_id), body.key, body.value)
 
     @app.get("/api/institutes/{inst_id}/package")
     async def inst_package(inst_id: int) -> dict:
