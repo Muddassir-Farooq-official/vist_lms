@@ -8,6 +8,8 @@ since only that domain knows how to resolve its own resource ownership.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import time
 import uuid
 
@@ -145,6 +147,7 @@ async def _decode_current_user(
         email_verification_required=False if viewer else must_verify,
         viewing_as_by=payload.get("va_name") if viewer else None,
         viewing_as_by_id=viewer,
+        viewing_as_until=datetime.fromtimestamp(int(payload["exp"]), tz=timezone.utc) if viewer and payload.get("exp") else None,
     )
 
 

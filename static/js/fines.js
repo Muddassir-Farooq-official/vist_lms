@@ -344,6 +344,8 @@
   document.addEventListener("vistadmin:ready", function (event) {
     const me = event.detail && event.detail.me;
     canPostLate = !!(me && Array.isArray(me.permissions) && me.permissions.indexOf("fine.issue") !== -1);
-    loadBuilding();
+    // the late fees building up on fee instalments are for the administration and accounts (payment.record); the library's
+    // copy of this page used to ask anyway and get "not allowed" every time
+    if (me && Array.isArray(me.permissions) && me.permissions.indexOf("payment.record") !== -1) loadBuilding();
   });
 })();

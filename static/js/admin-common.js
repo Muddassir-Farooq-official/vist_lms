@@ -220,6 +220,7 @@ window.VistAdmin = (function () {
       // The sign-in pass lasts 15 minutes and is renewed in the background. If it ran out
       // while someone was typing, renew it and send the same request again, so nothing is lost.
       if (resp.status === 401 && String(url).indexOf("/api/v1/auth/") === -1) {
+        if (viewWasOpen()) { viewEnded(); return { ok: false, status: 401, body: null }; }
         if (await renewSession()) {
           resp = await fetch(url, opts);
         }
@@ -468,6 +469,19 @@ window.VistAdmin = (function () {
     return renewSession();
   }
 
+  // "View as": while (or right after) an administrator viewed someone's screens, a page must never renew the session
+  // quietly -- that would carry on with the administrator's OWN session on the person's screens (not read-only any
+  // more). The view ended (30 minutes, or exited in another tab): go back to the View-as page, which says so.
+  const VIEW_AS_PAGE = "/dashboard/admin/view-as";
+  function viewWasOpen() {
+    return document.cookie.split(/;\s*/).indexOf("vist_viewing=1") !== -1 && window.location.pathname !== VIEW_AS_PAGE;
+  }
+  function viewEnded() {
+    try { sessionStorage.removeItem(IDENT_KEY); } catch (e) { /* ignore */ }
+    clearCachedMe();
+    window.location.replace(VIEW_AS_PAGE + "?ended=1");
+  }
+
   // One renewal at a time, shared by every request that found the pass expired.
   let renewing = null;
   function renewSession() {
@@ -551,6 +565,7 @@ window.VistAdmin = (function () {
   async function fetchMeWithRefresh() {
     let me = await fetchJson("/api/v1/auth/me");
     if (!me.ok && me.status === 401) {
+      if (viewWasOpen()) { viewEnded(); return me; }
       const refreshed = await tryRefreshSession();
       if (refreshed) me = await fetchJson("/api/v1/auth/me");
     }
@@ -754,6 +769,12 @@ window.VistAdmin = (function () {
     }
 
     if (!hasAllowedRole(me.body.roles, me.body)) {
+      if (me.body.viewing_as_by) {
+        // e.g. the administration in another tab, a bookmark or Back: say why, with the way out
+        showViewAsBar(me.body);
+        if (authGate) authGate.textContent = "You are viewing " + (me.body.username || "someone") + "'s screens (read-only). Press \u201cExit view\u201d above to use your own pages.";
+        return null;
+      }
       if (authGate) {
         authGate.textContent =
           'This account ("' + (me.body.username || "unknown") + '") does not have access to this area.';
@@ -1101,12 +1122,31 @@ window.VistAdmin = (function () {
     document.body.prepend(bar);
     document.body.classList.add("is-viewing-as");
     loadIdentity(me).then(function (ident) { if (ident && ident.name) document.getElementById("viewas-name").textContent = ident.name; }).catch(function () {});
+    viewAsCountdown(bar, me.viewing_as_until);
     bar.querySelector(".viewas-exit").addEventListener("click", async function () {
       this.disabled = true;
       const r = await fetchJson("/api/v1/view-as/stop", { method: "POST" });
       try { sessionStorage.removeItem(IDENT_KEY); } catch (e) { /* ignore */ }
       location.href = (r.ok && r.body && r.body.redirect) || "/dashboard/admin";
     });
+  }
+
+  // "· 24 min left" in the bar; from 2 minutes before the end it says so plainly; at the end, back to View as.
+  function viewAsCountdown(bar, until) {
+    const end = until ? Date.parse(until) : NaN;
+    if (!end) return;
+    const text = document.createElement("span");
+    text.className = "viewas-left";
+    bar.querySelector(".viewas-text").appendChild(text);
+    function tick() {
+      const left = end - Date.now();
+      if (left <= 0) { clearInterval(timer); viewEnded(); return; }
+      const min = Math.ceil(left / 60000);
+      bar.classList.toggle("viewas-ending", left <= 120000);
+      text.textContent = left <= 120000 ? " \u00b7 ends in " + (min <= 1 ? "less than a minute" : min + " minutes") : " \u00b7 " + min + " min left";
+    }
+    const timer = setInterval(tick, 10000);
+    tick();
   }
 
   // Top bars the administration shows to chosen people (Admin -> Top bars). Under the "Viewing as" bar when it is there.
