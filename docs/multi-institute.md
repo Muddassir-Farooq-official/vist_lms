@@ -166,6 +166,13 @@ and port; Vertex and the others are never touched), plus
 - a **"Demo site – sample data"** ribbon on every page;
 - **no backups** (nothing real is kept there; the nightly backups skip it).
 
+A demo whose programs and students you typed in yourself has no fees, expenses, payroll or store data. Add sample ones
+(only adds; nothing already there changes, no SMS or email is sent; a part that already has data is left alone):
+
+```bash
+bash /opt/vist-lms/scripts/server/sites.sh demo-finance <name>
+```
+
 It prints the admin login (random, keep it to yourself) and the sample logins (password `Demo@12345`) for showing
 each portal. When the institute signs up, make its real site with `add` (it starts empty: never copy the demo's data)
 and switch the demo off with `sites.sh disable demoabc`, or remove it as in *Removing an institute for good*.

@@ -10,6 +10,8 @@
 #   bash /opt/vist-lms/scripts/server/sites.sh add-demo <name> "<Institute name>"
 #                                                                         a DEMO site demo-<name>.<server-ip>.sslip.io filled with
 #                                                                         sample data, to show an institute before it signs up
+#   bash /opt/vist-lms/scripts/server/sites.sh demo-finance <name>            add sample fees, expenses, payroll and store data to
+#                                                                         a DEMO site that has students and staff (adds only)
 #                                                                         (its own database; never mixed with a real institute)
 #   bash /opt/vist-lms/scripts/server/sites.sh https <name>               (again) get the HTTPS certificate once the domain points here
 #   bash /opt/vist-lms/scripts/server/sites.sh domain <name|vertex> <new-domain>
@@ -1073,10 +1075,28 @@ console_backup() {     # nightly: a consistent copy of the console's file, 30 ke
   ls -1t "$CONSOLE_DIR"/backups/console-*.db 2>/dev/null | tail -n +31 | xargs -r rm -f
 }
 
+# Sample fees, finance, payroll and store data on top of a demo's own students and staff (scripts/seed_demo_finance.py).
+demo_finance() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "Use: sites.sh demo-finance <name>   (the name 'sites.sh list' shows)"
+  [ "$name" != vertex ] && [ -d "$SITES_DIR/$name" ] || die "No demo site called '$name'."
+  grep -q '^DEMO_SITE=true' "$SITES_DIR/$name/.env" 2>/dev/null || die "'$name' is not a demo site: sample data is only ever added to demos."
+  local C; C="$(site_compose "$name")"
+  say "Adding sample fees, finance, payroll and store data to $name"
+  local log="$SITES_DIR/$name/backups/demo-finance.log"
+  mkdir -p "$SITES_DIR/$name/backups"
+  if $C exec -T app python scripts/seed_demo_finance.py > "$log" 2>&1; then
+    grep -vE '^(INFO|\S*\[2m)' "$log" | tail -n 25; ok "done"
+  else
+    tail -n 25 "$log"; die "It did not finish (log above; full log in $log)."
+  fi
+}
+
 case "${1:-}" in
   list) list ;;
   add) shift; add "$@" ;;
   add-demo) shift; add_demo "$@" ;;
+  demo-finance) demo_finance "${2:-}" ;;
   https) need_root; https "${2:-}" || exit 1 ;;
   domain) domain "${2:-}" "${3:-}" ;;
   disable) disable "${2:-}" ;;
