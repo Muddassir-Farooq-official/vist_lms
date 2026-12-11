@@ -256,7 +256,7 @@ Open an institute (**Institutes** → its name) → **Control**. Everything you 
 | **Switch off / Switch on** | Off: nobody can use it, every record, file and backup is kept, and updates skip it. On: it starts again on the version it had. Vertex can't be switched off from here. |
 | **Get recent errors** | Within a minute, the server collects that portal's warnings and errors from the last 24 hours (passwords and keys are blanked out). They appear under **Recent warnings and errors**. |
 | **Message to the institute** | A bar at the top of their portal for **Administrators** or **Everyone**, for 1 day to 30 days, and (ticked) a notification to the administrators. **Take it down** removes it early. |
-| **Designs** | **Classic** or **New** for the sign-in page and for the home pages, for this institute only. People see the change within a minute; switching back is just as quick and changes no records. Try a new design on the demo institute first, then turn it on for the others one by one. Classic designs are kept for about two months after a new one ships. |
+| **Designs** | **Classic** or **New** for the sign-in page, the home pages and the menu, for this institute only. People see the change within a minute; switching back is just as quick and changes no records. Try a new design on the demo institute first, then turn it on for the others one by one. Classic designs are kept for about two months after a new one ships. |
 | **Sign-ins & activity** | **Load**: how many signed in today and this week, failed sign-ins (and for which usernames), the latest sign-ins with their IP address, and the latest actions in the portal. |
 
 Restart, switch off/on and errors go through the server's request folder, like **Updates**. They are carried out within a

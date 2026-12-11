@@ -20,6 +20,7 @@ DEFAULT = "classic"
 PARTS: dict[str, str] = {
     "signin": "Sign-in page",
     "home": "Home pages (faculty, office staff, principal, administrators)",
+    "menu": "Menu (icon rail on computers, app bar with a + button on phones)",
 }
 
 _TTL = 30.0                                # other workers see a change within this many seconds

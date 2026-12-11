@@ -18,16 +18,16 @@ async def _linked(c):
 
 async def test_classic_until_the_owner_switches_and_back_again(console, app_client, db_session):  # noqa: F811
     designs._cache.clear()
-    assert await designs.get_all(db_session, fresh=True) == {"signin": "classic", "home": "classic"}
+    assert await designs.get_all(db_session, fresh=True) == {"signin": "classic", "home": "classic", "menu": "classic"}
     c = await _signed_in(console)
     iid = await _linked(c)
     r = await c.get(f"/api/institutes/{iid}/designs")
     assert r.status_code == 200, r.text
-    assert {d["key"]: d["value"] for d in r.json()["designs"]} == {"signin": "classic", "home": "classic"}
+    assert {d["key"]: d["value"] for d in r.json()["designs"]} == {"signin": "classic", "home": "classic", "menu": "classic"}
 
     r = await c.put(f"/api/institutes/{iid}/designs", json={"key": "signin", "value": "new"})
     assert r.status_code == 200, r.text
-    assert {d["key"]: d["value"] for d in r.json()["designs"]} == {"signin": "new", "home": "classic"}
+    assert {d["key"]: d["value"] for d in r.json()["designs"]} == {"signin": "new", "home": "classic", "menu": "classic"}
     r = await c.put(f"/api/institutes/{iid}/designs", json={"key": "signin", "value": "classic"})
     assert {d["key"]: d["value"] for d in r.json()["designs"]}["signin"] == "classic"
 
