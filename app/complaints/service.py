@@ -4,6 +4,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import AuditService
@@ -80,8 +81,11 @@ class ComplaintService:
         self.repo = ComplaintRepository(session)
         self.audit = AuditService(session)
 
-    async def get(self, complaint_id: uuid.UUID) -> Complaint:
-        complaint = await self.repo.get_by_id(complaint_id)
+    async def get(self, complaint_id: uuid.UUID, *, lock: bool = False) -> Complaint:
+        # lock=True when the status changes: an admin's decision and the complainant's withdraw cannot cross
+        complaint = ((await self.session.execute(select(Complaint).where(Complaint.id == complaint_id).with_for_update()
+                                          .execution_options(populate_existing=True))).scalar_one_or_none() if lock
+                     else await self.repo.get_by_id(complaint_id))
         if complaint is None:
             raise ResourceNotFoundError("Complaint not found.")
         return complaint
@@ -148,7 +152,7 @@ class ComplaintService:
     async def admin_update_status(
         self, complaint_id: uuid.UUID, *, new_status: ComplaintStatus, actor_id: uuid.UUID, note: str | None
     ) -> Complaint:
-        complaint = await self.get(complaint_id)
+        complaint = await self.get(complaint_id, lock=True)
         old_status = complaint.status
         complaint.status = new_status
         if new_status == ComplaintStatus.UNDER_REVIEW and complaint.under_review_at is None:
@@ -193,7 +197,7 @@ class ComplaintService:
         action_label: str,
         note: str | None,
     ) -> Complaint:
-        complaint = await self.get(complaint_id)
+        complaint = await self.get(complaint_id, lock=True)
         if complaint.complainant_type != complainant_type or complaint.complainant_id != complainant_id:
             # Same "not found" a stranger's ID would produce.
             raise ResourceNotFoundError("Complaint not found.")

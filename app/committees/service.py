@@ -235,7 +235,8 @@ class CommitteeService:
         return {"id": m.id}
 
     async def finalise(self, meeting_id: uuid.UUID, *, user, admin: bool) -> dict:
-        m = await self.session.get(CommitteeMeeting, meeting_id)
+        m = (await self.session.execute(select(CommitteeMeeting).where(CommitteeMeeting.id == meeting_id).with_for_update()
+                                        .execution_options(populate_existing=True))).scalar_one_or_none()
         if m is None:
             raise ResourceNotFoundError("Meeting not found.")
         role = await self._role(m.committee_id, user)

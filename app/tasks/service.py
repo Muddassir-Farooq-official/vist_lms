@@ -114,8 +114,11 @@ class TaskService:
             raise BusinessRuleViolationError("That deadline is more than a year away.")
         return deadline
 
-    async def get(self, task_id: uuid.UUID) -> Task:
-        task = await self.session.get(Task, task_id)
+    async def get(self, task_id: uuid.UUID, *, lock: bool = False) -> Task:
+        # lock=True for every change of state: e.g. "complete" racing "cancel", or two flags at once
+        task = ((await self.session.execute(select(Task).where(Task.id == task_id).with_for_update()
+                                          .execution_options(populate_existing=True))).scalar_one_or_none() if lock
+                else await self.session.get(Task, task_id))
         if task is None:
             raise ResourceNotFoundError("Task not found.")
         return task
@@ -182,7 +185,7 @@ class TaskService:
         return {"created": created, "skipped": skipped}
 
     async def update(self, task_id: uuid.UUID, *, user_id: uuid.UUID, changes: dict) -> Task:
-        task = await self.get(task_id)
+        task = await self.get(task_id, lock=True)
         if task.assigner_user_id != user_id:
             raise AuthorizationError("Only the person who assigned a task can change it.")
         if task.status not in OPEN_STATUSES:
@@ -209,7 +212,7 @@ class TaskService:
         return task
 
     async def cancel(self, task_id: uuid.UUID, *, user_id: uuid.UUID, manage: bool, reason: str) -> Task:
-        task = await self.get(task_id)
+        task = await self.get(task_id, lock=True)
         if task.assigner_user_id != user_id and not manage:
             raise AuthorizationError("Only the person who assigned a task (or the administration) can cancel it.")
         self._cancel(task, reason)
@@ -225,7 +228,7 @@ class TaskService:
 
     # ------------------------------------------------------------------ the receiver
     async def respond(self, task_id: uuid.UUID, *, user_id: uuid.UUID, accept: bool, reason: RejectReason | None, explanation: str | None) -> Task:
-        task = await self.get(task_id)
+        task = await self.get(task_id, lock=True)
         if task.assignee_user_id != user_id:
             raise AuthorizationError("This task was not assigned to you.")
         if task.status != TaskStatus.PENDING:
@@ -248,7 +251,7 @@ class TaskService:
         return task
 
     async def complete(self, task_id: uuid.UUID, *, user_id: uuid.UUID, note: str | None) -> Task:
-        task = await self.get(task_id)
+        task = await self.get(task_id, lock=True)
         if task.assignee_user_id != user_id:
             raise AuthorizationError("This task was not assigned to you.")
         if task.status != TaskStatus.ACCEPTED:
@@ -263,7 +266,7 @@ class TaskService:
         return task
 
     async def confirm(self, task_id: uuid.UUID, *, user_id: uuid.UUID, manage: bool) -> Task:
-        task = await self.get(task_id)
+        task = await self.get(task_id, lock=True)
         if task.assigner_user_id != user_id and not manage:
             raise AuthorizationError("Only the person who assigned this task (or the administration) can confirm it.")
         if task.status != TaskStatus.AWAITING_CONFIRMATION:
@@ -275,7 +278,7 @@ class TaskService:
 
     async def send_back(self, task_id: uuid.UUID, *, user_id: uuid.UUID, manage: bool, note: str, new_deadline: datetime | None) -> Task:
         """Not good enough yet: back to the receiver with a reason (and, optionally, more time)."""
-        task = await self.get(task_id)
+        task = await self.get(task_id, lock=True)
         if task.assigner_user_id != user_id and not manage:
             raise AuthorizationError("Only the person who assigned this task (or the administration) can send it back.")
         if task.status != TaskStatus.AWAITING_CONFIRMATION:
@@ -305,7 +308,7 @@ class TaskService:
         return task
 
     async def flag(self, task_id: uuid.UUID, *, user_id: uuid.UUID, reason: str) -> TaskFlag:
-        task = await self.get(task_id)
+        task = await self.get(task_id, lock=True)
         if user_id not in (task.assigner_user_id, task.assignee_user_id):
             raise AuthorizationError("Only the person who assigned this task or the one who received it can flag it.")
         if await self._open_flag(task.id) is not None:
@@ -321,7 +324,7 @@ class TaskService:
         return flag
 
     async def resolve_flag(self, task_id: uuid.UUID, *, admin_id: uuid.UUID, outcome: FlagOutcome, note: str, new_deadline: datetime | None) -> Task:
-        task = await self.get(task_id)
+        task = await self.get(task_id, lock=True)
         flag = await self._open_flag(task.id)
         if flag is None:
             raise BusinessRuleViolationError("There is nothing flagged on this task.")
