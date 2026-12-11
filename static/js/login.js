@@ -31,7 +31,7 @@
   function setBusy(busy) {
     submitBtn.setAttribute("aria-busy", busy ? "true" : "false");
     submitBtn.disabled = busy;
-    submitLabel.textContent = busy ? "Signing in\u2026" : "Sign in";
+    submitLabel.textContent = busy ? "Signing in\u2026" : (submitLabel.getAttribute("data-idle") || "Sign in");
   }
   function clearAll() {
     hide(formError);

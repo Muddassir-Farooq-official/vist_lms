@@ -553,6 +553,39 @@ a:hover { color: var(--blue-700); }
   .signin-main { align-items: flex-start; padding: 28px 20px max(24px, env(safe-area-inset-bottom)); }
   .signin-card h1 { font-size: 1.65rem; }
 }
+/* Sign-in, new design B (owner console → Designs → Sign-in page: New): the institute's colour as a band at the top,
+   one centred card, and "I am: Student / Parent / Staff" choosing what the username box asks for (login-who.js). */
+.signin-v2 .signin {
+  flex-direction: column; align-items: center;
+  background: linear-gradient(var(--sidebar-bg), var(--sidebar-bg)) top / 100% 260px no-repeat, var(--surface-alt, #f1f5f9);
+}
+.signin-v2 .signin-panel { flex: none; background: none; padding: 40px 24px 22px; gap: 0; align-items: center; }
+.signin-v2 .signin-pitch, .signin-v2 .signin-host { display: none; }
+.signin-v2 .signin-main { flex: none; width: 100%; align-items: flex-start; padding: 0 16px 40px; }
+.signin-v2 .signin-card {
+  max-width: 460px; background: var(--surface, #fff); border-radius: 22px; box-sizing: border-box;
+  padding: 30px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16);
+}
+.signin-v2 .signin-card .auth-sub { margin-bottom: 16px; }
+.signin-v2 .signin-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.signin-who { border: 0; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.signin-who legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.signin-who-opt {
+  position: relative; min-height: 72px; border-radius: 14px; border: 2px solid var(--border, #e2e8f0); background: var(--surface, #fff);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-size: 0.92rem; font-weight: 700; color: var(--text-secondary); cursor: pointer;
+}
+.signin-who-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.signin-who-opt:has(input:checked) { border-color: var(--blue-600); background: var(--blue-50, #eff6ff); color: var(--blue-700); }
+.signin-who-opt:has(input:focus-visible) { outline: 2px solid var(--blue-500); outline-offset: 2px; }
+.signin-who-hint { margin: 6px 0 0; font-size: 0.8rem; color: var(--text-secondary); }
+@media (max-width: 900px) {
+  .signin-v2 .signin { background-size: 100% 150px, auto; }
+  .signin-v2 .signin-panel { align-items: flex-start; width: 100%; box-sizing: border-box; padding: max(22px, env(safe-area-inset-top)) 20px 18px; }
+  .signin-v2 .signin-main { padding: 0 12px max(24px, env(safe-area-inset-bottom)); }
+  .signin-v2 .signin-card { padding: 22px 18px; border-radius: 20px; }
+  .signin-who-opt { min-height: 66px; }
+}
 /* Sign-in: the second step for administrators (code from an authenticator app, or setting it up) */
 .tfa-step { display: flex; flex-direction: column; gap: 4px; }
 .tfa-step[hidden] { display: none; }
