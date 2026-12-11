@@ -66,6 +66,11 @@
         "text": "The Fines page no longer asks for fee information the library cannot see."
       },
       {
+        "kind": "fixed",
+        "for": "Staff",
+        "text": "People given extra pages on Access control could open a portal whose top bar, portal switch and figures did not load; it now loads normally, also in View as."
+      },
+      {
         "kind": "security",
         "for": "Everyone",
         "text": "Signing someone out, changing a password or switching an account off now takes effect at once on every device, and repeated wrong sign-in attempts from one place are slowed down."
