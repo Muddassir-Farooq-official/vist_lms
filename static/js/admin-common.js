@@ -594,6 +594,45 @@ window.VistAdmin = (function () {
     });
   }
 
+  // Pages of the administration given on Settings -> Access control (a custom role, an added right, an own grant) to
+  // someone whose portal is another one (a teacher, the accounts office...): listed under "Given to you" in that
+  // portal's side menu, so they -- and an administrator using View as -- see them, not only in "Switch portal".
+  function addGivenPages(me) {
+    const nav = document.querySelector(".drawer-nav");
+    const pages = (me && me.given_pages) || [];
+    if (!nav || !pages.length || document.querySelector("[data-admin-menu]") || document.getElementById("nav-given")) return;
+    const sec = document.createElement("div");
+    sec.className = "drawer-section";
+    sec.setAttribute("data-group", "Given to you");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "drawer-group";
+    btn.setAttribute("aria-expanded", "true");
+    btn.setAttribute("aria-controls", "nav-given");
+    const name = document.createElement("span");
+    name.className = "drawer-group-name";
+    name.textContent = "Given to you";
+    btn.appendChild(name);
+    const list = document.createElement("div");
+    list.className = "drawer-group-items";
+    list.id = "nav-given";
+    pages.forEach(function (p) {
+      const a = document.createElement("a");
+      a.className = "drawer-link";
+      a.href = p.href;
+      a.setAttribute("data-nav", "given-" + p.href.split("/").pop());
+      a.setAttribute("data-keywords", (p.group || "") + " given access");
+      if (window.location.pathname === p.href) { a.classList.add("active"); a.setAttribute("aria-current", "page"); }
+      const label = document.createElement("span");
+      label.textContent = p.label;
+      a.appendChild(label);
+      list.appendChild(a);
+    });
+    sec.appendChild(btn);
+    sec.appendChild(list);
+    nav.appendChild(sec);
+  }
+
   // Staff holding several roles (e.g. Teacher + Exam Controller) get a "Switch portal" menu in the top bar.
   const PORTALS = [
     ["ADMIN", "Administration", "/dashboard/admin"], ["ACCOUNTS_OFFICER", "Accounts", "/dashboard/accounts"],
@@ -1649,6 +1688,7 @@ window.VistAdmin = (function () {
     paintWhoami(me, readCachedIdentity(me));
     loadIdentity(me).then(function (ident) { if (ident) paintWhoami(me, ident); });
 
+    addGivenPages(me);
     wireDrawer();
     wireNavMenu();
     wireEmailLink();

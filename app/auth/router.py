@@ -260,9 +260,11 @@ async def me(current_user: CurrentUser = Depends(get_current_user_allow_pending_
         from app.main import ADMIN_NAV_ITEMS
 
         held = set(current_user.extra_permissions)
-        first = next((i for i in ADMIN_NAV_ITEMS if held & set(i.get("rights") or [])), None)
-        if first is not None:
-            current_user = current_user.model_copy(update={"admin_home": first["href"]})
+        pages = [i for i in ADMIN_NAV_ITEMS if held & set(i.get("rights") or [])]
+        if pages:
+            current_user = current_user.model_copy(update={
+                "admin_home": pages[0]["href"],
+                "given_pages": [{"label": i["label"], "href": i["href"], "group": i.get("group") or ""} for i in pages[:40]]})
     return current_user
 
 
