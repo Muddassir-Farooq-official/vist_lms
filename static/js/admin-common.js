@@ -719,15 +719,37 @@ window.VistAdmin = (function () {
   }
 
   // Staff who open an administration page they cannot use can ask an administrator for it (Access control -> Requests).
+  // A page this person may not open (design 3B): instead of one grey line on a blank screen, a card that says whose page
+  // it is and who is signed in, with the way home, signing in as someone else, and -- for staff on a page of the
+  // administration -- a request to an administrator right there (Access control decides; they get a notification).
+  const AREA = { admin: "the administration", accounts: "the accounts office", library: "the library", exam: "the exam department", warden: "the hostel",
+    gate: "the gate", principal: "the principal", hod: "heads of department", faculty: "teachers", staff: "staff", student: "students", parent: "parents",
+    clinical: "clinical supervisors", alumni: "alumni" };
+  function noAccessCard(gate, me) {
+    const seg = window.location.pathname.split("/")[2] || "";
+    let page = (document.title || "").split(/\s[|\u2013\u2014-]\s/)[0].trim();
+    if (!page || /^(home|dashboard)$/i.test(page)) page = "This page";
+    const roleName = ((me.roles || []).map(function (r) { return ROLE_LABEL[r] || ""; }).filter(Boolean)[0]) || "";
+    gate.className = "gate-message no-access";
+    gate.innerHTML = '<div class="na-card" role="region" aria-labelledby="na-title">' +
+      '<div class="na-head"><span class="na-lock" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></span>' +
+      '<div><h1 id="na-title" class="na-title">' + escapeHtml(page) + (AREA[seg] ? " is for " + escapeHtml(AREA[seg]) : " isn\u2019t part of your access") + "</h1>" +
+      '<p class="na-who">Signed in as <b>' + escapeHtml(me.username || "") + "</b>" + (roleName ? " (" + escapeHtml(roleName) + ")" : "") + "</p></div></div>" +
+      '<div class="na-ask"></div>' +
+      '<div class="na-actions"><a class="role-btn" href="/">Go to my home</a><a class="role-btn secondary-btn" href="/?reauth=1">Sign in as someone else</a></div></div>';
+    offerToAsk(gate.querySelector(".na-ask"), me);
+    loadIdentity(me).then(function (ident) { const b = gate.querySelector(".na-who b"); if (b && ident && ident.name) b.textContent = ident.name; }).catch(function () {});
+  }
+
   function offerToAsk(holder, me) {
     const roles = me.roles || [];
     if (window.location.pathname.indexOf("/dashboard/admin/") !== 0 || !pageRights().length) return;
     if (!roles.length || roles.every(function (r) { return ["STUDENT", "PARENT", "ALUMNUS"].indexOf(r) !== -1; })) return;
     const box = document.createElement("div");
     box.className = "ask-access";
-    box.innerHTML = '<p>Need this page for your work? Ask an administrator.</p>' +
-      '<textarea class="text-input" rows="2" maxlength="500" placeholder="What do you need it for?" aria-label="What do you need it for"></textarea>' +
-      '<div><button type="button" class="role-btn small-btn">Ask for access</button> <a class="secondary-btn role-btn small-btn" href="/">Back to my portal</a></div><p class="ask-msg" role="status"></p>';
+    box.innerHTML = '<label class="ask-label" for="ask-reason">Need this page for your work? Ask an administrator</label>' +
+      '<textarea id="ask-reason" class="text-input" rows="3" maxlength="500" placeholder="What do you need it for? (the administrator sees this)"></textarea>' +
+      '<div><button type="button" class="role-btn">Send request</button></div><p class="ask-msg" role="status"></p>';
     holder.appendChild(box);
     const say = box.querySelector(".ask-msg");
     box.querySelector("button").addEventListener("click", async function () {
@@ -736,7 +758,8 @@ window.VistAdmin = (function () {
       const r = await fetchJson("/api/v1/access/ask", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ page: window.location.pathname, reason: reason }) });
       say.textContent = r.ok ? r.body.message : ((r.body && r.body.error && r.body.error.message) || "Could not send.");
-      if (r.ok) this.disabled = true;
+      say.classList.toggle("ok", !!r.ok);
+      if (r.ok) { this.disabled = true; box.querySelector("textarea").disabled = true; }
     });
   }
 
@@ -791,11 +814,7 @@ window.VistAdmin = (function () {
         if (authGate) authGate.textContent = "You are viewing " + (me.body.username || "someone") + "'s screens (read-only). Press \u201cExit view\u201d above to use your own pages.";
         return null;
       }
-      if (authGate) {
-        authGate.textContent =
-          'This account ("' + (me.body.username || "unknown") + '") does not have access to this area.';
-        offerToAsk(authGate, me.body);
-      }
+      if (authGate) noAccessCard(authGate, me.body);
       return null;
     }
 
