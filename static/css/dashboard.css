@@ -15,6 +15,25 @@
   color: var(--text-secondary);
   font-size: 0.95rem;
 }
+/* A page this person may not open (admin-common.js noAccessCard, design 3B) */
+.gate-message.no-access { padding: 20px; box-sizing: border-box; background: var(--surface-alt, #f1f5f9); color: #0f172a; }
+.na-card { width: 100%; max-width: 520px; box-sizing: border-box; background: #fff; border-radius: 20px; padding: 28px; box-shadow: 0 6px 20px rgba(15,23,42,.08);
+  display: flex; flex-direction: column; gap: 16px; text-align: left; }
+.na-head { display: flex; gap: 14px; align-items: center; }
+.na-lock { width: 52px; height: 52px; border-radius: 50%; background: #fef3c7; color: #b45309; display: flex; align-items: center; justify-content: center; flex: none; }
+.na-title { margin: 0; font-size: 1.3rem; line-height: 1.25; }
+.na-who { margin: 4px 0 0; font-size: .9rem; color: #475569; }
+.na-ask:empty { display: none; }
+.na-ask .ask-access { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; background: none; }
+.na-ask .ask-label { font-weight: 700; font-size: .92rem; }
+.na-ask textarea { width: 100%; box-sizing: border-box; font-size: 1rem; resize: vertical; }
+.na-ask .ask-msg:empty { display: none; }
+.na-ask .ask-msg { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fef2f2; color: #991b1b; font-size: .92rem; }
+.na-ask .ask-msg.ok { background: #f0fdf4; color: #14532d; }
+.na-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.na-actions .role-btn { min-height: 46px; display: inline-flex; align-items: center; }
+@media (max-width: 699px) { .na-card { padding: 20px; } .na-actions .role-btn { flex: 1 1 100%; justify-content: center; } }
+
 
 /* ---------- Progress ring (loading spinner) ---------- */
 .progress-ring {
