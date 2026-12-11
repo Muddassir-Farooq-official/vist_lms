@@ -649,47 +649,67 @@ window.VistAdmin = (function () {
   }
 
   // Staff holding several roles (e.g. Teacher + Exam Controller) get a "Switch portal" menu in the top bar.
+  // [role, name, home, short name (phones), one line on what it is for, colour]
   const PORTALS = [
-    ["ADMIN", "Administration", "/dashboard/admin"], ["ACCOUNTS_OFFICER", "Accounts", "/dashboard/accounts"],
-    ["LIBRARIAN", "Library", "/dashboard/library"], ["PRINCIPAL", "Principal", "/dashboard/principal"], ["HOD", "Department (HOD)", "/dashboard/hod"], ["TEACHER", "Faculty", "/dashboard/faculty"],
-    ["EXAM_CONTROLLER", "Exam Department", "/dashboard/exam/home"], ["HOSTEL_WARDEN", "Hostel", "/dashboard/warden/home"],
-    ["SECURITY_GUARD", "Gate", "/dashboard/gate/home"], ["STAFF", "Staff", "/dashboard/staff"], ["STUDENT", "Student", "/dashboard/student"],
+    ["ADMIN", "Administration", "/dashboard/admin", "Admin", "The whole institute: settings, people, money", "#1d4ed8"],
+    ["ACCOUNTS_OFFICER", "Accounts", "/dashboard/accounts", "Accounts", "Fees, payments, expenses, payroll", "#0f766e"],
+    ["LIBRARIAN", "Library", "/dashboard/library", "Library", "Books, issues, returns, fines", "#9333ea"],
+    ["PRINCIPAL", "Principal", "/dashboard/principal", "Principal", "Overview, attendance checks, reports", "#7c3aed"],
+    ["HOD", "Department (HOD)", "/dashboard/hod", "HOD", "Your department's classes and teachers", "#0369a1"],
+    ["TEACHER", "Faculty", "/dashboard/faculty", "Faculty", "Your classes, attendance, marks", "#059669"],
+    ["EXAM_CONTROLLER", "Exam Department", "/dashboard/exam/home", "Exams", "Date sheets, papers, results", "#c2410c"],
+    ["HOSTEL_WARDEN", "Hostel", "/dashboard/warden/home", "Hostel", "Rooms, residents, hostel attendance", "#b45309"],
+    ["SECURITY_GUARD", "Gate", "/dashboard/gate/home", "Gate", "Entry and exit at the gate", "#475569"],
+    ["CLINICAL_SUPERVISOR", "Clinical", "/dashboard/clinical", "Clinical", "Rotations, clinical attendance, logbooks", "#be123c"],
+    ["STAFF", "Staff", "/dashboard/staff", "Staff", "Your attendance, leave, payslips", "#4338ca"],
+    ["STUDENT", "Student", "/dashboard/student", "Student", "Your classes, results, fees", "#2563eb"],
   ];
+  // "Switch portal" for someone with two portals or more (e.g. Teacher + Principal): a button in the top bar that says
+  // which portal this is; it opens the list (under the button on wide screens, a sheet from the bottom on phones).
   function addPortalSwitcher(me) {
     const holder = document.querySelector(".content-topbar-right");
     if (!holder || !me || document.getElementById("portal-switch")) return;
     const mine = PORTALS.filter(function (p) { return (me.roles || []).indexOf(p[0]) !== -1; });
     if ((me.roles || []).indexOf("ADMIN") === -1 && (me.extra_permissions || []).length && me.admin_home) {
-      mine.unshift(["", "Administration (given to you)", me.admin_home]);
+      mine.unshift(["", "Administration (given to you)", me.admin_home, "Admin", "The pages you were given on Access control", "#1d4ed8"]);
     }
     if (mine.length < 2) return;
     const here = window.location.pathname;
-    const sel = document.createElement("select");
-    sel.id = "portal-switch";
-    sel.className = "select-input small-input";
-    sel.setAttribute("aria-label", "Switch portal");
-    sel.innerHTML = mine.map(function (p) {
-      const base = p[2].split("/").slice(0, 3).join("/");
-      return '<option value="' + p[2] + '"' + (here.indexOf(base) === 0 ? " selected" : "") + ">" + escapeHtml(p[1]) + "</option>";
-    }).join("");
-    sel.addEventListener("change", function () { window.location.href = sel.value; });
-    holder.insertBefore(sel, holder.firstChild);
-    // Phones: the top bar has no room (the box shrank to an arrow with no words), so the same choice is also at the
-    // top of the side menu, with its name; CSS shows one or the other by screen width.
-    const nav = document.querySelector(".drawer-nav");
-    if (nav && !document.getElementById("portal-switch-menu")) {
-      const box = document.createElement("label");
-      box.className = "drawer-portal-switch";
-      const cap = document.createElement("span");
-      cap.textContent = "Switch portal";
-      const copy = sel.cloneNode(true);
-      copy.id = "portal-switch-menu";
-      copy.className = "select-input";
-      copy.addEventListener("change", function () { window.location.href = copy.value; });
-      box.appendChild(cap);
-      box.appendChild(copy);
-      nav.insertBefore(box, nav.firstChild);
+    function base(p) { return p[2].split("/").slice(0, 3).join("/"); }
+    let cur = mine.find(function (p) { return p[0] && here.indexOf(base(p)) === 0; }) ||
+      mine.find(function (p) { return !p[0] && here.indexOf("/dashboard/admin") === 0; }) || mine[0];
+    function badge(p, cls) { return '<span class="ps-badge ' + cls + '" style="background:' + p[5] + '" aria-hidden="true">' + escapeHtml(p[1].charAt(0)) + "</span>"; }
+
+    const wrap = document.createElement("div");
+    wrap.className = "ps-wrap";
+    wrap.innerHTML = '<button type="button" id="portal-switch" class="ps-btn" aria-haspopup="true" aria-expanded="false" aria-controls="ps-menu">' +
+      badge(cur, "") + '<span class="ps-text"><span class="ps-cap">Portal</span><b class="ps-name">' + escapeHtml(cur[1]) + '</b><b class="ps-short">' +
+      escapeHtml(cur[3]) + '</b></span><svg class="ps-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
+      '<div class="ps-backdrop" hidden></div><div class="ps-menu" id="ps-menu" role="menu" aria-label="Switch portal" hidden><span class="ps-handle" aria-hidden="true"></span>' +
+      '<span class="ps-title">Switch portal</span>' + mine.map(function (p) {
+        const on = p === cur;
+        return '<a role="menuitem" class="ps-item' + (on ? " on" : "") + '" href="' + escapeHtml(p[2]) + '"' + (on ? ' aria-current="page"' : "") + ">" + badge(p, "big") +
+          '<span class="ps-body"><b>' + escapeHtml(p[1]) + "</b><small>" + escapeHtml(p[4]) + "</small></span>" + (on ? '<span class="ps-here">You are here</span>' : "") + "</a>";
+      }).join("") + '<button type="button" class="ps-close">Close</button></div>';
+    holder.insertBefore(wrap, holder.firstChild);
+
+    const btn = wrap.querySelector(".ps-btn"), menu = wrap.querySelector(".ps-menu"), back = wrap.querySelector(".ps-backdrop");
+    function open(yes) {
+      menu.hidden = back.hidden = !yes;
+      btn.setAttribute("aria-expanded", yes ? "true" : "false");
+      if (yes) { const first = menu.querySelector(".ps-item.on") || menu.querySelector(".ps-item"); if (first) first.focus(); }
     }
+    btn.addEventListener("click", function () { open(menu.hidden); });
+    back.addEventListener("click", function () { open(false); });
+    wrap.querySelector(".ps-close").addEventListener("click", function () { open(false); btn.focus(); });
+    menu.addEventListener("keydown", function (e) {
+      const items = Array.prototype.slice.call(menu.querySelectorAll(".ps-item"));
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "Escape") { open(false); btn.focus(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    });
+    document.addEventListener("click", function (e) { if (!menu.hidden && !wrap.contains(e.target)) open(false); });
   }
 
   // "My decisions (N)" in the top bar when something waits for this person's approval (app/approvals/inbox.py).
