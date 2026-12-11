@@ -59,6 +59,9 @@ class CurrentUser(BaseModel):
     extra_permissions: list[str] = []
     # The first administration page those rights open (for the "Switch portal" menu); None when there is none.
     admin_home: str | None = None
+    # Those administration pages themselves ({label, href, group}), listed under "Given to you" in the side menu of the
+    # person's own portal -- for them, and for an administrator using View as.
+    given_pages: list[dict] = []
     must_change_password: bool
     # The administrator requires a verified email and this account has none yet: only /verify-email works until it does.
     email_verification_required: bool = False
