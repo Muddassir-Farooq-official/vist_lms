@@ -1086,7 +1086,10 @@ async def landing_page(request: Request, reauth: int = 0, db=Depends(get_db)):
 
     share = share_meta(request, kind="portal", title=f"{brand.short_name()} — student & staff portal",
                        description=f"Sign in to {brand.name()}: classes, attendance, results, fees and more.", path="/")
-    response = templates.TemplateResponse(request, "login.html", {"site_host": host, "share": share})
+    from app import designs
+
+    signin_new = await designs.is_new(db, "signin")      # the owner console's design switch: classic unless chosen
+    response = templates.TemplateResponse(request, "login.html", {"site_host": host, "share": share, "signin_new": signin_new})
     response.headers["Cache-Control"] = "no-store"
     return response
 

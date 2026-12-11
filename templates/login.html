@@ -14,7 +14,7 @@
   <link rel="prefetch" href="/static/js/admin-common.js" as="script" />
   {% include "_i18n_head.html" %}
 </head>
-<body class="signin-body">
+<body class="signin-body{% if signin_new %} signin-v2{% endif %}">
   <div class="signin">
     <!-- The institute's side: who we are and what the portal is for (on a phone: a short header). -->
     <aside class="signin-panel">
@@ -49,11 +49,25 @@
         <p class="auth-sub">Students use their roll number, staff their employee code, parents their CNIC.</p>
 
         <form id="login-form" novalidate>
+          {% if signin_new %}
+          <!-- New design (owner console → Designs): who is signing in, so the box asks for the right ID.
+               It only changes the label and the example; the server accepts any username as before. -->
+          <fieldset class="signin-who" id="signin-who">
+            <legend>I am</legend>
+            <label class="signin-who-opt"><input type="radio" name="who" value="student" checked />
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg><span>Student</span></label>
+            <label class="signin-who-opt"><input type="radio" name="who" value="parent" />
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Parent</span></label>
+            <label class="signin-who-opt"><input type="radio" name="who" value="staff" />
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg><span>Staff</span></label>
+          </fieldset>
+          {% endif %}
           <div class="auth-field">
-            <label for="username">Username</label>
+            <label for="username" id="username-label">Username</label>
             <input class="auth-input" type="text" id="username" name="username" autocomplete="username"
                    autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next"
                    inputmode="text" aria-describedby="username-error" required autofocus />
+            {% if signin_new %}<p class="signin-who-hint" id="username-hint"></p>{% endif %}
             <p class="auth-field-error" id="username-error" hidden></p>
           </div>
 
@@ -119,5 +133,6 @@
   </div>
 
   <script src="/static/js/login.js"></script>
+  {% if signin_new %}<script src="/static/js/login-who.js"></script>{% endif %}
 </body>
 </html>
