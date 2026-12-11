@@ -4675,3 +4675,13 @@ details.tg-session > summary.tg-head { cursor: pointer; }
 .notice-pop.tone-orange .modal-body { border-top-color: #c2410c; } .notice-pop.tone-yellow .modal-body { border-top-color: #ca8a04; }
 .notice-pop.tone-blue .modal-body { border-top-color: #1d4ed8; }
 .notice-pop-text { font-size: 1.02rem; line-height: 1.55; white-space: pre-line; margin: 8px 0 16px; }
+
+/* "Switch portal" (someone with two portals, e.g. Teacher + Principal): in the top bar on wide screens, at the top of the
+   side menu on phones, where it has room for its words (admin-common.js addPortalSwitcher) */
+#portal-switch { flex: none; max-width: 14rem; }
+.drawer-portal-switch { display: none; margin: 0 4px 12px; font-size: .78rem; font-weight: 700; letter-spacing: .02em; color: rgba(255,255,255,.85); }
+.drawer-portal-switch .select-input { display: block; width: 100%; margin-top: 6px; font-weight: 600; }
+@media (max-width: 699px) {
+  #portal-switch { display: none; }
+  .drawer-portal-switch { display: block; }
+}
