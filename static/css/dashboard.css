@@ -4685,3 +4685,39 @@ details.tg-session > summary.tg-head { cursor: pointer; }
   #portal-switch { display: none; }
   .drawer-portal-switch { display: block; }
 }
+
+/* Mark Attendance: the class picker as a calendar (attendance-common.js buildCalendar). The <select> stays, hidden. */
+.att-cal-native { display: none !important; }
+.att-cal { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
+.att-cal-head { display: flex; align-items: center; gap: 8px; }
+.att-cal-month { flex: 1; text-align: center; font-size: 1.02rem; }
+.att-cal-nav { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--border, #cbd5e1); background: #fff; font-size: 1.3rem; cursor: pointer; color: #0f172a; }
+.att-cal-nav:disabled { opacity: .35; cursor: default; }
+.att-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.att-cal-wd { text-align: center; font-size: .75rem; font-weight: 700; color: #475569; }
+.att-cal-day { min-height: 48px; border-radius: 10px; border: 2px solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font: inherit; font-size: .92rem; font-weight: 700; background: #fff; color: #94a3b8; }
+button.att-cal-day { cursor: pointer; }
+.att-cal-day.empty { font-weight: 500; }
+.att-cal-day.today { outline: 1px dashed #94a3b8; }
+.att-cal-dot { width: 7px; height: 7px; border-radius: 50%; background: transparent; }
+.att-cal-day.missing { background: #fee2e2; color: #991b1b; } .att-cal-day.missing .att-cal-dot { background: #dc2626; }
+.att-cal-day.done { background: #dcfce7; color: #14532d; } .att-cal-day.done .att-cal-dot { background: #16a34a; }
+.att-cal-day.soon { background: #f1f5f9; color: #334155; } .att-cal-day.soon .att-cal-dot { background: #94a3b8; }
+.att-cal-day.on { border-color: #1d4ed8; }
+.att-cal-day:focus-visible, .att-cal-class:focus-visible, .att-cal-nav:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.att-cal-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: .8rem; font-weight: 700; }
+.att-cal-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.att-cal-legend .missing { color: #b91c1c; } .att-cal-legend .missing::before { background: #dc2626; }
+.att-cal-legend .done { color: #15803d; } .att-cal-legend .done::before { background: #16a34a; }
+.att-cal-legend .soon { color: #475569; } .att-cal-legend .soon::before { background: #94a3b8; }
+.att-cal-list { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+.att-cal-class { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border-radius: 12px; border: 2px solid transparent; background: #f8fafc;
+  font: inherit; text-align: left; cursor: pointer; color: #0f172a; }
+.att-cal-class.on { border-color: #1d4ed8; background: #eff6ff; }
+.att-cal-class-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.att-cal-class-body small { color: #475569; }
+.att-cal-go { flex: none; padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: .88rem; background: #e2e8f0; color: #0f172a; }
+.att-cal-class.missing .att-cal-go { background: #1d4ed8; color: #fff; }
+.att-cal-class.on .att-cal-go { background: #1d4ed8; color: #fff; }
+@media (max-width: 699px) { .att-cal-grid { gap: 4px; } .att-cal-day { min-height: 44px; font-size: .85rem; } }
