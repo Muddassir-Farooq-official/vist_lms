@@ -1,5 +1,88 @@
 [
   {
+    "version": "2.3.0",
+    "date": "2026-12-11",
+    "title": "Switch portal button, attendance calendar, safer View as, cleaner phone screens and many fixes",
+    "summary": "People with more than one portal switch with a clear button, teachers pick the class on a calendar that shows which registers are missing, phone screens have a tidier top bar, and a long list of fixes makes approvals, store, hostel and SMS safer.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Staff with more than one portal",
+        "text": "Switch portal: a button in the top bar says which portal you are in (for example Principal or Faculty) and opens the list of your portals, each with what it is for. On phones the list slides up from the bottom."
+      },
+      {
+        "kind": "new",
+        "for": "Teachers and administration",
+        "text": "Mark Attendance: choose the class on a calendar. Red days still need attendance, green days are done, grey are coming up; pick a day, then the class. A day turns green as soon as you save."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone on a phone",
+        "text": "The top bar is one clean row: page title, portal, bell and a ⋯ button. Add to My shortcuts, the page tour, اردو / English, Change password and Logout are in the ⋯ menu."
+      },
+      {
+        "kind": "improved",
+        "for": "Staff",
+        "text": "Pages given to you on Access control (a custom role or an added right) are listed under \"Given to you\" in your own portal's menu."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "Opening a page that is not yours now says whose page it is and who you are signed in as, with Go to my home, Sign in as someone else and, for staff, a short request for access to the administrator."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration",
+        "text": "View as: the bar shows how many minutes are left; when the time is up you come back to View as instead of carrying on with your own account on their screens; every view's end is kept in the activity log; a person's second portal can be opened; parents are found by their own name."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration",
+        "text": "SMS: messages that are not urgent wait for the morning between 9 PM and 8 AM, there is a daily limit, and the same message is not sent twice within 10 minutes (Settings → SMS messages)."
+      },
+      {
+        "kind": "improved",
+        "for": "Administration",
+        "text": "Clinical attendance and logbook sign-offs, internship duty and leave decisions, evaluations and question-wise marks are now kept in the activity log."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "Two people pressing the same button at the same moment can no longer do a thing twice: approving a leave or application, store purchases and receipts, hostel check-out and room moves, transport, tasks, complaints, committee minutes and graduation lists."
+      },
+      {
+        "kind": "fixed",
+        "for": "Teachers",
+        "text": "Question-wise marks can only be read and saved for your own class's assessments."
+      },
+      {
+        "kind": "fixed",
+        "for": "Staff",
+        "text": "Applications: when an account cannot apply (for example the administrator opening an office's page), the page says why instead of showing an empty list."
+      },
+      {
+        "kind": "fixed",
+        "for": "Library",
+        "text": "The Fines page no longer asks for fee information the library cannot see."
+      },
+      {
+        "kind": "fixed",
+        "for": "Staff",
+        "text": "People given extra pages on Access control could open a portal whose top bar, portal switch and figures did not load; it now loads normally, also in View as."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administration",
+        "text": "The Training videos and Support pages open again, Staff attendance → Record leave lists the staff again, and people given administration pages can open Help & manual."
+      },
+      {
+        "kind": "security",
+        "for": "Everyone",
+        "text": "Signing someone out, changing a password or switching an account off now takes effect at once on every device, and repeated wrong sign-in attempts from one place are slowed down."
+      }
+    ]
+  },
+  {
     "version": "2.2.8",
     "date": "2026-12-10",
     "title": "Attendance checks, late registers and the class topic after marking",

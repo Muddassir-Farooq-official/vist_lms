@@ -135,6 +135,25 @@ jobs:
       # Rules in pyproject.toml: syntax errors, undefined names, duplicate definitions.
       - run: ruff check .
 
+  # A pull request that changes what people see (app/, static/, templates/) must add a NEW version at the top of
+  # app/releases.json. The version number is what makes every institute show "A new version is here", tells each
+  # institute's administrators their portal was updated, and shows the owner console what an update contains: without
+  # a new number all of these stay silent and every institute looks unchanged. Put [no release] in the pull request's
+  # title for a change nobody will notice (tests only, comments, a server script).
+  release-notes:
+    name: Release notes for changes people will notice
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: A new version at the top of app/releases.json
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci_release_notes.py "$BASE"
+
   typecheck:
     name: Type check (mypy, report only)
     runs-on: ubuntu-latest
