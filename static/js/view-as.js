@@ -43,11 +43,15 @@
     const rows = (r.ok && r.body && r.body.items) || [];
     $("va-recent-empty").hidden = rows.length > 0;
     $("va-recent").innerHTML = rows.map(function (x) {
+      const how = x.action === "view_as.ended" && x.summary ? " (" + String(x.summary).replace(/^Ended: /, "") + ")" : "";
       const verb = x.action === "view_as.started" ? "started viewing" : "stopped viewing";
-      return '<li><span class="tl-dot"></span><span class="tl-body"><b>' + esc(x.actor.name) + "</b> " + verb + " " + esc(x.subject || "a person") + "'s screens<small>" +
+      return '<li><span class="tl-dot"></span><span class="tl-body"><b>' + esc(x.actor.name) + "</b> " + verb + " " + esc(x.subject || "a person") + "'s screens" + esc(how) + "<small>" +
         esc(VA.formatDateTime(x.at)) + (x.ip ? " · " + esc(x.ip) : "") + "</small></span></li>";
     }).join("");
   }
 
-  document.addEventListener("vistadmin:ready", function () { recent(); $("va-q").focus(); });
+  document.addEventListener("vistadmin:ready", function () {
+    if (/[?&]ended=1/.test(location.search)) { $("va-ended").hidden = false; history.replaceState(null, "", location.pathname); }
+    recent(); $("va-q").focus();
+  });
 })();

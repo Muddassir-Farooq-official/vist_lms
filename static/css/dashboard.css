@@ -2871,7 +2871,12 @@ input[type="file"]::file-selector-button:hover { border-color: var(--blue-500); 
 .viewas-text { flex: 1; min-width: 0; }
 .viewas-exit { flex: none; min-height: 34px; padding: 6px 14px; border-radius: 9px; border: 1px solid rgba(255,255,255,.55); background: #fff; color: #7c2d12; font: inherit; font-weight: 700; cursor: pointer; }
 .viewas-exit:hover { background: #fff7ed; }
-body.is-viewing-as #back-to-admin, body.is-viewing-as #portal-switch { display: none !important; }
+/* "Back to admin" is the administrator's own way out: hidden while viewing (the bar's Exit is the way out). The person's
+   "Switch portal" stays, so a teacher who is also the exam department or a warden can be seen in each portal. */
+body.is-viewing-as #back-to-admin { display: none !important; }
+.viewas-left { opacity: .85; }
+.viewas-bar.viewas-ending { background: #b91c1c; }
+.viewas-bar.viewas-ending .viewas-left { opacity: 1; font-weight: 700; }
 
 .va-results li > div { flex-wrap: wrap; }
 .va-kind { margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--surface-alt); color: var(--text-secondary); font-size: 0.7rem; font-weight: 700; }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -69,3 +70,4 @@ class CurrentUser(BaseModel):
     # Such a session is read-only (see app/auth/view_as.py and the guard in app/main.py).
     viewing_as_by: str | None = None
     viewing_as_by_id: uuid.UUID | None = None
+    viewing_as_until: datetime | None = None      # when this view ends (the page counts down, then goes back to "View as")

@@ -207,6 +207,11 @@ async def refresh(
 ) -> TokenResponse:
     if not refresh_token:
         raise AuthenticationError("No refresh token provided.")
+    if request.cookies.get("view_as_open"):
+        # the administrator's own session comes back: the "view as" that was open has ended (time ran out, tab closed)
+        from app.auth.view_as import close_open_view
+
+        await close_open_view(request, response, db, how="refreshed")
     service = AuthService(db)
     _, tokens = await service.refresh(
         raw_refresh_token=refresh_token,
@@ -219,10 +224,14 @@ async def refresh(
 
 @router.post("/logout", status_code=204, summary="Revoke current refresh token and clear cookies")
 async def logout(
+    request: Request,
     response: Response,
     refresh_token: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
     db=Depends(get_db),
 ) -> None:
+    from app.auth.view_as import close_open_view
+
+    await close_open_view(request, response, db, how="signed_out")
     if refresh_token:
         service = AuthService(db)
         await service.logout(raw_refresh_token=refresh_token)
