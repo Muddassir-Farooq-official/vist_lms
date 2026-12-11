@@ -296,11 +296,26 @@
     $("dp-close").addEventListener("click", function () { $("dp-modal").close(); });
   }
 
-  document.addEventListener("vistadmin:ready", async function () {
+  document.addEventListener("vistadmin:ready", async function (event) {
     loadDept();
-    const r = await VA.fetchJson(API + "/types");
+    const r = await VA.fetchJson(API + "/types", { quiet: true });
     types = r.ok ? r.body : [];
     $("ap-type").innerHTML = types.map(function (t) { return '<option value="' + t.id + '">' + esc(t.name) + "</option>"; }).join("") || '<option value="">Nothing can be applied for right now</option>';
+    // This account cannot apply at all (e.g. the administrator opening an office's page with their own login: no staff
+    // record, no right to send applications). Say so plainly instead of an empty "What are you applying for?" list.
+    if (!r.ok || !types.length) {
+      const me = (event && event.detail && event.detail.me) || {};
+      const isAdmin = (me.roles || []).indexOf("ADMIN") !== -1;
+      const box = $("ap-cannot");
+      box.innerHTML = isAdmin
+        ? "<b>Applications are sent from a staff or student account.</b> You are signed in as the administrator, so there is nothing to apply for here. " +
+          'Everyone\u2019s applications are on the administration\u2019s <a href="/dashboard/admin/applications">Applications</a> page; to see this page as a member of staff sees it, use <a href="/dashboard/admin/view-as">View as</a>.'
+        : !r.ok
+          ? "<b>You cannot send applications from this account.</b> " + esc((r.body && r.body.error && r.body.error.message) || "Ask the administration.")
+          : "<b>Nothing can be applied for right now.</b> The administration has switched every kind of application off for your group.";
+      box.hidden = false;
+      $("ap-form").hidden = true;
+    }
     updateForm();
     await load();
     const wanted = new URLSearchParams(window.location.search).get("open");
