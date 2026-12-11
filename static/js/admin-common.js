@@ -674,6 +674,22 @@ window.VistAdmin = (function () {
     }).join("");
     sel.addEventListener("change", function () { window.location.href = sel.value; });
     holder.insertBefore(sel, holder.firstChild);
+    // Phones: the top bar has no room (the box shrank to an arrow with no words), so the same choice is also at the
+    // top of the side menu, with its name; CSS shows one or the other by screen width.
+    const nav = document.querySelector(".drawer-nav");
+    if (nav && !document.getElementById("portal-switch-menu")) {
+      const box = document.createElement("label");
+      box.className = "drawer-portal-switch";
+      const cap = document.createElement("span");
+      cap.textContent = "Switch portal";
+      const copy = sel.cloneNode(true);
+      copy.id = "portal-switch-menu";
+      copy.className = "select-input";
+      copy.addEventListener("change", function () { window.location.href = copy.value; });
+      box.appendChild(cap);
+      box.appendChild(copy);
+      nav.insertBefore(box, nav.firstChild);
+    }
   }
 
   // "My decisions (N)" in the top bar when something waits for this person's approval (app/approvals/inbox.py).
