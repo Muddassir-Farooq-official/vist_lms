@@ -5,7 +5,7 @@
 
 {% block content %}
 {% set skeleton %}<div class="skeleton-stack" aria-label="Loading"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>{% endset %}
-<div class="dash" id="faculty-dash" data-home="faculty">
+<div class="dash{% if home_new %} home-v2{% endif %}" id="faculty-dash" data-home="faculty">
 
   <section class="dash-hero" aria-labelledby="fh-greet">
     <div class="dash-hero-text">
@@ -60,6 +60,12 @@
       <span class="kpi-sub" id="k-unmarked-sub">&nbsp;</span>
     </a>
   </section>
+
+  {% if home_new %}
+  <!-- New home design (owner console → Designs → Home pages: New): a big tile for every page in this person's menu,
+       "Given to you" pages included, with a red count when something waits (static/js/home-tiles.js). -->
+  <section class="home-tiles" id="home-tiles" aria-label="Your pages"></section>
+  {% endif %}
 
   <div class="dash-grid dash-grid--2-1">
     <section class="panel dash-panel" aria-labelledby="fh-day-h">
@@ -126,4 +132,5 @@
 {% block extra_scripts %}
 <script src="/static/js/dash-common.js"></script>
 <script src="/static/js/faculty-home.js"></script>
+{% if home_new %}<script src="/static/js/home-tiles.js"></script>{% endif %}
 {% endblock %}
