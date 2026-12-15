@@ -4897,6 +4897,54 @@ button.att-cal-day { cursor: pointer; }
 }
 @media (prefers-reduced-motion: reduce) { .bottom-plus svg { transition: none; } }
 
+/* Admin -> Admission bot (templates/admin/admission_bot.html) */
+.ab-layout { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1200px) { .ab-layout { grid-template-columns: minmax(0, 1fr) 380px; } .ab-try { position: sticky; top: 12px; } }
+.ab-switches { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 16px; }
+.ab-switches .check-row { align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.ab-switches .check-row span { display: flex; flex-direction: column; gap: 2px; }
+.ab-themes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 14px; }
+.ab-theme { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; border: 2px solid var(--border); border-radius: 14px;
+  background: var(--surface); cursor: pointer; text-align: left; font: inherit; color: var(--text-primary); min-height: 44px; }
+.ab-theme.on { border-color: var(--blue-600); box-shadow: 0 0 0 3px var(--blue-50, #eff6ff); }
+.ab-theme small { color: var(--text-secondary); font-size: .78rem; }
+.ab-theme-pic { width: 100%; height: 66px; border-radius: 10px; display: flex; flex-direction: column; gap: 5px; padding: 8px; box-sizing: border-box; margin-bottom: 4px; }
+.ab-theme-pic i { display: block; height: 12px; border-radius: 6px; width: 70%; }
+.ab-theme-pic i:nth-child(2) { align-self: flex-end; width: 50%; }
+.t-classic .ab-theme-pic { background: #f1f5f9; } .t-classic i { background: #fff; } .t-classic i:nth-child(2) { background: #1d4ed8; }
+.t-whatsapp .ab-theme-pic { background: #efeae2; } .t-whatsapp i { background: #fff; } .t-whatsapp i:nth-child(2) { background: #d9fdd3; }
+.t-minimal .ab-theme-pic { background: #fff; border: 1px solid var(--border); } .t-minimal i { background: #f1f5f9; } .t-minimal i:nth-child(2) { background: #0f172a; }
+.t-dark .ab-theme-pic { background: #0f172a; } .t-dark i { background: #1e293b; } .t-dark i:nth-child(2) { background: #3b82f6; }
+.ab-color { width: 64px; height: 44px; padding: 2px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.ab-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ab-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.ab-row.off { opacity: .65; }
+.ab-num { flex: none; width: 32px; height: 32px; border-radius: 9px; background: var(--blue-50, #eff6ff); color: var(--blue-700); font-weight: 800; display: grid; place-items: center; }
+.ab-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ab-preview { font-size: .86rem; color: var(--text-secondary); white-space: pre-line; }
+.ab-row-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ab-row-btns .icon-btn { width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); cursor: pointer; }
+.ab-row-btns .icon-btn:disabled { opacity: .35; cursor: default; }
+.ab-ticks { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; }
+.ab-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.small-select { min-height: 36px; padding: 4px 8px; }
+.ab-answers { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 14px; }
+.ab-answers dt { color: var(--text-secondary); } .ab-answers dd { margin: 0; font-weight: 600; }
+.ab-chats { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .ab-chats { grid-template-columns: 280px minmax(0, 1fr); } }
+.ab-chat-row { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); cursor: pointer; font: inherit; color: var(--text-primary); }
+.ab-transcript, .ab-chat { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #f1f5f9; border-radius: 12px; max-height: 520px; overflow-y: auto; }
+.ab-chat { min-height: 360px; }
+.ab-bubble { margin: 0; max-width: 88%; padding: 9px 12px; border-radius: 14px; font-size: .9rem; line-height: 1.45; white-space: pre-line; }
+.ab-bubble.bot { align-self: flex-start; background: #fff; color: #0f172a; box-shadow: 0 1px 1px rgba(0, 0, 0, .06); }
+.ab-bubble.me { align-self: flex-end; background: var(--blue-600); color: #fff; }
+.ab-options { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ab-options button { min-height: 38px; text-align: left; padding: 6px 10px; border-radius: 10px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e40af; font: inherit; font-weight: 700; cursor: pointer; }
+.ab-options button:disabled { border-color: var(--border); background: #f8fafc; color: #94a3b8; cursor: default; }
+.ab-note { align-self: center; margin: 0; font-size: .78rem; color: #92400e; background: #fef3c7; border-radius: 8px; padding: 4px 10px; }
+.ab-chat-input { display: flex; gap: 8px; margin-top: 10px; }
+.ab-chat-input .text-input { flex: 1; }
 /* Side menu on computers: it still scrolls (wheel, trackpad, keyboard), but without a visible scrollbar. */
 @media (min-width: 900px) {
   .drawer-nav { scrollbar-width: none; -ms-overflow-style: none; }

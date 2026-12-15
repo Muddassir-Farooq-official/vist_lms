@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.3.5",
+    "date": "2026-12-15",
+    "title": "Admission bot: set it up",
+    "summary": "Administrators can now set up the admission bot: its menu and answers, the application form, the programs and fees it may mention, and its look. It goes live once your portal provider switches it on.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Settings → More tools → Admission bot (or search the menu for \"admission bot\"). Write the menu questions and answers, choose what \"Apply for admission\" asks (required, optional or off, and your own questions), tick the programs and fee structures the bot may tell people about, and pick its look: Classic, WhatsApp style, Minimal or Dark, with your colour. Test it in the \"Try it\" chat before anyone else sees it. Applications, call-back requests, questions it couldn't answer and recent chats each have their own tab."
+      }
+    ]
+  },
+  {
     "version": "2.3.4",
     "date": "2026-12-15",
     "title": "Sign-in with the two-step code, and a cleaner side menu",

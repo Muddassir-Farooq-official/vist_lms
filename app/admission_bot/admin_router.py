@@ -1,0 +1,386 @@
+"""Admission bot, the institute's side (Settings -> Admission bot): what the bot says, the application form, its look,
+and the applications, call-backs, unanswered questions and chats it collects. Needs the "Admission bot" right.
+"""
+from __future__ import annotations
+
+import re
+import uuid
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+
+from app.admission_bot import engine, service
+from app.admission_bot.models import (APPLICATION_STATUSES, CALLBACK_STATUSES, ITEM_KINDS, THEMES, BotApplication, BotCallback,
+                                      BotConversation, BotFormField, BotMenuItem, BotMessage, BotUnanswered)
+from app.auth.permissions import Permissions
+from app.auth.schemas import CurrentUser
+from app.core.database import get_db
+from app.core.dependencies import require_permission
+from app.core.exceptions import ResourceNotFoundError as NotFoundError, ValidationAppError
+
+router = APIRouter(prefix="/admission-bot/admin", tags=["admission bot (institute)"])
+MANAGE = require_permission(Permissions.ADMISSION_BOT_MANAGE)
+LOCKED_FIELDS = ("name", "phone")                  # every application needs a name and a number to call
+
+
+async def _audit(db, user: CurrentUser, action: str, entity_id=None, meta: dict | None = None) -> None:
+    from app.audit.service import AuditService
+
+    await AuditService(db).log(actor_user_id=user.id, action="admission_bot." + action, entity_type="admission_bot",
+                               entity_id=entity_id, metadata=meta or None)
+
+
+def _when(dt) -> str | None:
+    return dt.isoformat() if dt else None
+
+
+# ------------------------------------------------------------------ settings
+class SettingsIn(BaseModel):
+    enabled: bool | None = None
+    show_on_signin: bool | None = None
+    public_link: bool | None = None
+    bot_name: str | None = Field(default=None, min_length=2, max_length=60)
+    greeting: str | None = Field(default=None, max_length=600)
+    theme: Literal["classic", "whatsapp", "minimal", "dark"] | None = None
+    accent: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    launcher_text: str | None = Field(default=None, max_length=40)
+    office_phone: str | None = Field(default=None, max_length=40)
+    after_submit: str | None = Field(default=None, max_length=600)
+    public_program_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
+    public_fee_structure_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
+
+
+async def _settings_out(db) -> dict:
+    from app.fees.models import FeeStructure
+    from app.programs.models import Program
+
+    s = await service.get_settings(db)
+    progs = (await db.execute(select(Program).where(Program.is_active.is_(True)).order_by(Program.name))).scalars().all()
+    fees = (await db.execute(select(FeeStructure).order_by(FeeStructure.created_at.desc()).limit(300))).scalars().all()
+    pub_p, pub_f = {str(x) for x in s.public_program_ids or []}, {str(x) for x in s.public_fee_structure_ids or []}
+    look = s.look or {}
+    return {
+        "owner_enabled": s.owner_enabled, "enabled": s.enabled, "live": service.is_live(s),
+        "show_on_signin": s.show_on_signin, "public_link": s.public_link, "ai_enabled": s.ai_enabled,
+        "bot_name": s.bot_name, "greeting": s.greeting, "theme": s.theme, "themes": list(THEMES),
+        "accent": look.get("accent") or "#1d4ed8", "launcher_text": look.get("launcher_text") or "Questions about admission?",
+        "office_phone": s.office_phone, "after_submit": s.after_submit,
+        "programs": [{"id": str(p.id), "name": p.name, "years": p.duration_years, "public": str(p.id) in pub_p} for p in progs],
+        "fee_structures": [{"id": str(f.id), "name": f.name, "term": f.term_label, "amount": float(f.total_amount),
+                            "instalments": f.installment_count, "public": str(f.id) in pub_f} for f in fees],
+        "default_greeting": f"Assalam-o-Alaikum! Welcome to {service._institute()} admissions. How can I help you today?",
+    }
+
+
+@router.get("/settings")
+async def get_settings(db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    return await _settings_out(db)
+
+
+@router.put("/settings")
+async def put_settings(body: SettingsIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    s = await service.get_settings(db)
+    changed = body.model_dump(exclude_none=True)
+    for k in ("enabled", "show_on_signin", "public_link", "bot_name", "theme", "office_phone"):
+        if k in changed:
+            setattr(s, k, changed[k].strip() if isinstance(changed[k], str) else changed[k])
+    for k in ("greeting", "after_submit"):
+        if k in changed:
+            setattr(s, k, changed[k].strip())
+    if "public_program_ids" in changed:
+        s.public_program_ids = [str(x) for x in body.public_program_ids or []]
+    if "public_fee_structure_ids" in changed:
+        s.public_fee_structure_ids = [str(x) for x in body.public_fee_structure_ids or []]
+    look = dict(s.look or {})
+    for k in ("accent", "launcher_text"):
+        if k in changed:
+            look[k] = changed[k].strip()
+    s.look = look
+    s.updated_by = user.id
+    await db.flush()
+    await _audit(db, user, "settings_changed", s.id, {"fields": sorted(changed)})
+    return await _settings_out(db)
+
+
+# ------------------------------------------------------------------ menu
+class ItemIn(BaseModel):
+    kind: Literal["text", "programs", "fees", "apply", "ai", "callback", "link"] = "text"
+    title: str = Field(min_length=2, max_length=120)
+    answer: str = Field(default="", max_length=4000)
+    url: str = Field(default="", max_length=500)
+    is_active: bool = True
+
+
+class OrderIn(BaseModel):
+    ids: list[uuid.UUID] = Field(max_length=100)
+
+
+def _item_out(i: BotMenuItem) -> dict:
+    return {"id": str(i.id), "kind": i.kind, "title": i.title, "answer": i.answer, "url": (i.extra or {}).get("url", ""),
+            "is_active": i.is_active, "position": i.position}
+
+
+def _check_item(body: ItemIn) -> None:
+    if body.kind not in ITEM_KINDS:
+        raise ValidationAppError("Unknown kind of answer.")
+    if body.kind == "link" and not re.match(r"^(https?://|/)", body.url or ""):
+        raise ValidationAppError("A link needs an address starting with https:// (or a page of this portal starting with /).")
+
+
+@router.get("/menu")
+async def menu(db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    await service.get_settings(db)
+    rows = (await db.execute(select(BotMenuItem).order_by(BotMenuItem.position, BotMenuItem.created_at))).scalars().all()
+    return {"items": [_item_out(i) for i in rows], "kinds": list(ITEM_KINDS)}
+
+
+@router.post("/menu", status_code=201)
+async def add_item(body: ItemIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    _check_item(body)
+    last = (await db.execute(select(func.max(BotMenuItem.position)))).scalar() or 0
+    it = BotMenuItem(position=last + 1, kind=body.kind, title=body.title.strip(), answer=body.answer.strip(), is_active=body.is_active,
+                     extra={"url": body.url.strip()} if body.url else {})
+    db.add(it)
+    await db.flush()
+    await _audit(db, user, "menu_added", it.id, {"title": it.title})
+    return _item_out(it)
+
+
+@router.put("/menu/order")
+async def order_items(body: OrderIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    rows = {r.id: r for r in (await db.execute(select(BotMenuItem))).scalars()}
+    for n, i in enumerate(body.ids):
+        if i in rows:
+            rows[i].position = n
+    await db.flush()
+    return await menu(db, user)
+
+
+@router.put("/menu/{item_id}")
+async def edit_item(item_id: uuid.UUID, body: ItemIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    _check_item(body)
+    it = await db.get(BotMenuItem, item_id)
+    if it is None:
+        raise NotFoundError("That menu question no longer exists.")
+    it.kind, it.title, it.answer, it.is_active = body.kind, body.title.strip(), body.answer.strip(), body.is_active
+    it.extra = {**(it.extra or {}), "url": body.url.strip()}
+    await db.flush()
+    await _audit(db, user, "menu_changed", it.id, {"title": it.title})
+    return _item_out(it)
+
+
+@router.delete("/menu/{item_id}", status_code=204)
+async def delete_item(item_id: uuid.UUID, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> None:
+    it = await db.get(BotMenuItem, item_id)
+    if it is not None:
+        await _audit(db, user, "menu_deleted", it.id, {"title": it.title})
+        await db.delete(it)
+        await db.flush()
+
+
+# ------------------------------------------------------------------ application form
+class FieldIn(BaseModel):
+    label: str = Field(min_length=2, max_length=80)
+    prompt: str = Field(min_length=3, max_length=300)
+    type: Literal["text", "phone", "cnic", "email", "marks", "program", "choice", "number"] = "text"
+    rule: Literal["required", "optional", "off"] = "required"
+    choices: list[str] = Field(default_factory=list, max_length=20)
+
+
+def _field_out(f: BotFormField) -> dict:
+    return {"id": str(f.id), "key": f.key, "label": f.label, "prompt": f.prompt, "type": f.type, "rule": f.rule,
+            "choices": list(f.choices or []), "locked": f.key in LOCKED_FIELDS,
+            "custom": f.key not in {k for k, *_ in service.STARTER_FIELDS}}
+
+
+def _clean_choices(body: FieldIn) -> list[str]:
+    out = [c.strip()[:80] for c in body.choices if c and c.strip()]
+    if body.type == "choice" and len(out) == 1:
+        raise ValidationAppError("A question with choices needs at least two (or none, for the usual qualification list).")
+    return out
+
+
+@router.get("/form")
+async def form(db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    await service.get_settings(db)
+    rows = (await db.execute(select(BotFormField).order_by(BotFormField.position, BotFormField.created_at))).scalars().all()
+    return {"fields": [_field_out(f) for f in rows], "default_choices": list(engine.QUALIFICATIONS)}
+
+
+@router.post("/form", status_code=201)
+async def add_field(body: FieldIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    base = re.sub(r"[^a-z0-9]+", "_", body.label.lower()).strip("_")[:30] or "question"
+    key, n = base, 1
+    while (await db.execute(select(BotFormField.id).where(BotFormField.key == key))).first():
+        n += 1
+        key = f"{base}_{n}"
+    last = (await db.execute(select(func.max(BotFormField.position)))).scalar() or 0
+    f = BotFormField(position=last + 1, key=key, label=body.label.strip(), prompt=body.prompt.strip(), type=body.type, rule=body.rule,
+                     choices=_clean_choices(body))
+    db.add(f)
+    await db.flush()
+    await _audit(db, user, "form_added", f.id, {"label": f.label})
+    return _field_out(f)
+
+
+@router.put("/form/order")
+async def order_fields(body: OrderIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    rows = {r.id: r for r in (await db.execute(select(BotFormField))).scalars()}
+    for n, i in enumerate(body.ids):
+        if i in rows:
+            rows[i].position = n
+    await db.flush()
+    return await form(db, user)
+
+
+@router.put("/form/{field_id}")
+async def edit_field(field_id: uuid.UUID, body: FieldIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    f = await db.get(BotFormField, field_id)
+    if f is None:
+        raise NotFoundError("That question no longer exists.")
+    if f.key in LOCKED_FIELDS and body.rule != "required":
+        raise ValidationAppError(f"“{f.label}” is always asked: the office needs a name and a number to call back.")
+    f.label, f.prompt, f.type, f.rule, f.choices = body.label.strip(), body.prompt.strip(), body.type, body.rule, _clean_choices(body)
+    if f.key == "phone":
+        f.type = "phone"
+    await db.flush()
+    await _audit(db, user, "form_changed", f.id, {"label": f.label, "rule": f.rule})
+    return _field_out(f)
+
+
+@router.delete("/form/{field_id}", status_code=204)
+async def delete_field(field_id: uuid.UUID, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> None:
+    f = await db.get(BotFormField, field_id)
+    if f is None:
+        return
+    if not _field_out(f)["custom"]:
+        raise ValidationAppError("This is one of the standard questions: set it to Off instead of deleting it.")
+    await _audit(db, user, "form_deleted", f.id, {"label": f.label})
+    await db.delete(f)
+    await db.flush()
+
+
+# ------------------------------------------------------------------ applications and call-backs
+class StatusIn(BaseModel):
+    status: str | None = Field(default=None, max_length=20)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+def _app_out(a: BotApplication, labels: dict[str, str]) -> dict:
+    answers = [{"label": labels.get(k, k.replace("_", " ").capitalize()), "value": v} for k, v in (a.answers or {}).items()]
+    return {"id": str(a.id), "ref": a.ref, "name": a.name, "phone": a.phone, "program": a.program, "status": a.status, "notes": a.notes,
+            "channel": a.channel, "created_at": _when(a.created_at), "answers": answers}
+
+
+@router.get("/applications")
+async def applications(status: str | None = Query(default=None, max_length=20), q: str | None = Query(default=None, max_length=80),
+                       db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    stmt = select(BotApplication).order_by(BotApplication.created_at.desc()).limit(500)
+    if status:
+        stmt = stmt.where(BotApplication.status == status)
+    if q:
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(BotApplication.name.ilike(like), BotApplication.phone.ilike(like), BotApplication.ref.ilike(like),
+                              BotApplication.program.ilike(like)))
+    labels = {f.key: f.label for f in (await db.execute(select(BotFormField))).scalars()}
+    counts = dict((await db.execute(select(BotApplication.status, func.count()).group_by(BotApplication.status))).all())
+    return {"applications": [_app_out(a, labels) for a in (await db.execute(stmt)).scalars()], "statuses": list(APPLICATION_STATUSES),
+            "counts": counts}
+
+
+@router.patch("/applications/{app_id}")
+async def update_application(app_id: uuid.UUID, body: StatusIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    a = await db.get(BotApplication, app_id)
+    if a is None:
+        raise NotFoundError("That application no longer exists.")
+    before = a.status
+    if body.status is not None:
+        if body.status not in APPLICATION_STATUSES:
+            raise ValidationAppError("Unknown status.")
+        a.status = body.status
+    if body.notes is not None:
+        a.notes = body.notes.strip()
+    a.updated_by = user.id
+    await db.flush()
+    await _audit(db, user, "application_updated", a.id, {"ref": a.ref, "from": before, "to": a.status})
+    labels = {f.key: f.label for f in (await db.execute(select(BotFormField))).scalars()}
+    return _app_out(a, labels)
+
+
+@router.get("/callbacks")
+async def callbacks(status: str | None = Query(default=None, max_length=20), db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    stmt = select(BotCallback).order_by(BotCallback.created_at.desc()).limit(500)
+    if status:
+        stmt = stmt.where(BotCallback.status == status)
+    rows = (await db.execute(stmt)).scalars().all()
+    return {"callbacks": [{"id": str(c.id), "name": c.name, "phone": c.phone, "program": c.program, "status": c.status, "channel": c.channel,
+                           "created_at": _when(c.created_at)} for c in rows], "statuses": list(CALLBACK_STATUSES)}
+
+
+@router.patch("/callbacks/{cb_id}")
+async def update_callback(cb_id: uuid.UUID, body: StatusIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    c = await db.get(BotCallback, cb_id)
+    if c is None:
+        raise NotFoundError("That call-back request no longer exists.")
+    if body.status not in CALLBACK_STATUSES:
+        raise ValidationAppError("Unknown status.")
+    c.status, c.updated_by = body.status, user.id
+    await db.flush()
+    await _audit(db, user, "callback_updated", c.id, {"to": c.status})
+    return {"id": str(c.id), "status": c.status}
+
+
+# ------------------------------------------------------------------ what it could not answer, and the chats
+@router.get("/unanswered")
+async def unanswered(db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    rows = (await db.execute(select(BotUnanswered).where(BotUnanswered.resolved.is_(False))
+                             .order_by(BotUnanswered.times.desc(), BotUnanswered.updated_at.desc()).limit(300))).scalars().all()
+    return {"questions": [{"id": str(u.id), "question": u.question, "times": u.times, "channel": u.channel, "last_at": _when(u.updated_at)} for u in rows]}
+
+
+@router.delete("/unanswered/{q_id}", status_code=204)
+async def resolve_unanswered(q_id: uuid.UUID, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> None:
+    u = await db.get(BotUnanswered, q_id)
+    if u is not None:
+        u.resolved = True
+        await db.flush()
+
+
+@router.get("/chats")
+async def chats(db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    rows = (await db.execute(select(BotConversation, func.count(BotMessage.id)).outerjoin(BotMessage, BotMessage.conversation_id == BotConversation.id)
+                             .group_by(BotConversation.id).order_by(BotConversation.last_at.desc()).limit(100))).all()
+    return {"chats": [{"id": str(c.id), "channel": c.channel, "name": (c.state or {}).get("name") or "", "messages": n,
+                       "started_at": _when(c.created_at), "last_at": _when(c.last_at)} for c, n in rows], "kept_days": service.KEEP_MESSAGES.days}
+
+
+@router.get("/chats/{chat_id}")
+async def chat_messages(chat_id: uuid.UUID, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    rows = (await db.execute(select(BotMessage).where(BotMessage.conversation_id == chat_id).order_by(BotMessage.id))).scalars().all()
+    return {"messages": [{"from_bot": m.from_bot, "text": m.text, "at": _when(m.created_at)} for m in rows]}
+
+
+# ------------------------------------------------------------------ try it (nothing is saved)
+class TryIn(BaseModel):
+    state: dict | None = None
+    text: str | None = Field(default=None, max_length=500)
+    choice: int | None = Field(default=None, ge=1, le=30)
+
+
+@router.post("/try")
+async def try_it(body: TryIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    """The bot as people will see it, even before it is switched on. Applications and call-backs are NOT saved."""
+    s = await service.get_settings(db)
+    k = await service.knowledge(db, s)
+    if body.state is None or (body.text is None and body.choice is None):
+        turn = engine.start(k)
+    else:
+        turn = engine.respond(k, body.state, text=body.text, choice=body.choice)
+    notes = {"application": "In the real chat an application would be saved here, with a reference number.",
+             "callback": "In the real chat a call-back request would be saved here.",
+             "unanswered": "In the real chat this question would go to Unanswered."}
+    return {"state": turn.state, "messages": [{"text": m.text.replace("{ref}", "ADM-TEST-0001"), "options": [o.label for o in m.options]}
+                                              for m in turn.messages],
+            "notes": [notes[e.kind] for e in turn.effects if e.kind in notes]}

@@ -19,6 +19,7 @@ from app.assets.router import router as assets_router
 from app.approvals.router import router as approvals_router
 from app.branding.router import public_router as branding_public_router
 from app.admission_bot.router import public_router as admission_bot_public_router
+from app.admission_bot.admin_router import router as admission_bot_admin_router
 from app.branding.router import router as branding_router
 from app.supplementary.router import router as supplementary_router
 from app.sms.router import public_router as sms_public_router, router as sms_router
@@ -316,6 +317,8 @@ ADMIN_NAV_ITEMS = [
     _nav("imports", "CSV Imports", "imports", "/dashboard/admin/imports", group="System", hub=True, keywords="upload excel bulk"),
     _nav("sms", "SMS & WhatsApp", "megaphone", "/dashboard/admin/sms", group="System", hub=True, keywords="messages text"),
     _nav("top-bars", "Top bars", "megaphone", "/dashboard/admin/top-bars", group="System", hub=True, keywords="banner notice"),
+    _nav("admission-bot", "Admission bot", "megaphone", "/dashboard/admin/admission-bot", group="System", hub=True,
+         keywords="chat chatbot whatsapp enquiry enquiries admissions apply applicants call back"),
     _nav("activity", "Activity log", "clock", "/dashboard/admin/activity", group="System", hub=True, keywords="audit who changed"),
 ]
 
@@ -904,6 +907,7 @@ app.include_router(approvals_router, prefix=settings.api_v1_prefix)
 app.include_router(branding_router, prefix=settings.api_v1_prefix)
 app.include_router(branding_public_router)
 app.include_router(admission_bot_public_router, prefix=settings.api_v1_prefix)
+app.include_router(admission_bot_admin_router, prefix=settings.api_v1_prefix)
 app.include_router(view_as_router, prefix=settings.api_v1_prefix)
 app.include_router(activity_router, prefix=settings.api_v1_prefix)
 app.include_router(profile_changes_router, prefix=settings.api_v1_prefix)
@@ -2073,6 +2077,11 @@ async def videos_page(request: Request):
 @app.get("/dashboard/admin/support", include_in_schema=False)
 async def admin_support_page(request: Request):
     return templates.TemplateResponse(request, "admin/support.html", {"nav_items": ADMIN_NAV_ITEMS, "active_nav": "support"})
+
+
+@app.get("/dashboard/admin/admission-bot", include_in_schema=False)
+async def admin_admission_bot_page(request: Request):
+    return templates.TemplateResponse(request, "admin/admission_bot.html", {"nav_items": ADMIN_NAV_ITEMS, "active_nav": "admission-bot"})
 
 
 @app.get("/dashboard/admin/top-bars", include_in_schema=False)
