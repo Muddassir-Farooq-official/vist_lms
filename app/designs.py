@@ -72,5 +72,26 @@ async def set_choice(session: AsyncSession, part: str, value: str) -> dict[str, 
     return await get_all(session, fresh=True)
 
 
+def known(part: str) -> bool:
+    """For templates (no database there): True when this worker last read "new" for this part. Kept at most _TTL old
+    by refresh_if_stale() on every page request; classic until it has been read once."""
+    hit = _cache.get("all")
+    return bool(hit) and hit[1].get(part) == "new"
+
+
+async def refresh_if_stale() -> None:
+    hit = _cache.get("all")
+    if hit and hit[0] > time.monotonic():
+        return
+    from app.core.database import AsyncSessionLocal
+
+    try:
+        async with AsyncSessionLocal() as session:
+            await get_all(session, fresh=True)
+    except Exception:  # noqa: BLE001 - keep what this worker had (or classic); a page never breaks over this
+        if hit:
+            _cache["all"] = (time.monotonic() + _TTL, hit[1])
+
+
 def describe(current: dict[str, str]) -> list[dict]:
     return [{"key": p, "label": label, "value": current.get(p, DEFAULT)} for p, label in PARTS.items()]

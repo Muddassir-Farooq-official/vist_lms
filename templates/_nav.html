@@ -12,7 +12,7 @@
 {%- endmacro %}
 
 {% macro drawer_nav(items, active, label, admin_back=False) %}
-<nav class="drawer-nav" aria-label="{{ label }}">
+<nav class="drawer-nav" aria-label="{{ label }}"{% if menu_new() %} data-menu="v2"{% endif %}>
   {% if admin_back %}
   <a id="back-to-admin" class="drawer-link back-link-admin" href="/dashboard/admin" hidden>
     {{ nav_icon("dashboard") }}<span>&larr; Back to Admin</span>
@@ -41,6 +41,7 @@
     {% endif %}
   {% endfor %}
 </nav>
+{% if menu_new() %}<script src="/static/js/menu-v2.js"></script>{% endif %}
 {% endmacro %}
 
 {% macro bottom_nav(items, active) %}

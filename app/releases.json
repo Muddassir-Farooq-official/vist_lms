@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.3.3",
+    "date": "2026-12-15",
+    "title": "A new menu: an icon rail on computers and a + button on phones (being tried out)",
+    "summary": "A slimmer menu that leaves more room for your pages, and a + button on phones for the jobs you do every day. Each institute gets it when its portal provider switches it on.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "On a computer the side menu becomes a slim strip of icons: click a group (for example Teaching) and its pages open beside it. On a phone a big + in the middle of the bottom bar opens the jobs you do most, such as Mark attendance, Enter marks, Apply for leave or Pay fees, showing only pages you can open. More still opens the full menu."
+      }
+    ]
+  },
+  {
     "version": "2.3.2",
     "date": "2026-12-12",
     "title": "A new home page with big tiles for teachers and office staff (being tried out)",

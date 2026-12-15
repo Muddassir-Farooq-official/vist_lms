@@ -169,6 +169,9 @@ from app.school.service import school_mode  # noqa: E402
 templates.env.filters["portal_nav"] = portal_nav
 templates.env.filters["nav_sections"] = nav_sections
 templates.env.globals["school_mode"] = school_mode
+from app import designs as _designs  # noqa: E402 - the owner console's design switch
+
+templates.env.globals["menu_new"] = lambda: _designs.known("menu")   # new menu (icon rail + phone + button) or classic
 templates.env.globals["attendance_href"] = lambda portal: (("/dashboard/faculty/my-class" if portal == "faculty" else "/dashboard/student/diary")
                                                            if school_mode() else f"/dashboard/{portal}/attendance")
 
@@ -587,6 +590,10 @@ async def policy_refresh(request: Request, call_next):
         from app.policy.service import refresh_if_stale
 
         await refresh_if_stale()
+        if request.method == "GET" and request.url.path.startswith("/dashboard"):
+            from app import designs
+
+            await designs.refresh_if_stale()          # the menu design (templates read designs.known)
     return await call_next(request)
 
 
