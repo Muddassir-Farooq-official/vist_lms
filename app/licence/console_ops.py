@@ -11,6 +11,7 @@
 /internal/console/usage                GET   how much each module was used (30 days and the 30 before), sign-ins by day, who is active
 /internal/console/notices/{id}         DELETE  take one down (every group's bar)
 /internal/console/designs              GET   classic or new, for each part (sign-in page, home pages);  PUT  change one
+/internal/console/admission-bot        GET   is the admission bot allowed here (and how much it has taken in);  PUT  on / off
 /internal/console/exports              POST  prepare the complete package (database + uploaded files + restore guide, one ZIP)
 /internal/console/exports/{id}         GET   how that is going;  /download  the file itself (streams; 1 hour)
 
@@ -225,6 +226,39 @@ async def remove_message(banner_id: uuid.UUID, db=Depends(get_db)) -> dict:
     b.ends_at = datetime.now(timezone.utc)
     await _audit(db, "owner.message_removed", b.id)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------- admission bot: on or off for this institute
+class AdmissionBotIn(BaseModel):
+    enabled: bool
+
+
+async def _bot_state(db) -> dict:
+    from app.admission_bot import service as bot
+    from app.admission_bot.models import BotApplication, BotCallback
+
+    s = await bot.get_settings(db, create=False)
+    apps = (await db.execute(select(func.count()).select_from(BotApplication))).scalar() or 0
+    calls = (await db.execute(select(func.count()).select_from(BotCallback))).scalar() or 0
+    return {"enabled": bool(s and s.owner_enabled), "institute_on": bool(s is None or s.enabled), "live": bot.is_live(s),
+            "applications": apps, "callbacks": calls}
+
+
+@ops.get("/admission-bot")
+async def admission_bot_now(db=Depends(get_db)) -> dict:
+    return await _bot_state(db)
+
+
+@ops.put("/admission-bot")
+async def admission_bot_set(body: AdmissionBotIn, db=Depends(get_db)) -> dict:
+    from app.admission_bot import service as bot
+
+    s = await bot.get_settings(db)
+    if s.owner_enabled != body.enabled:
+        s.owner_enabled = body.enabled
+        await db.flush()
+        await _audit(db, "owner.admission_bot_" + ("on" if body.enabled else "off"), s.id)
+    return await _bot_state(db)
 
 
 # ---------------------------------------------------------------------- designs: classic or new, per part (app/designs.py)
