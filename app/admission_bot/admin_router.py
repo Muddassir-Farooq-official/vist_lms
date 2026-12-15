@@ -7,7 +7,7 @@ import re
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
@@ -321,8 +321,12 @@ async def callbacks(status: str | None = Query(default=None, max_length=20), db=
     if status:
         stmt = stmt.where(BotCallback.status == status)
     rows = (await db.execute(stmt)).scalars().all()
-    return {"callbacks": [{"id": str(c.id), "name": c.name, "phone": c.phone, "program": c.program, "status": c.status, "channel": c.channel,
-                           "created_at": _when(c.created_at)} for c in rows], "statuses": list(CALLBACK_STATUSES)}
+    return {"callbacks": [_cb_out(c) for c in rows], "statuses": list(CALLBACK_STATUSES)}
+
+
+def _cb_out(c: BotCallback) -> dict:
+    return {"id": str(c.id), "name": c.name, "phone": c.phone, "program": c.program, "status": c.status, "channel": c.channel,
+            "notes": c.notes, "created_at": _when(c.created_at)}
 
 
 @router.patch("/callbacks/{cb_id}")
@@ -330,12 +334,93 @@ async def update_callback(cb_id: uuid.UUID, body: StatusIn, db=Depends(get_db), 
     c = await db.get(BotCallback, cb_id)
     if c is None:
         raise NotFoundError("That call-back request no longer exists.")
-    if body.status not in CALLBACK_STATUSES:
-        raise ValidationAppError("Unknown status.")
-    c.status, c.updated_by = body.status, user.id
+    if body.status is not None:
+        if body.status not in CALLBACK_STATUSES:
+            raise ValidationAppError("Unknown status.")
+        c.status = body.status
+    if body.notes is not None:
+        c.notes = body.notes.strip()
+    c.updated_by = user.id
     await db.flush()
     await _audit(db, user, "callback_updated", c.id, {"to": c.status})
-    return {"id": str(c.id), "status": c.status}
+    return _cb_out(c)
+
+
+# ------------------------------------------------------------------ Excel exports (the same lists, every column)
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+STATUS_WORDS = {"NEW": "New", "CALLED": "Called", "DOCUMENTS": "Documents pending", "ADMITTED": "Admitted", "NOT_ADMITTED": "Not admitted",
+                "WITHDRAWN": "Withdrawn", "CONTACTED": "Contacted", "NOT_INTERESTED": "Not interested"}
+
+
+def _xlsx(title: str, header: list[str], rows: list[list], filename: str) -> Response:
+    import io
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title[:31]
+    ws.append(header)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    for r in rows:
+        # text cells stay text (phone numbers keep their leading 0); openpyxl would store text starting with "=" as a
+        # formula, so what a visitor typed never runs in the office's Excel
+        ws.append([("'" + v if isinstance(v, str) and v.startswith("=") else v) for v in r])
+    for col in ws.columns:
+        ws.column_dimensions[col[0].column_letter].width = min(48, max(10, *(len(str(c.value or "")) + 2 for c in col)))
+    for row in ws.iter_rows(min_row=2):
+        for c in row:
+            c.number_format = "@"
+    ws.freeze_panes = "A2"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(content=buf.getvalue(), media_type=_XLSX, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/applications/export.xlsx", response_class=Response)
+async def export_applications(status: str | None = Query(default=None, max_length=20), db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> Response:
+    stmt = select(BotApplication).order_by(BotApplication.created_at.desc())
+    if status:
+        stmt = stmt.where(BotApplication.status == status)
+    apps = (await db.execute(stmt)).scalars().all()
+    fields = (await db.execute(select(BotFormField).order_by(BotFormField.position, BotFormField.created_at))).scalars().all()
+    skip = {"name", "phone", "program"}
+    extra = [f for f in fields if f.key not in skip]
+    known = {f.key for f in fields}
+    others = sorted({k for a in apps for k in (a.answers or {}) if k not in known and k not in skip})
+    header = ["Reference", "Received", "Name", "Phone", "Program", *[f.label for f in extra], *[k.replace("_", " ").capitalize() for k in others],
+              "Status", "Notes", "From"]
+    rows = [[a.ref, _local(a.created_at), a.name, a.phone, a.program, *[str((a.answers or {}).get(f.key, "")) for f in extra],
+             *[str((a.answers or {}).get(k, "")) for k in others], STATUS_WORDS.get(a.status, a.status), a.notes,
+             "Public link" if a.channel == "link" else "Sign-in page" if a.channel == "web" else a.channel] for a in apps]
+    await _audit(db, user, "applications_exported", None, {"rows": len(rows), "status": status})
+    return _xlsx("Applications", header, rows, f"admission-applications-{_now_stamp()}.xlsx")
+
+
+@router.get("/callbacks/export.xlsx", response_class=Response)
+async def export_callbacks(status: str | None = Query(default=None, max_length=20), db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> Response:
+    stmt = select(BotCallback).order_by(BotCallback.created_at.desc())
+    if status:
+        stmt = stmt.where(BotCallback.status == status)
+    rows = [[_local(c.created_at), c.name, c.phone, c.program, STATUS_WORDS.get(c.status, c.status), c.notes,
+             "Public link" if c.channel == "link" else "Sign-in page" if c.channel == "web" else c.channel] for c in (await db.execute(stmt)).scalars()]
+    await _audit(db, user, "callbacks_exported", None, {"rows": len(rows), "status": status})
+    return _xlsx("Call-backs", ["Received", "Name", "Phone", "Program", "Status", "Notes", "From"], rows, f"admission-call-backs-{_now_stamp()}.xlsx")
+
+
+def _now_stamp() -> str:
+    from app.core.clock import institute_now
+
+    return institute_now().strftime("%Y-%m-%d")
+
+
+def _local(dt) -> str:
+    """For people: the institute's own clock, e.g. 2026-12-15 20:11."""
+    from app.core.clock import _tz
+
+    return dt.astimezone(_tz()).strftime("%Y-%m-%d %H:%M") if dt else ""
 
 
 # ------------------------------------------------------------------ what it could not answer, and the chats

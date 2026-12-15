@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.3.8",
+    "date": "2026-12-15",
+    "title": "Admission bot: instant alerts, notes and Excel downloads",
+    "summary": "The admissions team is told at once about new applications and call-back requests, can keep notes on both, and can download them to Excel.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "When someone applies or asks to be called back through the admission bot, everyone who manages the bot (and every administrator) gets a bell notification, and an email too when email notifications are on. Tapping it opens Applications or Call-backs. To avoid a flood, each person gets at most one unread alert of each kind every 15 minutes; the lists always show everything."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Applications and Call-backs each have a Download Excel button: every answer, the status and the office notes, for the status you filtered by. Phone numbers keep their leading 0."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Call-back requests now have office notes (for example \"Called Monday, visiting Thursday\") and a status filter, like applications. The notes show in the list, and both lists open the note with one tap."
+      }
+    ]
+  },
+  {
     "version": "2.3.7",
     "date": "2026-12-15",
     "title": "Admission bot: the chat on your sign-in page and its own link",

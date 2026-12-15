@@ -287,16 +287,19 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
             db.add(BotMessage(conversation_id=conv.id, from_bot=False, text=said, created_at=now))
         turn = engine.respond(k, state, text=text, choice=choice)
     ref = None
+    alerts: list[tuple[str, dict]] = []
     for e in turn.effects:
         if e.kind == "application":
             ref = await _next_ref(db)
             d = e.data
             db.add(BotApplication(ref=ref, name=str(d.get("name", ""))[:150], phone=str(d.get("phone", ""))[:30], program=str(d.get("program", ""))[:200],
                                   answers=dict(d.get("answers") or {}), channel=channel, status="NEW", notes="", conversation_id=conv.id))
+            alerts.append(("application", {"name": str(d.get("name", "")), "phone": str(d.get("phone", "")), "program": str(d.get("program", "")), "ref": ref}))
         elif e.kind == "callback":
             d = e.data
             db.add(BotCallback(name=str(d.get("name", ""))[:150], phone=str(d.get("phone", ""))[:30], program=str(d.get("program", ""))[:200],
-                               channel=channel, status="NEW", conversation_id=conv.id))
+                               channel=channel, status="NEW", notes="", conversation_id=conv.id))
+            alerts.append(("callback", {"name": str(d.get("name", "")), "phone": str(d.get("phone", "")), "program": str(d.get("program", ""))}))
         elif e.kind == "unanswered":
             q = str(e.data.get("question", ""))[:500]
             norm = _normalise(q)
@@ -316,6 +319,17 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
     conv.last_at = now
     conv.turns = (conv.turns or 0) + 1
     await db.flush()
+    if alerts:
+        from app.admission_bot import alerts as staff_alerts
+
+        for kind, data in alerts:
+            try:
+                async with db.begin_nested():          # an alert that fails must never lose the application itself
+                    await staff_alerts.send(db, kind, **data)
+            except Exception:  # noqa: BLE001
+                import logging
+
+                logging.getLogger(__name__).exception("admission bot: could not alert the team about a new %s", kind)
     return {"session": token, "live": True, "messages": out}
 
 
