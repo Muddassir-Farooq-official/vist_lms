@@ -173,6 +173,7 @@ templates.env.globals["school_mode"] = school_mode
 from app import designs as _designs  # noqa: E402 - the owner console's design switch
 
 templates.env.globals["menu_new"] = lambda: _designs.known("menu")   # new menu (icon rail + phone + button) or classic
+templates.env.globals["portal_closure"] = lambda: __import__("app.closure", fromlist=["current"]).current()
 templates.env.globals["attendance_href"] = lambda portal: (("/dashboard/faculty/my-class" if portal == "faculty" else "/dashboard/student/diary")
                                                            if school_mode() else f"/dashboard/{portal}/attendance")
 
@@ -596,6 +597,25 @@ async def policy_refresh(request: Request, call_next):
 
             await designs.refresh_if_stale()          # the menu design (templates read designs.known)
     return await call_next(request)
+
+
+@app.middleware("http")
+async def portal_closed(request: Request, call_next):
+    """The owner console closed this portal with a message (app/closure.py): every page shows it instead."""
+    from app import closure
+
+    path = request.url.path
+    if path.startswith(closure.ALWAYS_OPEN):
+        return await call_next(request)
+    st = await closure.refresh_if_stale()
+    if not closure.blocks(path, request.cookies.get("access_token"), st):
+        return await call_next(request)
+    title = st.title or closure.DEFAULT_TITLE
+    if path.startswith("/api/"):
+        return JSONResponse(status_code=503, headers={"Retry-After": "3600"},
+                            content={"error": {"code": "PORTAL_CLOSED", "message": f"{title}. {st.message}".strip(), "details": None}})
+    return templates.TemplateResponse(request, "closed.html", {"closure": st, "closure_title": title}, status_code=503,
+                                      headers={"Retry-After": "3600", "Cache-Control": "no-store"})
 
 
 @app.middleware("http")

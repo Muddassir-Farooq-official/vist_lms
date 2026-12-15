@@ -93,6 +93,18 @@
         <button type="button" class="primary" id="pk-get" hidden>Download</button></div>
       <p class="alert bad" id="pk-err" hidden></p>
 
+      <h3>Close the portal with a message</h3>
+      <p class="muted small">Everyone who opens the portal sees your message instead of it. Nothing is deleted and the server keeps running (backups, updates); reopening is instant. Works for every institute, Vertex too.</p>
+      <div id="cl-state" class="small muted">Loading…</div>
+      <form id="cl-form" class="stack" hidden>
+        <label>Heading <input name="title" maxlength="120" placeholder="This portal is closed for now" /></label>
+        <label>Message people see <textarea name="message" rows="3" maxlength="2000" placeholder="e.g. Closed for maintenance until 5 pm. For urgent work call the office: 0992-123456."></textarea></label>
+        <label class="check"><input type="checkbox" name="admins_may_enter" /> Administrators can still sign in and work</label>
+        <div class="row-btns"><button type="submit" class="ghost danger" id="cl-close">Close the portal</button></div>
+      </form>
+      <div class="row-btns"><button type="button" class="primary" id="cl-open" hidden>Reopen the portal</button></div>
+      <p class="alert bad" id="cl-err" hidden></p>
+
       <h3>The portal</h3>
       <div class="row-btns">
         <button type="button" class="ghost" data-sa="restart">Restart</button>
@@ -100,7 +112,7 @@
         <button type="button" class="ghost" data-sa="on" id="sa-on">Switch on</button>
         <button type="button" class="ghost" data-sa="logs">Get recent errors</button>
       </div>
-      <p class="muted small">The server does it within a minute (see Updates → Your requests). Switching off keeps every record, file and backup; updates skip it until it is on again.</p>
+      <p class="muted small">The server does it within a minute (see Updates → Your requests). Switching off stops the institute's server (every record, file and backup is kept); updates skip it until it is on again. <span id="sa-vertex" hidden>Vertex is the server's own institute and cannot be switched off this way: use <b>Close the portal</b> above.</span></p>
       <details id="lg-box"><summary>Recent warnings and errors <span class="muted small" id="lg-meta"></span></summary><pre class="log" id="lg-text"></pre></details>
     </div>
     <div class="stack">

@@ -598,3 +598,7 @@ a:hover { color: var(--blue-700); }
 .tfa-qr svg { width: 100%; height: 100%; display: block; }
 .tfa-key summary { cursor: pointer; color: var(--blue-600); font-weight: 600; font-size: 0.88rem; }
 .tfa-key code { display: block; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--surface-alt); font-size: 0.95rem; letter-spacing: 0.06em; word-break: break-all; }
+
+/* The portal closed by the owner console (templates/closed.html, and the note on the sign-in page). */
+.closed-message { white-space: pre-line; font-size: 1rem; color: var(--text-primary); }
+.signin-closed { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: #fef3c7; color: #78350f; font-size: .9rem; line-height: 1.45; white-space: pre-line; }

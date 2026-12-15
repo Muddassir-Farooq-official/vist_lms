@@ -220,6 +220,9 @@ def _schema_once():
         conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
         conn.execute(text("CREATE SCHEMA public"))
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+        from app.core.model_registry import load_all_models
+
+        load_all_models()                      # every table, whichever modules this test run happens to import
         db_module.Base.metadata.create_all(conn)
     yield sync_engine
     sync_engine.dispose()

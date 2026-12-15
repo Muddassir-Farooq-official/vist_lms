@@ -90,6 +90,7 @@ from app.committees import models as committees_models  # noqa: F401
 from app.activities import models as activities_models  # noqa: F401
 from app.internship import models as internship_models  # noqa: F401
 from app.admission_bot import models as admission_bot_models  # noqa: F401
+from app import closure as portal_closure_models  # noqa: F401
 
 config = context.config
 # ALEMBIC_DATABASE_URL lets CI/tests migrate a scratch database without touching .env

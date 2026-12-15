@@ -70,6 +70,16 @@ async def send_message(db: DB, inst: dict, body: dict) -> dict:
     return out
 
 
+async def closure(inst: dict) -> dict:
+    return await service.call(inst, "GET", "/internal/console/closure")
+
+
+async def set_closure(db: DB, inst: dict, body: dict) -> dict:
+    out = await service.call(inst, "PUT", "/internal/console/closure", body)
+    db.log("portal." + ("closed" if body.get("closed") else "reopened"), (body.get("title") or "") if body.get("closed") else "", inst["id"])
+    return out
+
+
 async def admission_bot(inst: dict) -> dict:
     return await service.call(inst, "GET", "/internal/console/admission-bot")
 
