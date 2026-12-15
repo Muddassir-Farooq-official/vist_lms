@@ -3,12 +3,12 @@
     "version": "2.3.6",
     "date": "2026-12-15",
     "title": "Admission bot: uses your programs and fees straight away",
-    "summary": "The admission bot now lists your active programs and the newest term's fees without any set-up, always up to date.",
+    "summary": "The admission bot now lists your active programs and, for each program, its own fees with a total, without any set-up.",
     "changes": [
       {
         "kind": "improved",
         "for": "Administrators",
-        "text": "\"Programs we offer\" now lists every active program, and \"Fee structure\" the student fees of the newest term, straight from the portal. Under Admission bot → Programs & fees you can instead choose only the ones you tick, or not show fees at all (people are then asked to contact the office)."
+        "text": "\"Programs we offer\" now lists every active program straight from the portal. \"Fee structure\" first asks which program, then shows that program's own fees item by item (for example admission, tuition and clinical fees) with the total for the first semester, and names any fee charged only in later semesters; someone who types \"fee kitni hai BSN\" goes straight to that program. It uses the newest term's active student fees. Under Admission bot → Programs & fees you can instead choose only the ones you tick, or not show fees at all."
       }
     ]
   },

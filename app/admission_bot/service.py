@@ -97,48 +97,92 @@ def fees_mode(s: BotSettings) -> str:
     return m if m in FEES_MODES else "latest"
 
 
-async def _programs(db: AsyncSession, s: BotSettings) -> tuple[str, ...]:
+async def program_rows(db: AsyncSession, s: BotSettings) -> list:
     from app.programs.models import Program
 
     stmt = select(Program).where(Program.is_active.is_(True)).order_by(Program.name)
     if programs_mode(s) == "chosen":
         wanted = [uuid.UUID(str(i)) for i in (s.public_program_ids or []) if _is_uuid(i)]
         if not wanted:
-            return ()
+            return []
         stmt = stmt.where(Program.id.in_(wanted))
-    out = []
-    for p in (await db.execute(stmt)).scalars().all():
-        years = f" ({p.duration_years} year{'s' if p.duration_years != 1 else ''})" if p.duration_years else ""
-        out.append(f"{p.name}{years}")
-    return tuple(out)
+    return list((await db.execute(stmt)).scalars().all())
+
+
+def _program_label(p) -> str:
+    years = f" ({p.duration_years} year{'s' if p.duration_years != 1 else ''})" if p.duration_years else ""
+    return f"{p.name}{years}"
+
+
+_STOP = {"of", "in", "and", "the", "for", "with", "years", "year", "program", "programme"}
+
+
+def _program_keys(p) -> tuple[str, ...]:
+    """Words people type for a program: its code, its acronym (BS Nursing -> bsn, BS Computer Science -> bscs,
+    Bachelor of Business Administration -> bba) and its distinctive words (nursing, computer...)."""
+    words = [w for w in re.split(r"[^a-z0-9]+", (p.name or "").lower()) if w]
+    main = [w for w in words if w not in _STOP]
+    keys = {(p.code or "").lower()}
+    if main:
+        first = main[0] if len(main[0]) <= 3 else main[0][0]
+        keys.add(first + "".join(w[0] for w in main[1:]))
+    keys.update(w for w in main if len(w) > 4 and w not in ("bachelor", "master", "masters", "diploma", "science", "sciences", "studies"))
+    return tuple(k for k in keys if len(k) >= 3)
+
+
+def _rs(v) -> str:
+    return f"Rs {float(v):,.0f}"
 
 
 async def fee_rows(db: AsyncSession, s: BotSettings) -> list:
-    """The fee structures the bot may mention: by default the student ones of the newest term (by start date)."""
-    from app.fees.models import FeeStructure
+    """The fee structures the bot may mention: by default the student ones of the newest term (by start date), not
+    drafts and not per-course fees; with their fee type, programs and semesters."""
+    from sqlalchemy.orm import selectinload
+
+    from app.fees.models import FeeStructure, FeeStructureStatus
 
     mode = fees_mode(s)
     if mode == "none":
         return []
+    base = (select(FeeStructure).options(selectinload(FeeStructure.fee_type), selectinload(FeeStructure.programs), selectinload(FeeStructure.semesters))
+            .where(FeeStructure.applies_to_students.is_(True), FeeStructure.course_id.is_(None), FeeStructure.status != FeeStructureStatus.DRAFT))
     if mode == "chosen":
         wanted = [uuid.UUID(str(i)) for i in (s.public_fee_structure_ids or []) if _is_uuid(i)]
         if not wanted:
             return []
-        return list((await db.execute(select(FeeStructure).where(FeeStructure.id.in_(wanted)).order_by(FeeStructure.name))).scalars().all())
-    newest = (await db.execute(select(FeeStructure).where(FeeStructure.applies_to_students.is_(True))
-                               .order_by(FeeStructure.effective_from.desc(), FeeStructure.created_at.desc()).limit(1))).scalar_one_or_none()
+        return list((await db.execute(base.where(FeeStructure.id.in_(wanted)).order_by(FeeStructure.name))).scalars().all())
+    newest = (await db.execute(base.order_by(FeeStructure.effective_from.desc(), FeeStructure.created_at.desc()).limit(1))).scalar_one_or_none()
     if newest is None:
         return []
-    return list((await db.execute(select(FeeStructure).where(FeeStructure.applies_to_students.is_(True), FeeStructure.term_label == newest.term_label)
-                                  .order_by(FeeStructure.name).limit(40))).scalars().all())
+    return list((await db.execute(base.where(FeeStructure.term_label == newest.term_label).order_by(FeeStructure.name).limit(60))).scalars().all())
 
 
-async def _fees(db: AsyncSession, s: BotSettings) -> tuple[str, ...]:
+def program_fees(programs: list, fees: list) -> tuple[engine.ProgramFees, ...]:
+    """Each program's fees for a newcomer. A fee with no programs applies to every program, and one with no semesters to
+    every semester (the fees module's own rules); fees only for later semesters are named, not added to the total."""
     out = []
-    for f in await fee_rows(db, s):
-        amount = f"Rs {float(f.total_amount):,.0f}"
-        plan = f", in {f.installment_count} instalments" if (f.installment_count or 1) > 1 else ""
-        out.append(f"{f.name}: {amount}{plan}")
+    for p in programs:
+        mine = [f for f in fees if not f.programs or any(x.program_id == p.id for x in f.programs)]
+        first = [f for f in mine if not f.semesters or any(x.semester_number == 1 for x in f.semesters)]
+        later = [f for f in mine if f not in first]
+        if not first and not later:
+            continue
+        type_count: dict[str, int] = {}
+        for f in first:
+            t = f.fee_type.name if f.fee_type else f.name
+            type_count[t] = type_count.get(t, 0) + 1
+        items = []
+        for f in sorted(first, key=lambda f: (f.fee_type.name if f.fee_type else f.name)):
+            t = f.fee_type.name if f.fee_type else f.name
+            label = t if type_count[t] == 1 else f.name
+            label = label if label.lower().endswith("fee") or label.lower().endswith("fees") else f"{label} fee"
+            plan = f" (in {f.installment_count} instalments)" if (f.installment_count or 1) > 1 else ""
+            items.append((label, _rs(f.total_amount) + plan))
+        terms = {f.term_label for f in mine}
+        later_names = sorted({(f.fee_type.name if f.fee_type else f.name) for f in later})
+        out.append(engine.ProgramFees(program=_program_label(p), items=tuple(items),
+                                      total=_rs(sum(float(f.total_amount) for f in first)) if first else "",
+                                      term=terms.pop() if len(terms) == 1 else "", later=tuple(later_names), keys=_program_keys(p)))
     return tuple(out)
 
 
@@ -151,13 +195,14 @@ def _is_uuid(v) -> bool:
 
 
 async def knowledge(db: AsyncSession, s: BotSettings) -> engine.Knowledge:
+    progs = await program_rows(db, s)
     items = (await db.execute(select(BotMenuItem).where(BotMenuItem.is_active.is_(True)).order_by(BotMenuItem.position, BotMenuItem.created_at))).scalars().all()
     fields = (await db.execute(select(BotFormField).order_by(BotFormField.position, BotFormField.created_at))).scalars().all()
     return engine.Knowledge(
         institute=_institute(), greeting=s.greeting,
         items=tuple(engine.Item(str(i.id), i.kind, i.title, i.answer or "", str((i.extra or {}).get("url") or "")) for i in items),
         fields=tuple(engine.Field(f.key, f.label, f.prompt, f.type, f.rule, tuple(f.choices or ())) for f in fields),
-        programs=await _programs(db, s), fees=await _fees(db, s),
+        programs=tuple(_program_label(p) for p in progs), fee_programs=program_fees(progs, await fee_rows(db, s)),
         office_phone=s.office_phone or "", after_submit=s.after_submit or "", ai_enabled=bool(s.ai_enabled))
 
 

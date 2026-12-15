@@ -23,7 +23,12 @@ K = e.Knowledge(
         e.Field("city", "City", "City?", "text", "off"),
     ),
     programs=("BS Computer Science (4 years)", "BS Nursing (4 years)"),
-    fees=("BSCS Fall 2026: Rs 45,000",), office_phone="042-111", after_submit="We will call you within 2 days.")
+    fee_programs=(
+        e.ProgramFees("BS Computer Science (4 years)", (("Admission fee", "Rs 10,000"), ("Tuition fee", "Rs 45,000 (in 2 instalments)")),
+                      "Rs 55,000", "Fall 2026", (), ("bscs", "computer")),
+        e.ProgramFees("BS Nursing (4 years)", (("Admission fee", "Rs 10,000"), ("Tuition fee", "Rs 60,000")), "Rs 70,000", "Fall 2026",
+                      ("Clinical",), ("bsn", "nursing")),
+    ), office_phone="042-111", after_submit="We will call you within 2 days.")
 
 
 def talk(*inputs, k=K):
@@ -62,7 +67,7 @@ def test_zero_menu_and_greetings_bring_the_menu_back_from_anywhere():
 
 
 def test_typed_questions_find_the_right_answer_in_english_and_roman_urdu():
-    assert "Rs 45,000" in talk("fee kitni hai?").messages[0].text
+    assert "Which program would you like the fees for?" in talk("fee kitni hai?").messages[0].text
     assert "BS Nursing" in talk("which courses do you offer").messages[0].text
     assert "Main Road" in talk("where is your address").messages[0].text
     assert "30 June" in talk("what documents are required").messages[0].text
@@ -129,3 +134,29 @@ def test_ai_item_appears_only_when_ai_is_on():
 def test_a_wrong_number_shows_the_choices_again():
     t = talk("42")
     assert "don't have that number" in t.messages[0].text and "Fee structure" in labels(t)
+
+
+def test_fees_ask_for_the_program_then_show_its_own_items_and_total():
+    t = talk("3")
+    assert "Each program has its own fees" in t.messages[0].text
+    assert labels(t) == ["BS Computer Science (4 years)", "BS Nursing (4 years)", "Back to menu"]
+    t = talk("3", "2")
+    text = t.messages[0].text
+    assert text.startswith("Fees for BS Nursing (4 years), Fall 2026:")
+    assert "• Admission fee: Rs 10,000" in text and "• Tuition fee: Rs 60,000" in text and "Total for the first semester: Rs 70,000" in text
+    assert "Later semesters also have: Clinical." in text and "Rs 45,000" not in text
+    assert labels(t) == ["Apply for this program", "Fees of another program", "Ask the office to call me", "Back to menu"]
+    assert "Which program?" in talk("3", "2", "2").messages[0].text                      # another program
+    assert talk("3", 1).messages[0].text.startswith("Fees for BS Computer Science")      # tap = number
+
+
+def test_a_typed_fee_question_naming_the_program_goes_straight_to_it():
+    assert talk("fee kitni hai bsn").messages[0].text.startswith("Fees for BS Nursing")
+    assert talk("what are the fees for computer science?").messages[0].text.startswith("Fees for BS Computer Science")
+    assert "Which program" in talk("fees please").messages[0].text
+
+
+def test_no_fees_to_show_points_to_the_office():
+    k = e.Knowledge(**{**K.__dict__, "fee_programs": ()})
+    t = talk("3", k=k)
+    assert "contact the admissions office at 042-111" in t.messages[0].text and "Apply for admission" in labels(t)

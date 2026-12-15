@@ -39,13 +39,24 @@ class Field:
 
 
 @dataclass(frozen=True)
+class ProgramFees:
+    """One program's fees for a newcomer: what is charged in the first semester, and what comes later."""
+    program: str                                   # "BS Nursing (4 years)"
+    items: tuple[tuple[str, str], ...]             # ("Tuition fee", "Rs 90,000 (in 2 instalments)")
+    total: str = ""                                # "Rs 120,000"
+    term: str = ""                                 # "Fall 2026"
+    later: tuple[str, ...] = ()                    # fee names charged only in later semesters
+    keys: tuple[str, ...] = ()                     # words people may type for it: "bsn", "nursing"
+
+
+@dataclass(frozen=True)
 class Knowledge:
     institute: str
     greeting: str
     items: tuple[Item, ...]
     fields: tuple[Field, ...]
     programs: tuple[str, ...] = ()
-    fees: tuple[str, ...] = ()
+    fee_programs: tuple[ProgramFees, ...] = ()
     office_phone: str = ""
     after_submit: str = ""
     ai_enabled: bool = False
@@ -163,10 +174,13 @@ def _answer(k: Knowledge, it: Item, state: dict) -> tuple[list[Message], dict]:
         head = f"{_pick(_ACK, state)} These are the programs we offer:\n\n" if k.programs else ""
         return [Message(f"{head}{body}\n\n{more}", _next_steps(k, "programs"))], {}
     if it.kind == "fees":
-        office = f" at {k.office_phone}" if k.office_phone else ""
-        body = "\n".join(f"• {f}" for f in k.fees) if k.fees else f"For the current fees, please contact the admissions office{office}; they will give you the exact amount for your program."
-        head = f"{_pick(_ACK, state)} Here is the fee structure:\n\n" if k.fees else ""
-        return [Message(f"{head}{body}\n\nWould you like to apply?", _next_steps(k, "fees"))], {}
+        if not k.fee_programs:
+            office = f" at {k.office_phone}" if k.office_phone else ""
+            return [Message(f"For the current fees, please contact the admissions office{office}; they will give you the exact amount for "
+                            f"your program.\n\n{more}", _next_steps(k, "fees"))], {}
+        if len(k.fee_programs) == 1:
+            return [_fee_card(k, 0, state)], {}
+        return [_fee_pick(k, state)], {}
     if it.kind == "apply":
         return _start_apply(k, state)
     if it.kind == "callback":
@@ -176,6 +190,41 @@ def _answer(k: Knowledge, it: Item, state: dict) -> tuple[list[Message], dict]:
     if it.kind == "link":
         return [Message(f"{it.answer or it.title}\n{it.url}\n\n{more}", _next_steps(k, "text"))], {}
     return [Message(f"{it.answer or 'This answer has not been written yet. Please ask the admissions office.'}\n\n{more}", _next_steps(k, "text"))], {}
+
+
+def _fee_pick(k: Knowledge, state: dict, lead: str = "") -> Message:
+    opts = [Option(pf.program, {"t": "fees_for", "i": i}) for i, pf in enumerate(k.fee_programs)] + [MENU]
+    return Message(lead or f"{_pick(_ACK, state)} Each program has its own fees. Which program would you like the fees for?", opts)
+
+
+def _fee_card(k: Knowledge, i: int, state: dict) -> Message:
+    pf = k.fee_programs[i]
+    lines = "\n".join(f"• {label}: {amount}" for label, amount in pf.items) or "• No fee is set for the first semester yet."
+    term = f", {pf.term}" if pf.term else ""
+    text = f"Fees for {pf.program}{term}:\n\n{lines}"
+    if pf.total and len(pf.items) > 1:
+        text += f"\n\nTotal for the first semester: {pf.total}"
+    if pf.later:
+        text += f"\nLater semesters also have: {', '.join(pf.later)}."
+    text += "\n\nFees can change; the admissions office will confirm the exact amount when you apply."
+    opts: list[Option] = []
+    ap = _by_kind(k, "apply")
+    if ap:
+        opts.append(_opt_item(ap, "Apply for this program"))
+    if len(k.fee_programs) > 1:
+        opts.append(Option("Fees of another program", {"t": "fees_pick"}))
+    cb = _by_kind(k, "callback")
+    if cb:
+        opts.append(_opt_item(cb))
+    opts.append(MENU)
+    return Message(text, opts)
+
+
+def fee_program_in(k: Knowledge, text: str) -> int | None:
+    """Which program a typed fee question names ("fee kitni hai bsn", "nursing ki fees"), if exactly one."""
+    words = set(re.split(r"[^a-z0-9]+", _norm(text)))
+    hits = [i for i, pf in enumerate(k.fee_programs) if any(w in words for w in pf.keys)]
+    return hits[0] if len(hits) == 1 else None
 
 
 # ------------------------------------------------------------------ the application form
@@ -384,6 +433,13 @@ def _act(k: Knowledge, st: dict, a: dict) -> tuple[list[Message], dict, list[Eff
         it = _by_kind(k, "ai")
         return ([Message("Sure, what would you like to know?", [MENU])], {"mode": "ask"}, []) if it else \
             ([_menu(k, st)], {"mode": None}, [])
+    if t == "fees_for":
+        i = int(a.get("i", -1))
+        if 0 <= i < len(k.fee_programs):
+            return [_fee_card(k, i, st)], {"mode": None}, []
+        return [_menu(k, st)], {"mode": None}, []
+    if t == "fees_pick":
+        return [_fee_pick(k, st, "Sure. Which program?")], {"mode": None}, []
     if t == "apply":
         msgs, upd = _start_apply(k, st)
         return msgs, upd, []
@@ -438,6 +494,10 @@ def _free(k: Knowledge, st: dict, t: str) -> tuple[list[Message], dict, list[Eff
                          "Students and parents can see all of that by signing in to the portal with their own account.\n\n"
                          + _pick(_MORE, st).format(name=_name(st)), _next_steps(k, "text"))], {"mode": None}, [])
     it = match(k, t)
+    if it and it.kind == "fees":
+        i = fee_program_in(k, t)
+        if i is not None:
+            return [_fee_card(k, i, st)], {"mode": None}, []
     if it:
         msgs, upd = _answer(k, it, st)
         return msgs, {"mode": None, **upd}, []
