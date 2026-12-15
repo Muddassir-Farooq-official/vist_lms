@@ -36,6 +36,7 @@
     $("ab-greeting").placeholder = settings.default_greeting; $("ab-after").value = settings.after_submit;
     $("ab-accent").value = settings.accent; $("ab-launcher").value = settings.launcher_text;
     drawThemes(settings.theme);
+    drawWhere();
     radio("ab-pmode", settings.programs_mode); radio("ab-fmode", settings.fees_mode);
     $("ab-programs").innerHTML = settings.programs.length ? settings.programs.map(function (p) {
       const on = settings.programs_mode === "all" || p.public;
@@ -48,6 +49,30 @@
         ' <small class="cc-meta">' + esc(f.term) + " · Rs " + Math.round(f.amount).toLocaleString() + (f.instalments > 1 ? " in " + f.instalments : "") + "</small></label>";
     }).join("") : '<p class="empty-state">No fee structures yet.</p>';
   }
+  // Where people can see the bot right now, and why not when they can't (saved settings, not unsaved ticks)
+  function drawWhere() {
+    const why = !settings.owner_enabled ? "waiting for your portal provider to switch the bot on" : !settings.enabled ? "the bot is off (tick “Bot is on”)" : "";
+    const line = function (id, on, yes, tick) {
+      const el = $(id);
+      const shown = !why && on;
+      el.className = "ab-where-line " + (shown ? "is-on" : "is-off");
+      el.textContent = (shown ? "✓ " : "✕ ") + yes + (shown ? ": visible now." : ": not visible, " + (why || tick) + ".");
+    };
+    line("ab-where-signin", settings.show_on_signin, "Sign-in page chat button", "“On the sign-in page” is not ticked");
+    line("ab-where-link", settings.public_link, "Public link", "“Public link” is not ticked");
+    $("ab-link-url").value = window.location.origin + "/admissions-chat";
+    const bl = $("ab-where-blanks");
+    bl.hidden = !settings.blanks.length;
+    bl.textContent = settings.blanks.length ? "Fill in the blanks in Menu & answers: " + settings.blanks.map(function (b) {
+      return b.title + " (" + b.blanks.join(", ") + ")";
+    }).join("; ") + ". Until then, visitors don't see the lines with blanks." : "";
+  }
+  $("ab-link-copy").addEventListener("click", async function () {
+    const v = $("ab-link-url").value;
+    try { await navigator.clipboard.writeText(v); VA.toast("Link copied."); }
+    catch (e) { $("ab-link-url").select(); VA.toast("Press Ctrl+C to copy the link."); }
+  });
+
   function radio(name, value) {
     document.querySelectorAll('input[name="' + name + '"]').forEach(function (r) { r.checked = r.value === value; });
     ticksFollow();
@@ -228,9 +253,12 @@
     $("ab-apps-empty").hidden = apps.length > 0;
     $("ab-apps").innerHTML = apps.map(function (a) {
       return '<tr><td><button type="button" class="link-btn" data-open="' + esc(a.id) + '">' + esc(a.ref) + "</button></td><td>" + esc(a.name) + "</td><td>" + esc(a.program) +
-        "</td><td>" + esc(a.phone) + "</td><td>" + esc(when(a.created_at)) + "</td><td>" + statusSelect(APP_STATUS, a.status, 'data-app="' + esc(a.id) + '"') + "</td></tr>";
+        "</td><td>" + esc(a.phone) + "</td><td>" + esc(when(a.created_at)) + "</td><td>" + statusSelect(APP_STATUS, a.status, 'data-app="' + esc(a.id) + '"') +
+        '</td><td><button type="button" class="link-btn ab-note" data-open="' + esc(a.id) + '">' + (a.notes ? esc(short(a.notes)) : "Add a note") + "</button></td></tr>";
     }).join("");
+    $("ab-app-xlsx").href = API + "/applications/export.xlsx" + ($("ab-app-status").value ? "?status=" + encodeURIComponent($("ab-app-status").value) : "");
   }
+  function short(t) { t = String(t).replace(/\s+/g, " "); return t.length > 40 ? t.slice(0, 39) + "…" : t; }
   $("ab-app-status").innerHTML = '<option value="">All</option>' + Object.keys(APP_STATUS).map(function (k) { return '<option value="' + k + '">' + esc(APP_STATUS[k]) + "</option>"; }).join("");
   $("ab-app-status").addEventListener("change", loadApps);
   $("ab-app-q").addEventListener("input", function () { clearTimeout(appTimer); appTimer = setTimeout(loadApps, 300); });
@@ -256,22 +284,42 @@
     if (await setAppStatus(openApp.id, $("ab-app-set").value, $("ab-app-notes").value)) modal("ab-app-modal", false);
   });
 
+  let calls = [], openCall = null;
   async function loadCalls() {
-    const r = await VA.fetchJson(API + "/callbacks");
+    const st = $("ab-cb-status").value;
+    const r = await VA.fetchJson(API + "/callbacks" + (st ? "?status=" + encodeURIComponent(st) : ""));
     if (!r.ok) return;
-    const rows = r.body.callbacks;
-    count("ab-n-calls", rows.filter(function (c) { return c.status === "NEW"; }).length);
-    $("ab-calls-empty").hidden = rows.length > 0;
-    $("ab-calls").innerHTML = rows.map(function (c) {
+    calls = r.body.callbacks;
+    if (!st) count("ab-n-calls", calls.filter(function (c) { return c.status === "NEW"; }).length);
+    $("ab-calls-empty").hidden = calls.length > 0;
+    $("ab-calls").innerHTML = calls.map(function (c) {
       return "<tr><td>" + esc(c.name) + '</td><td><a href="tel:' + esc(c.phone.replace(/[^0-9+]/g, "")) + '">' + esc(c.phone) + "</a></td><td>" + esc(c.program || "—") +
-        "</td><td>" + esc(when(c.created_at)) + "</td><td>" + statusSelect(CB_STATUS, c.status, 'data-cb="' + esc(c.id) + '"') + "</td></tr>";
+        "</td><td>" + esc(when(c.created_at)) + "</td><td>" + statusSelect(CB_STATUS, c.status, 'data-cb="' + esc(c.id) + '"') +
+        '</td><td><button type="button" class="link-btn ab-note" data-cb-open="' + esc(c.id) + '">' + (c.notes ? esc(short(c.notes)) : "Add a note") + "</button></td></tr>";
     }).join("");
+    $("ab-cb-xlsx").href = API + "/callbacks/export.xlsx" + (st ? "?status=" + encodeURIComponent(st) : "");
   }
-  $("ab-calls").addEventListener("change", async function (e) {
-    const s = e.target.closest("[data-cb]"); if (!s) return;
-    const r = await VA.fetchJson(API + "/callbacks/" + s.getAttribute("data-cb"), json("PATCH", { status: s.value }));
-    if (!r.ok) return VA.toast(msg(r, "Could not save."), "error");
-    VA.toast("Saved."); loadCalls();
+  $("ab-cb-status").innerHTML = '<option value="">All</option>' + Object.keys(CB_STATUS).map(function (k) { return '<option value="' + k + '">' + esc(CB_STATUS[k]) + "</option>"; }).join("");
+  $("ab-cb-status").addEventListener("change", loadCalls);
+  async function saveCall(id, body) {
+    const r = await VA.fetchJson(API + "/callbacks/" + id, json("PATCH", body));
+    if (!r.ok) { VA.toast(msg(r, "Could not save."), "error"); return false; }
+    VA.toast("Saved."); loadCalls(); return true;
+  }
+  $("ab-calls").addEventListener("change", function (e) {
+    const s = e.target.closest("[data-cb]"); if (s) saveCall(s.getAttribute("data-cb"), { status: s.value });
+  });
+  $("ab-calls").addEventListener("click", function (e) {
+    const b = e.target.closest("[data-cb-open]"); if (!b) return;
+    openCall = calls.find(function (x) { return x.id === b.getAttribute("data-cb-open"); });
+    $("ab-cb-title").textContent = openCall.name + " · " + openCall.phone;
+    $("ab-cb-meta").textContent = "Asked " + when(openCall.created_at) + (openCall.program ? " about " + openCall.program : "") + ".";
+    $("ab-cb-set").innerHTML = Object.keys(CB_STATUS).map(function (k) { return '<option value="' + k + '"' + (k === openCall.status ? " selected" : "") + ">" + esc(CB_STATUS[k]) + "</option>"; }).join("");
+    $("ab-cb-notes").value = openCall.notes || "";
+    modal("ab-cb-modal", true);
+  });
+  $("ab-cb-save").addEventListener("click", async function () {
+    if (await saveCall(openCall.id, { status: $("ab-cb-set").value, notes: $("ab-cb-notes").value })) modal("ab-cb-modal", false);
   });
 
   async function loadUnanswered() {

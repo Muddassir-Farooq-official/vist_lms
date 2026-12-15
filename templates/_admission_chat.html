@@ -1,0 +1,37 @@
+{#- The admission bot's chat window. mode "launcher": a button in the corner of the sign-in page that opens it;
+    mode "page": the public link, the chat fills the page. bot = service.public_config(...). Script: /static/js/admission-chat.js -#}
+{% macro admission_chat(bot, mode) -%}
+{%- set look = bot.look or {} -%}
+{%- set name = bot.bot_name or "Admissions assistant" -%}
+<div id="abc" class="abc abc-mode-{{ mode }} abc-theme-{{ bot.theme if bot.theme in ('classic', 'whatsapp', 'minimal', 'dark') else 'classic' }}"
+     data-mode="{{ mode }}" data-channel="{{ 'link' if mode == 'page' else 'web' }}" data-accent="{{ look.accent or '' }}">
+  {% if mode == "launcher" %}
+  <button type="button" class="abc-launcher" aria-expanded="false" aria-controls="abc-panel">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>
+    <span class="abc-launcher-text">{{ look.launcher_text or "Questions about admission?" }}</span>
+  </button>
+  {% endif %}
+  <section id="abc-panel" class="abc-panel" aria-label="{{ name }}"{% if mode == "launcher" %} role="dialog" hidden{% endif %}>
+    <header class="abc-head">
+      <span class="abc-avatar{% if brand.has_logo %} has-logo{% endif %}" aria-hidden="true">{% if brand.has_logo %}<img src="{{ brand.logo_url }}" alt="" />{% else %}{{ brand.initials }}{% endif %}</span>
+      <span class="abc-who"><strong>{{ name }}</strong><small><i class="abc-dot" aria-hidden="true"></i> {{ brand.short_name }} &middot; replies instantly</small></span>
+      <button type="button" class="abc-icon abc-restart" title="Start again" aria-label="Start again">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+      {% if mode == "launcher" %}
+      <button type="button" class="abc-icon abc-close" title="Close" aria-label="Close chat">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      {% endif %}
+    </header>
+    <div class="abc-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+    <form class="abc-form" autocomplete="off">
+      <input class="abc-input" name="q" maxlength="500" placeholder="Type a question, or tap an option" aria-label="Your message" enterkeyhint="send" />
+      <button type="submit" class="abc-send" aria-label="Send">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6l.1 6.5L15 12l-11.5 1.9z"/></svg>
+      </button>
+    </form>
+    <p class="abc-foot">Please don't share passwords or ID card numbers in this chat.</p>
+  </section>
+</div>
+{%- endmacro %}

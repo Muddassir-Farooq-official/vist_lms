@@ -12,7 +12,9 @@ import json
 from app.core.config import settings
 
 _MAX_BODY = 2 * 1024 * 1024
-_SKIP_PREFIXES = ("/api/v1/auth/",)
+# the admission bot: every visitor is signed out (so they would all look like one person), tapping "Back to menu" twice
+# is normal in a chat, and it has its own per-address limit
+_SKIP_PREFIXES = ("/api/v1/auth/", "/api/v1/admission-bot/")
 
 
 class DuplicateSubmissionGuard:

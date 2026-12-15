@@ -91,6 +91,7 @@ class BotCallback(UUIDPKMixin, TimestampMixin, Base):
     program: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     channel: Mapped[str] = mapped_column(String(20), nullable=False, default="web")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="NEW", server_default="NEW", index=True)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("admission_bot_conversations.id", ondelete="SET NULL"), nullable=True)
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 

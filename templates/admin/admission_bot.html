@@ -25,6 +25,16 @@
     <label class="check-row"><input type="checkbox" id="ab-signin" /> <span><b>On the sign-in page</b><small class="cc-meta">A chat button in the corner for visitors.</small></span></label>
     <label class="check-row"><input type="checkbox" id="ab-link" /> <span><b>Public link</b><small class="cc-meta">A page you can put on your website, Facebook or prospectus.</small></span></label>
   </div>
+  <div class="ab-where" id="ab-where" aria-live="polite">
+    <p class="ab-where-line" id="ab-where-signin"></p>
+    <p class="ab-where-line" id="ab-where-link"></p>
+    <p class="ab-where-line is-warn" id="ab-where-blanks" hidden></p>
+    <div class="ab-link-row">
+      <input id="ab-link-url" class="text-input" readonly aria-label="Public link" />
+      <button type="button" class="role-btn secondary" id="ab-link-copy">Copy link</button>
+      <a class="role-btn secondary" id="ab-link-open" href="/admissions-chat" target="_blank" rel="noopener">Open</a>
+    </div>
+  </div>
   <div class="form-grid two-col">
     <div class="form-field"><label for="ab-name">Bot's name</label><input id="ab-name" class="text-input" maxlength="60" placeholder="e.g. Admissions assistant" /></div>
     <div class="form-field"><label for="ab-phone">Admissions office phone</label><input id="ab-phone" class="text-input" maxlength="40" placeholder="e.g. 0992-123456" />
@@ -78,15 +88,18 @@
 <section class="panel dash-panel" data-tab-panel="apps" hidden>
   <div class="dash-panel-head"><h2>Applications</h2>
     <span class="ab-filters"><select id="ab-app-status" class="select-input" aria-label="Status"><option value="">All</option></select>
-      <input id="ab-app-q" class="text-input" type="search" placeholder="Name, phone or reference" aria-label="Search applications" /></span></div>
-  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Reference</th><th>Name</th><th>Program</th><th>Phone</th><th>Received</th><th>Status</th></tr></thead>
+      <input id="ab-app-q" class="text-input" type="search" placeholder="Name, phone or reference" aria-label="Search applications" />
+      <a class="role-btn secondary small-btn" id="ab-app-xlsx" href="/api/v1/admission-bot/admin/applications/export.xlsx" download>Download Excel</a></span></div>
+  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Reference</th><th>Name</th><th>Program</th><th>Phone</th><th>Received</th><th>Status</th><th>Notes</th></tr></thead>
     <tbody id="ab-apps"></tbody></table></div>
   <p class="empty-state" id="ab-apps-empty" hidden>No applications yet.</p>
 </section>
 
 <section class="panel dash-panel" data-tab-panel="calls" hidden>
-  <h2>Call-back requests</h2>
-  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Name</th><th>Phone</th><th>Program</th><th>Asked</th><th>Status</th></tr></thead>
+  <div class="dash-panel-head"><h2>Call-back requests</h2>
+    <span class="ab-filters"><select id="ab-cb-status" class="select-input" aria-label="Status"><option value="">All</option></select>
+      <a class="role-btn secondary small-btn" id="ab-cb-xlsx" href="/api/v1/admission-bot/admin/callbacks/export.xlsx" download>Download Excel</a></span></div>
+  <div class="table-scroll"><table class="dash-table"><thead><tr><th>Name</th><th>Phone</th><th>Program</th><th>Asked</th><th>Status</th><th>Notes</th></tr></thead>
     <tbody id="ab-calls"></tbody></table></div>
   <p class="empty-state" id="ab-calls-empty" hidden>No call-back requests yet.</p>
 </section>
@@ -157,6 +170,13 @@
     <div class="form-field two-span"><label for="ab-app-notes">Office notes</label><textarea id="ab-app-notes" class="text-input" rows="3" maxlength="2000"></textarea></div>
   </div>
   <div class="form-actions"><button type="button" class="role-btn" id="ab-app-save">Save</button></div>
+  <button type="button" class="modal-close-btn" data-close>Close</button>
+</div></dialog>
+<dialog id="ab-cb-modal" class="modal" aria-labelledby="ab-cb-title"><div class="modal-body">
+  <h2 id="ab-cb-title">Call-back</h2><p class="cc-meta" id="ab-cb-meta"></p>
+  <div class="form-field"><label for="ab-cb-set">Status</label><select id="ab-cb-set" class="select-input"></select></div>
+  <div class="form-field"><label for="ab-cb-notes">Office notes</label><textarea id="ab-cb-notes" class="text-input" rows="4" maxlength="2000" placeholder="e.g. Called on Monday, will visit with documents on Thursday."></textarea></div>
+  <div class="form-actions"><button type="button" class="role-btn" id="ab-cb-save">Save</button></div>
   <button type="button" class="modal-close-btn" data-close>Close</button>
 </div></dialog>
 {% endblock %}
