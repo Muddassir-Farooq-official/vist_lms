@@ -4945,3 +4945,8 @@ button.att-cal-day { cursor: pointer; }
 .ab-note { align-self: center; margin: 0; font-size: .78rem; color: #92400e; background: #fef3c7; border-radius: 8px; padding: 4px 10px; }
 .ab-chat-input { display: flex; gap: 8px; margin-top: 10px; }
 .ab-chat-input .text-input { flex: 1; }
+/* Side menu on computers: it still scrolls (wheel, trackpad, keyboard), but without a visible scrollbar. */
+@media (min-width: 900px) {
+  .drawer-nav { scrollbar-width: none; -ms-overflow-style: none; }
+  .drawer-nav::-webkit-scrollbar { width: 0; height: 0; display: none; }
+}

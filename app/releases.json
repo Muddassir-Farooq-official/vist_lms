@@ -13,6 +13,24 @@
     ]
   },
   {
+    "version": "2.3.4",
+    "date": "2026-12-15",
+    "title": "Sign-in with the two-step code, and a cleaner side menu",
+    "summary": "Fixes an occasional \"error 502\" after typing a correct two-step code, and hides the side menu's scrollbar on computers.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administrators and staff with two-step sign-in",
+        "text": "Typing a correct two-step code sometimes showed \"Something went wrong on the server (error 502)\". The sign-in answer carries several cookies and could be too big for the web server in front of the portal; each server now allows room for it."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone on a computer",
+        "text": "The side menu still scrolls with the mouse wheel, trackpad or keyboard, but no longer shows a scrollbar."
+      }
+    ]
+  },
+  {
     "version": "2.3.3",
     "date": "2026-12-15",
     "title": "A new menu: an icon rail on computers and a + button on phones (being tried out)",
