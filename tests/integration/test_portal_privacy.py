@@ -48,7 +48,8 @@ async def _probe(client, app, other: dict, fill: str) -> list[str]:
         if r.status_code >= 400:
             continue
         body = r.text
-        hit = [m for m in marks if m and m in body]
+        # whole values only: a roll number like 26002 can also turn up inside an unrelated number (a percentage like 0.426002)
+        hit = [m for m in marks if m and re.search(r"(?<![\w.-])" + re.escape(m) + r"(?![\w-])(?!\.\d)", body)]
         if hit:
             leaks.append(f"{url} -> {hit}")
     return leaks
