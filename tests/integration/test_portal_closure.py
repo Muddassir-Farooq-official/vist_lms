@@ -30,7 +30,7 @@ async def test_open_by_default(app_client):
 async def test_closed_shows_the_message_everywhere_but_keeps_health_and_internal(app_client):
     _set(closure.State(closed=True, title="Closed for maintenance", message="Back at 5 pm.\nCall 0992-123456."))
     r = await app_client.get("/")
-    assert r.status_code == 503 and "Closed for maintenance" in r.text and "Back at 5 pm." in r.text and r.headers["retry-after"] == "3600"
+    assert r.status_code == 503 and "Closed for maintenance" in r.text and "Back at 5 pm." in r.text and r.headers["retry-after"] == "3600" and r.headers["x-portal-closed"] == "1"
     assert "Administrators: sign in" not in r.text
     for page in ("/dashboard/admin", "/dashboard/student"):
         assert (await app_client.get(page)).status_code == 503

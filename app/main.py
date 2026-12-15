@@ -617,8 +617,9 @@ async def portal_closed(request: Request, call_next):
     if path.startswith("/api/"):
         return JSONResponse(status_code=503, headers={"Retry-After": "3600"},
                             content={"error": {"code": "PORTAL_CLOSED", "message": f"{title}. {st.message}".strip(), "details": None}})
+    # X-Portal-Closed: the phone app's service worker shows this page as it is, instead of its "not answering" page
     return templates.TemplateResponse(request, "closed.html", {"closure": st, "closure_title": title}, status_code=503,
-                                      headers={"Retry-After": "3600", "Cache-Control": "no-store"})
+                                      headers={"Retry-After": "3600", "Cache-Control": "no-store", "X-Portal-Closed": "1"})
 
 
 @app.middleware("http")

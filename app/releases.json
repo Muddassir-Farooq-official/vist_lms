@@ -19,6 +19,11 @@
         "kind": "improved",
         "for": "Administrators",
         "text": "Call-back requests now have office notes (for example \"Called Monday, visiting Thursday\") and a status filter, like applications. The notes show in the list, and both lists open the note with one tap."
+      },
+      {
+        "kind": "fixed",
+        "for": "Everyone",
+        "text": "When the owner closes the portal with a message, phones that have the portal installed as an app (or opened it before) now show that message instead of \"The portal is not answering\"."
       }
     ]
   },

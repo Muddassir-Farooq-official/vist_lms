@@ -35,8 +35,10 @@ self.addEventListener("fetch", function (event) {
   if (url.origin !== self.location.origin) return;
 
   // Opening a page: always from the server. No connection, or the server not answering (502/503/504) -> the offline page.
+  // A portal the owner closed answers 503 with its own message (X-Portal-Closed): that page is shown as it is.
   if (req.mode === "navigate") {
     event.respondWith(fetch(req).then(function (res) {
+      if (res.headers.get("X-Portal-Closed")) return res;
       return [502, 503, 504].indexOf(res.status) >= 0 ? offlinePage() : res;
     }).catch(offlinePage));
     return;
