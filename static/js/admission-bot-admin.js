@@ -36,6 +36,7 @@
     $("ab-greeting").placeholder = settings.default_greeting; $("ab-after").value = settings.after_submit;
     $("ab-accent").value = settings.accent; $("ab-launcher").value = settings.launcher_text;
     drawThemes(settings.theme);
+    drawWhere();
     radio("ab-pmode", settings.programs_mode); radio("ab-fmode", settings.fees_mode);
     $("ab-programs").innerHTML = settings.programs.length ? settings.programs.map(function (p) {
       const on = settings.programs_mode === "all" || p.public;
@@ -48,6 +49,30 @@
         ' <small class="cc-meta">' + esc(f.term) + " · Rs " + Math.round(f.amount).toLocaleString() + (f.instalments > 1 ? " in " + f.instalments : "") + "</small></label>";
     }).join("") : '<p class="empty-state">No fee structures yet.</p>';
   }
+  // Where people can see the bot right now, and why not when they can't (saved settings, not unsaved ticks)
+  function drawWhere() {
+    const why = !settings.owner_enabled ? "waiting for your portal provider to switch the bot on" : !settings.enabled ? "the bot is off (tick “Bot is on”)" : "";
+    const line = function (id, on, yes, tick) {
+      const el = $(id);
+      const shown = !why && on;
+      el.className = "ab-where-line " + (shown ? "is-on" : "is-off");
+      el.textContent = (shown ? "✓ " : "✕ ") + yes + (shown ? ": visible now." : ": not visible, " + (why || tick) + ".");
+    };
+    line("ab-where-signin", settings.show_on_signin, "Sign-in page chat button", "“On the sign-in page” is not ticked");
+    line("ab-where-link", settings.public_link, "Public link", "“Public link” is not ticked");
+    $("ab-link-url").value = window.location.origin + "/admissions-chat";
+    const bl = $("ab-where-blanks");
+    bl.hidden = !settings.blanks.length;
+    bl.textContent = settings.blanks.length ? "Fill in the blanks in Menu & answers: " + settings.blanks.map(function (b) {
+      return b.title + " (" + b.blanks.join(", ") + ")";
+    }).join("; ") + ". Until then, visitors don't see the lines with blanks." : "";
+  }
+  $("ab-link-copy").addEventListener("click", async function () {
+    const v = $("ab-link-url").value;
+    try { await navigator.clipboard.writeText(v); VA.toast("Link copied."); }
+    catch (e) { $("ab-link-url").select(); VA.toast("Press Ctrl+C to copy the link."); }
+  });
+
   function radio(name, value) {
     document.querySelectorAll('input[name="' + name + '"]').forEach(function (r) { r.checked = r.value === value; });
     ticksFollow();

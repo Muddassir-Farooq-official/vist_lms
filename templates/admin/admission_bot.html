@@ -25,6 +25,16 @@
     <label class="check-row"><input type="checkbox" id="ab-signin" /> <span><b>On the sign-in page</b><small class="cc-meta">A chat button in the corner for visitors.</small></span></label>
     <label class="check-row"><input type="checkbox" id="ab-link" /> <span><b>Public link</b><small class="cc-meta">A page you can put on your website, Facebook or prospectus.</small></span></label>
   </div>
+  <div class="ab-where" id="ab-where" aria-live="polite">
+    <p class="ab-where-line" id="ab-where-signin"></p>
+    <p class="ab-where-line" id="ab-where-link"></p>
+    <p class="ab-where-line is-warn" id="ab-where-blanks" hidden></p>
+    <div class="ab-link-row">
+      <input id="ab-link-url" class="text-input" readonly aria-label="Public link" />
+      <button type="button" class="role-btn secondary" id="ab-link-copy">Copy link</button>
+      <a class="role-btn secondary" id="ab-link-open" href="/admissions-chat" target="_blank" rel="noopener">Open</a>
+    </div>
+  </div>
   <div class="form-grid two-col">
     <div class="form-field"><label for="ab-name">Bot's name</label><input id="ab-name" class="text-input" maxlength="60" placeholder="e.g. Admissions assistant" /></div>
     <div class="form-field"><label for="ab-phone">Admissions office phone</label><input id="ab-phone" class="text-input" maxlength="40" placeholder="e.g. 0992-123456" />

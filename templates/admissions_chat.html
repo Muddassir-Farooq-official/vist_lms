@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="{{ '#075e54' if bot.theme == 'whatsapp' else ('#111827' if bot.theme == 'dark' else '#0b1f4d') }}" />
+  <title>Admissions &mdash; {{ brand.short_name }}</title>
+  <link rel="stylesheet" href="/static/css/theme.css" />
+  <link rel="stylesheet" href="/static/css/admission-chat.css" />
+  {% from "_brand.html" import brand_head %}{{ brand_head() }}
+  {% include "_share_meta.html" %}
+</head>
+<body class="abc-page-body{% if bot.theme == 'dark' %} abc-dark-page{% endif %}">
+{% if available %}
+  {% from "_admission_chat.html" import admission_chat %}
+  <main class="abc-page">{{ admission_chat(bot, "page") }}</main>
+  <script src="/static/js/admission-chat.js"></script>
+{% else %}
+  <main class="abc-off">
+    <span class="auth-logo{% if brand.has_logo %} has-logo{% endif %}" aria-hidden="true">{% if brand.has_logo %}<img src="{{ brand.logo_url }}" alt="" />{% else %}{{ brand.initials }}{% endif %}</span>
+    <h1>The admissions chat isn't open right now</h1>
+    <p>Please contact the {{ brand.name }} admissions office, or try again later.</p>
+    <p><a href="/">Go to the portal</a></p>
+  </main>
+{% endif %}
+</body>
+</html>

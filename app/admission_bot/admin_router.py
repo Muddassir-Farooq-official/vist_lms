@@ -64,6 +64,7 @@ async def _settings_out(db) -> dict:
     pub_p, pub_f = {str(x) for x in s.public_program_ids or []}, {str(x) for x in s.public_fee_structure_ids or []}
     shown_fees = {str(f.id) for f in await service.fee_rows(db, s)}
     look = s.look or {}
+    items = (await db.execute(select(BotMenuItem).where(BotMenuItem.kind == "text").order_by(BotMenuItem.position))).scalars().all()
     return {
         "owner_enabled": s.owner_enabled, "enabled": s.enabled, "live": service.is_live(s),
         "show_on_signin": s.show_on_signin, "public_link": s.public_link, "ai_enabled": s.ai_enabled,
@@ -74,6 +75,7 @@ async def _settings_out(db) -> dict:
         "fee_structures": [{"id": str(f.id), "name": f.name, "term": f.term_label, "amount": float(f.total_amount),
                             "instalments": f.installment_count, "public": str(f.id) in pub_f, "shown": str(f.id) in shown_fees} for f in fees],
         "programs_mode": service.programs_mode(s), "fees_mode": service.fees_mode(s),
+        "blanks": [{"title": i.title, "blanks": b} for i in items if i.is_active and (b := service.blanks((i.answer or "").replace("[phone]", s.office_phone or "[phone]")))],
         "default_greeting": f"Assalam-o-Alaikum! Welcome to {service._institute()} admissions. How can I help you today?",
     }
 

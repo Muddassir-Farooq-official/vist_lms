@@ -326,7 +326,8 @@ def match(k: Knowledge, text: str) -> Item | None:
     texts = [i for i in menu_items(k) if i.kind == "text"]
     for rx in (_CONTACT, _DOCS):
         if re.search(rx, t):
-            hit = next((i for i in texts if re.search(rx, _norm(i.title + " " + i.answer))), None)
+            hit = (next((i for i in texts if re.search(rx, _norm(i.title))), None)            # "Contact and location" first,
+                   or next((i for i in texts if re.search(rx, _norm(i.answer))), None))      # then an answer that mentions it
             if hit:
                 return hit
     words = {w for w in re.split(r"[^a-z0-9؀-ۿ]+", t) if len(w) > 3}
