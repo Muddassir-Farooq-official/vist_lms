@@ -50,6 +50,8 @@ class SettingsIn(BaseModel):
     after_submit: str | None = Field(default=None, max_length=600)
     public_program_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
     public_fee_structure_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
+    programs_mode: Literal["all", "chosen"] | None = None
+    fees_mode: Literal["latest", "chosen", "none"] | None = None
 
 
 async def _settings_out(db) -> dict:
@@ -60,6 +62,7 @@ async def _settings_out(db) -> dict:
     progs = (await db.execute(select(Program).where(Program.is_active.is_(True)).order_by(Program.name))).scalars().all()
     fees = (await db.execute(select(FeeStructure).order_by(FeeStructure.created_at.desc()).limit(300))).scalars().all()
     pub_p, pub_f = {str(x) for x in s.public_program_ids or []}, {str(x) for x in s.public_fee_structure_ids or []}
+    shown_fees = {str(f.id) for f in await service.fee_rows(db, s)}
     look = s.look or {}
     return {
         "owner_enabled": s.owner_enabled, "enabled": s.enabled, "live": service.is_live(s),
@@ -69,7 +72,8 @@ async def _settings_out(db) -> dict:
         "office_phone": s.office_phone, "after_submit": s.after_submit,
         "programs": [{"id": str(p.id), "name": p.name, "years": p.duration_years, "public": str(p.id) in pub_p} for p in progs],
         "fee_structures": [{"id": str(f.id), "name": f.name, "term": f.term_label, "amount": float(f.total_amount),
-                            "instalments": f.installment_count, "public": str(f.id) in pub_f} for f in fees],
+                            "instalments": f.installment_count, "public": str(f.id) in pub_f, "shown": str(f.id) in shown_fees} for f in fees],
+        "programs_mode": service.programs_mode(s), "fees_mode": service.fees_mode(s),
         "default_greeting": f"Assalam-o-Alaikum! Welcome to {service._institute()} admissions. How can I help you today?",
     }
 
@@ -94,7 +98,7 @@ async def put_settings(body: SettingsIn, db=Depends(get_db), user: CurrentUser =
     if "public_fee_structure_ids" in changed:
         s.public_fee_structure_ids = [str(x) for x in body.public_fee_structure_ids or []]
     look = dict(s.look or {})
-    for k in ("accent", "launcher_text"):
+    for k in ("accent", "launcher_text", "programs_mode", "fees_mode"):
         if k in changed:
             look[k] = changed[k].strip()
     s.look = look

@@ -83,29 +83,59 @@ def is_live(s: BotSettings | None) -> bool:
     return bool(s and s.owner_enabled and s.enabled)
 
 
-async def _programs(db: AsyncSession, ids: list) -> tuple[str, ...]:
-    if not ids:
-        return ()
+PROGRAMS_MODES = ("all", "chosen")             # every active program (default) / only the ticked ones
+FEES_MODES = ("latest", "chosen", "none")      # newest term's student fee structures (default) / ticked / none
+
+
+def programs_mode(s: BotSettings) -> str:
+    m = (s.look or {}).get("programs_mode")
+    return m if m in PROGRAMS_MODES else "all"
+
+
+def fees_mode(s: BotSettings) -> str:
+    m = (s.look or {}).get("fees_mode")
+    return m if m in FEES_MODES else "latest"
+
+
+async def _programs(db: AsyncSession, s: BotSettings) -> tuple[str, ...]:
     from app.programs.models import Program
 
-    wanted = [uuid.UUID(str(i)) for i in ids if _is_uuid(i)]
-    rows = (await db.execute(select(Program).where(Program.id.in_(wanted), Program.is_active.is_(True)).order_by(Program.name))).scalars().all()
+    stmt = select(Program).where(Program.is_active.is_(True)).order_by(Program.name)
+    if programs_mode(s) == "chosen":
+        wanted = [uuid.UUID(str(i)) for i in (s.public_program_ids or []) if _is_uuid(i)]
+        if not wanted:
+            return ()
+        stmt = stmt.where(Program.id.in_(wanted))
     out = []
-    for p in rows:
+    for p in (await db.execute(stmt)).scalars().all():
         years = f" ({p.duration_years} year{'s' if p.duration_years != 1 else ''})" if p.duration_years else ""
         out.append(f"{p.name}{years}")
     return tuple(out)
 
 
-async def _fees(db: AsyncSession, ids: list) -> tuple[str, ...]:
-    if not ids:
-        return ()
+async def fee_rows(db: AsyncSession, s: BotSettings) -> list:
+    """The fee structures the bot may mention: by default the student ones of the newest term (by start date)."""
     from app.fees.models import FeeStructure
 
-    wanted = [uuid.UUID(str(i)) for i in ids if _is_uuid(i)]
-    rows = (await db.execute(select(FeeStructure).where(FeeStructure.id.in_(wanted)).order_by(FeeStructure.name))).scalars().all()
+    mode = fees_mode(s)
+    if mode == "none":
+        return []
+    if mode == "chosen":
+        wanted = [uuid.UUID(str(i)) for i in (s.public_fee_structure_ids or []) if _is_uuid(i)]
+        if not wanted:
+            return []
+        return list((await db.execute(select(FeeStructure).where(FeeStructure.id.in_(wanted)).order_by(FeeStructure.name))).scalars().all())
+    newest = (await db.execute(select(FeeStructure).where(FeeStructure.applies_to_students.is_(True))
+                               .order_by(FeeStructure.effective_from.desc(), FeeStructure.created_at.desc()).limit(1))).scalar_one_or_none()
+    if newest is None:
+        return []
+    return list((await db.execute(select(FeeStructure).where(FeeStructure.applies_to_students.is_(True), FeeStructure.term_label == newest.term_label)
+                                  .order_by(FeeStructure.name).limit(40))).scalars().all())
+
+
+async def _fees(db: AsyncSession, s: BotSettings) -> tuple[str, ...]:
     out = []
-    for f in rows:
+    for f in await fee_rows(db, s):
         amount = f"Rs {float(f.total_amount):,.0f}"
         plan = f", in {f.installment_count} instalments" if (f.installment_count or 1) > 1 else ""
         out.append(f"{f.name}: {amount}{plan}")
@@ -127,7 +157,7 @@ async def knowledge(db: AsyncSession, s: BotSettings) -> engine.Knowledge:
         institute=_institute(), greeting=s.greeting,
         items=tuple(engine.Item(str(i.id), i.kind, i.title, i.answer or "", str((i.extra or {}).get("url") or "")) for i in items),
         fields=tuple(engine.Field(f.key, f.label, f.prompt, f.type, f.rule, tuple(f.choices or ())) for f in fields),
-        programs=await _programs(db, list(s.public_program_ids or [])), fees=await _fees(db, list(s.public_fee_structure_ids or [])),
+        programs=await _programs(db, s), fees=await _fees(db, s),
         office_phone=s.office_phone or "", after_submit=s.after_submit or "", ai_enabled=bool(s.ai_enabled))
 
 

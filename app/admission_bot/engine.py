@@ -158,11 +158,15 @@ def _next_steps(k: Knowledge, after: str) -> list[Option]:
 def _answer(k: Knowledge, it: Item, state: dict) -> tuple[list[Message], dict]:
     more = _pick(_MORE, state).format(name=_name(state))
     if it.kind == "programs":
-        body = "\n".join(f"• {p}" for p in k.programs) if k.programs else "The program list is being updated. Please ask the admissions office."
-        return [Message(f"{_pick(_ACK, state)} These are the programs we offer:\n\n{body}\n\n{more}", _next_steps(k, "programs"))], {}
+        office = f" at {k.office_phone}" if k.office_phone else ""
+        body = "\n".join(f"• {p}" for p in k.programs) if k.programs else f"For the programs we offer this year, please contact the admissions office{office}."
+        head = f"{_pick(_ACK, state)} These are the programs we offer:\n\n" if k.programs else ""
+        return [Message(f"{head}{body}\n\n{more}", _next_steps(k, "programs"))], {}
     if it.kind == "fees":
-        body = "\n".join(f"• {f}" for f in k.fees) if k.fees else "The fee structure is being updated. Please ask the admissions office."
-        return [Message(f"{_pick(_ACK, state)} Here is the fee structure:\n\n{body}\n\nWould you like to apply?", _next_steps(k, "fees"))], {}
+        office = f" at {k.office_phone}" if k.office_phone else ""
+        body = "\n".join(f"• {f}" for f in k.fees) if k.fees else f"For the current fees, please contact the admissions office{office}; they will give you the exact amount for your program."
+        head = f"{_pick(_ACK, state)} Here is the fee structure:\n\n" if k.fees else ""
+        return [Message(f"{head}{body}\n\nWould you like to apply?", _next_steps(k, "fees"))], {}
     if it.kind == "apply":
         return _start_apply(k, state)
     if it.kind == "callback":

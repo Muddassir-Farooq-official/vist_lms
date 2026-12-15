@@ -36,15 +36,30 @@
     $("ab-greeting").placeholder = settings.default_greeting; $("ab-after").value = settings.after_submit;
     $("ab-accent").value = settings.accent; $("ab-launcher").value = settings.launcher_text;
     drawThemes(settings.theme);
+    radio("ab-pmode", settings.programs_mode); radio("ab-fmode", settings.fees_mode);
     $("ab-programs").innerHTML = settings.programs.length ? settings.programs.map(function (p) {
-      return '<label class="check-row"><input type="checkbox" value="' + esc(p.id) + '"' + (p.public ? " checked" : "") + " /> " + esc(p.name) +
+      const on = settings.programs_mode === "all" || p.public;
+      return '<label class="check-row"><input type="checkbox" value="' + esc(p.id) + '"' + (on ? " checked" : "") + " /> " + esc(p.name) +
         (p.years ? ' <small class="cc-meta">' + p.years + " year" + (p.years === 1 ? "" : "s") + "</small>" : "") + "</label>";
     }).join("") : '<p class="empty-state">No programs yet.</p>';
     $("ab-fees").innerHTML = settings.fee_structures.length ? settings.fee_structures.map(function (f) {
-      return '<label class="check-row"><input type="checkbox" value="' + esc(f.id) + '"' + (f.public ? " checked" : "") + " /> " + esc(f.name) +
+      const on = settings.fees_mode === "chosen" ? f.public : f.shown;
+      return '<label class="check-row"><input type="checkbox" value="' + esc(f.id) + '"' + (on ? " checked" : "") + " /> " + esc(f.name) +
         ' <small class="cc-meta">' + esc(f.term) + " · Rs " + Math.round(f.amount).toLocaleString() + (f.instalments > 1 ? " in " + f.instalments : "") + "</small></label>";
     }).join("") : '<p class="empty-state">No fee structures yet.</p>';
   }
+  function radio(name, value) {
+    document.querySelectorAll('input[name="' + name + '"]').forEach(function (r) { r.checked = r.value === value; });
+    ticksFollow();
+  }
+  // The ticks only matter for "Only the ones I tick"; otherwise they show what the bot uses and can't be changed.
+  function ticksFollow() {
+    const pm = (document.querySelector('input[name="ab-pmode"]:checked') || {}).value, fm = (document.querySelector('input[name="ab-fmode"]:checked') || {}).value;
+    $("ab-programs").querySelectorAll("input").forEach(function (i) { i.disabled = pm !== "chosen"; });
+    $("ab-fees").querySelectorAll("input").forEach(function (i) { i.disabled = fm !== "chosen"; });
+    $("ab-fees").hidden = fm === "none";
+  }
+  document.addEventListener("change", function (e) { if (e.target && (e.target.name === "ab-pmode" || e.target.name === "ab-fmode")) ticksFollow(); });
   function drawThemes(current) {
     $("ab-themes").innerHTML = THEMES.map(function (t) {
       const on = t[0] === current;
@@ -74,8 +89,9 @@
   });
   $("ab-save-public").addEventListener("click", function () {
     const ids = function (box) { return Array.prototype.map.call($(box).querySelectorAll("input:checked"), function (i) { return i.value; }); };
-    saveSettings({ public_program_ids: ids("ab-programs"), public_fee_structure_ids: ids("ab-fees") }, $("ab-save-public"),
-      "Saved. The bot now shows only what you ticked.");
+    const pm = document.querySelector('input[name="ab-pmode"]:checked'), fm = document.querySelector('input[name="ab-fmode"]:checked');
+    saveSettings({ programs_mode: pm ? pm.value : "all", fees_mode: fm ? fm.value : "latest",
+      public_program_ids: ids("ab-programs"), public_fee_structure_ids: ids("ab-fees") }, $("ab-save-public"), "Saved. Try it to see what the bot says now.");
   });
 
   // ------------------------------------------------------------------ menu

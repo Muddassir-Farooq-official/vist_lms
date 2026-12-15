@@ -88,16 +88,34 @@ async def test_application_gets_a_reference_number(app_client, db_session):
     assert (app_row.name, app_row.phone, app_row.answers) == ("Bilal Ahmed", "03001234567", {"name": "Bilal Ahmed", "phone": "03001234567"})
 
 
-async def test_programs_and_fees_come_only_from_what_is_marked_public(app_client, db_session):
+async def test_programs_and_fees_come_from_the_portal(app_client, db_session):
+    from datetime import date
+
+    from app.fees.models import FeeStructure, FeeType
     from app.programs.models import Program
 
     p1 = Program(code="BPH", name="BS Public Health", duration_years=4, total_semesters=8)
-    db_session.add_all([p1, Program(code="SPP", name="Secret Pilot Program", duration_years=2, total_semesters=4)])
+    db_session.add_all([p1, Program(code="SPP", name="Secret Pilot Program", duration_years=2, total_semesters=4),
+                        Program(code="OLD", name="Closed Program", duration_years=2, total_semesters=4, is_active=False)])
+    ft = FeeType(code="TUI", name="Tuition")
+    db_session.add(ft)
     await db_session.flush()
-    await _live(db_session, public_program_ids=[str(p1.id)])
+    for name, term, start in (("BSPH Tuition Fall 2026", "Fall 2026", date(2026, 9, 1)), ("BSPH Tuition Spring 2026", "Spring 2026", date(2026, 2, 1))):
+        db_session.add(FeeStructure(fee_type_id=ft.id, name=name, term_label=term, total_amount=45000, installment_count=2, effective_from=start))
+    await db_session.flush()
+    s = await _live(db_session)
     sid = (await _say(app_client, None))["session"]
     text = (await _say(app_client, sid, text="which programs do you offer"))["messages"][0]["text"]
+    assert "BS Public Health (4 years)" in text and "Secret Pilot Program" in text and "Closed Program" not in text   # all active, by default
+    fees = (await _say(app_client, sid, text="fee kitni hai"))["messages"][0]["text"]
+    assert "BSPH Tuition Fall 2026: Rs 45,000, in 2 instalments" in fees and "Spring 2026" not in fees              # the newest term
+
+    s.look = {"programs_mode": "chosen", "fees_mode": "none"}
+    s.public_program_ids = [str(p1.id)]
+    await db_session.flush()
+    text = (await _say(app_client, sid, text="which programs do you offer"))["messages"][0]["text"]
     assert "BS Public Health" in text and "Secret Pilot" not in text
+    assert "please contact the admissions office" in (await _say(app_client, sid, text="fees?"))["messages"][0]["text"]
 
 
 async def test_private_questions_and_unknown_ones(app_client, db_session):

@@ -4950,3 +4950,5 @@ button.att-cal-day { cursor: pointer; }
   .drawer-nav { scrollbar-width: none; -ms-overflow-style: none; }
   .drawer-nav::-webkit-scrollbar { width: 0; height: 0; display: none; }
 }
+.ab-modes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.ab-ticks input:disabled + * , .ab-ticks label:has(input:disabled) { opacity: .75; }

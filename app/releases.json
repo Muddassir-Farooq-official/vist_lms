@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.3.6",
+    "date": "2026-12-15",
+    "title": "Admission bot: uses your programs and fees straight away",
+    "summary": "The admission bot now lists your active programs and the newest term's fees without any set-up, always up to date.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "\"Programs we offer\" now lists every active program, and \"Fee structure\" the student fees of the newest term, straight from the portal. Under Admission bot → Programs & fees you can instead choose only the ones you tick, or not show fees at all (people are then asked to contact the office)."
+      }
+    ]
+  },
+  {
     "version": "2.3.5",
     "date": "2026-12-15",
     "title": "Admission bot: set it up",

@@ -56,10 +56,21 @@
 
 <section class="panel dash-panel" data-tab-panel="public" hidden>
   <h2>What the bot may tell people</h2>
-  <p class="panel-hint">Only what you tick here is shown, in "Programs we offer", "Fee structure" and the program question of the form. Nothing else from the portal is ever used.</p>
+  <p class="panel-hint">Used in "Programs we offer", "Fee structure" and the program question of the application form, straight from the portal, so they are always up to date. Nothing else from the portal is ever used.</p>
   <div class="form-grid two-col">
-    <div><h3 class="dash-sub-h">Programs</h3><div class="ab-ticks" id="ab-programs"></div></div>
-    <div><h3 class="dash-sub-h">Fee structures</h3><div class="ab-ticks" id="ab-fees"></div></div>
+    <div><h3 class="dash-sub-h">Programs</h3>
+      <div class="ab-modes" role="radiogroup" aria-label="Which programs">
+        <label class="check-row"><input type="radio" name="ab-pmode" value="all" /> All active programs</label>
+        <label class="check-row"><input type="radio" name="ab-pmode" value="chosen" /> Only the ones I tick</label>
+      </div>
+      <div class="ab-ticks" id="ab-programs"></div></div>
+    <div><h3 class="dash-sub-h">Fee structures</h3>
+      <div class="ab-modes" role="radiogroup" aria-label="Which fee structures">
+        <label class="check-row"><input type="radio" name="ab-fmode" value="latest" /> The newest term's student fees</label>
+        <label class="check-row"><input type="radio" name="ab-fmode" value="chosen" /> Only the ones I tick</label>
+        <label class="check-row"><input type="radio" name="ab-fmode" value="none" /> Don't show fees (people are asked to contact the office)</label>
+      </div>
+      <div class="ab-ticks" id="ab-fees"></div></div>
   </div>
   <div class="form-actions"><button type="button" class="role-btn" id="ab-save-public">Save</button></div>
 </section>
