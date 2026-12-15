@@ -13,6 +13,7 @@
   <link rel="prefetch" href="/static/css/dashboard.css" as="style" />
   <link rel="prefetch" href="/static/js/admin-common.js" as="script" />
   {% include "_i18n_head.html" %}
+  {% if admission_bot %}<link rel="stylesheet" href="/static/css/admission-chat.css" />{% endif %}
 </head>
 <body class="signin-body{% if signin_new %} signin-v2{% endif %}">
   <div class="signin">
@@ -135,5 +136,7 @@
 
   <script src="/static/js/login.js"></script>
   {% if signin_new %}<script src="/static/js/login-who.js"></script>{% endif %}
+  {% if admission_bot %}{% from "_admission_chat.html" import admission_chat %}{{ admission_chat(admission_bot, "launcher") }}
+  <script src="/static/js/admission-chat.js"></script>{% endif %}
 </body>
 </html>

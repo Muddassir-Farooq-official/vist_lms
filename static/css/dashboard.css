@@ -4902,6 +4902,17 @@ button.att-cal-day { cursor: pointer; }
 @media (min-width: 1200px) { .ab-layout { grid-template-columns: minmax(0, 1fr) 380px; } .ab-try { position: sticky; top: 12px; } }
 .ab-switches { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 16px; }
 .ab-switches .check-row { align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.ab-where { margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--surface-alt); border: 1px solid var(--border); }
+.ab-where-line { margin: 0 0 6px; font-size: 14px; }
+.ab-where-line.is-on { color: var(--success); font-weight: 600; }
+.ab-where-line.is-off { color: var(--text-secondary); }
+.ab-where-line.is-warn { color: #9a5b00; }
+.ab-link-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.ab-link-row .text-input { flex: 1 1 220px; min-width: 0; }
+/* phones: the tab row scrolls sideways; fade its edge so it's clear there are more tabs */
+@media (max-width: 700px) {
+  .ab-main > .portal-tabs { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 32px; }
+}
 .ab-switches .check-row span { display: flex; flex-direction: column; gap: 2px; }
 .ab-themes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 14px; }
 .ab-theme { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; border: 2px solid var(--border); border-radius: 14px;

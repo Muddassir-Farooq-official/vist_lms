@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.3.7",
+    "date": "2026-12-15",
+    "title": "Admission bot: the chat on your sign-in page and its own link",
+    "summary": "Visitors can now chat with the admission bot from a button on the sign-in page or from its own link, in the look you chose.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "When the admission bot is on, the sign-in page has a chat button in the corner and the bot has its own page at /admissions-chat for your website, Facebook or prospectus. It uses the look you chose (Classic in your colour, WhatsApp style, Minimal or Dark), fills the whole screen on phones, and phone numbers and links in its answers can be tapped."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Admission bot → Set-up & look now shows whether the chat is visible on the sign-in page and on the public link (and why not), with the link to copy or open. It also lists answers that still have blanks such as [name] or [year]; visitors never see those lines, and [phone] is filled with the admissions office phone."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Visitors chatting at the same time from one network, and \"Try it\" after saving, no longer get \"This was already sent a moment ago\". Typing \"contact number\" now opens Contact and location."
+      }
+    ]
+  },
+  {
     "version": "2.3.6",
     "date": "2026-12-15",
     "title": "Admission bot: uses your programs and fees straight away",

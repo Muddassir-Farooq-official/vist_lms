@@ -1122,7 +1122,35 @@ async def landing_page(request: Request, reauth: int = 0, db=Depends(get_db)):
     from app import designs
 
     signin_new = await designs.is_new(db, "signin")      # the owner console's design switch: classic unless chosen
-    response = templates.TemplateResponse(request, "login.html", {"site_host": host, "share": share, "signin_new": signin_new})
+    bot = await _admission_bot_config(db)
+    response = templates.TemplateResponse(request, "login.html", {"site_host": host, "share": share, "signin_new": signin_new,
+                                                                  "admission_bot": bot if bot.get("show_on_signin") else None})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def _admission_bot_config(db) -> dict:
+    """The admission bot's public look, or {} when it can't be read (its page and the sign-in page still open)."""
+    try:
+        from app.admission_bot import service as bot_service
+
+        return bot_service.public_config(await bot_service.get_settings(db, create=False))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+@app.get("/admissions-chat", include_in_schema=False)
+async def admissions_chat_page(request: Request, db=Depends(get_db)):
+    """The admission bot's public link: a full-page chat anyone can open (website, Facebook, prospectus QR code)."""
+    from app.core import brand
+    from app.core.share import meta as share_meta
+
+    bot = await _admission_bot_config(db)
+    share = share_meta(request, kind="portal", title=f"Admissions — {brand.short_name()}",
+                       description=f"Ask about programs, fees and admission dates at {brand.name()}, or apply.", path="/admissions-chat")
+    response = templates.TemplateResponse(request, "admissions_chat.html", {"bot": bot, "share": share,
+                                                                            "available": bool(bot.get("public_link"))},
+                                          status_code=200 if bot.get("public_link") else 404)
     response.headers["Cache-Control"] = "no-store"
     return response
 
