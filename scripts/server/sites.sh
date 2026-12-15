@@ -354,6 +354,9 @@ server {
         proxy_set_header X-Forwarded-For   \$remote_addr;   # not \$proxy_add_x_forwarded_for (audit SEC-02)
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 120s;
+        proxy_buffer_size 32k;                             # sign-in answers carry several cookies
+        proxy_buffers 8 32k;
+        proxy_busy_buffers_size 64k;
     }
 }
 CONF
@@ -481,6 +484,9 @@ server {
         proxy_set_header X-Forwarded-For   \$remote_addr;   # not \$proxy_add_x_forwarded_for (audit SEC-02)
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 120s;
+        proxy_buffer_size 32k;                             # sign-in answers carry several cookies
+        proxy_buffers 8 32k;
+        proxy_busy_buffers_size 64k;
     }
 }
 EOF
@@ -813,6 +819,27 @@ jobs_all() {
   portals_list
   rollout_requests
   console_if_stale
+  proxy_buffers
+}
+# A sign-in answer carries the access cookie (every permission of the account) plus the refresh, language and
+# "remember this device" cookies: for an administrator that is close to 4 KB of headers, nginx's usual buffer, and over it
+# nginx answers 502 although the code was right. One file for every site on this server raises it; nginx is reloaded only
+# when its test passes, and the file is taken out again if not (e.g. the server already sets these itself).
+PROXY_BUFFERS_CONF=/etc/nginx/conf.d/vist-proxy-buffers.conf
+proxy_buffers() {
+  command -v nginx >/dev/null || return 0
+  [ -d /etc/nginx/conf.d ] || return 0
+  local want
+  want="# Made by scripts/server/sites.sh: room for sign-in answers with several cookies (else nginx answers 502).
+proxy_buffer_size 32k;
+proxy_buffers 8 32k;
+proxy_busy_buffers_size 64k;"
+  [ -f "$PROXY_BUFFERS_CONF" ] && [ "$(cat "$PROXY_BUFFERS_CONF")" = "$want" ] && return 0
+  [ -f "$PROXY_BUFFERS_CONF.refused" ] && return 0           # tried once and nginx refused it: don't try every minute
+  printf '%s\n' "$want" > "$PROXY_BUFFERS_CONF"
+  if nginx -t >/dev/null 2>&1; then systemctl reload nginx && echo "$(date '+%F %T')  nginx: bigger buffers for sign-in answers"
+  else rm -f "$PROXY_BUFFERS_CONF"; touch "$PROXY_BUFFERS_CONF.refused"
+    echo "$(date '+%F %T')  nginx refused $PROXY_BUFFERS_CONF (left out). Send me the output of: nginx -t" >&2; fi
 }
 # The owner console runs the image "vist-lms:latest". A deploy builds a new one, but the deploy may not run as root and
 # then cannot restart the console: this every-minute job (root) does it, once the console's image is not the newest, or

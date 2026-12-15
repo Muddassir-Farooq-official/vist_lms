@@ -4896,3 +4896,9 @@ button.att-cal-day { cursor: pointer; }
   .quick-job-icon svg { width: 19px; height: 19px; }
 }
 @media (prefers-reduced-motion: reduce) { .bottom-plus svg { transition: none; } }
+
+/* Side menu on computers: it still scrolls (wheel, trackpad, keyboard), but without a visible scrollbar. */
+@media (min-width: 900px) {
+  .drawer-nav { scrollbar-width: none; -ms-overflow-style: none; }
+  .drawer-nav::-webkit-scrollbar { width: 0; height: 0; display: none; }
+}
