@@ -30,7 +30,7 @@
     const owner = $("ab-owner");
     owner.hidden = settings.owner_enabled;
     owner.className = "dash-alert";
-    owner.textContent = "Your portal provider hasn't switched the admission bot on for this institute yet. You can set everything up now and test it in the "Try it" chat; people will see it once it is switched on.";
+    owner.textContent = "Your portal provider hasn't switched the admission bot on for this institute yet. You can set everything up now and test it in the “Try it” chat; people will see it once it is switched on.";
     $("ab-enabled").checked = settings.enabled; $("ab-signin").checked = settings.show_on_signin; $("ab-link").checked = settings.public_link;
     $("ab-name").value = settings.bot_name; $("ab-phone").value = settings.office_phone; $("ab-greeting").value = settings.greeting;
     $("ab-greeting").placeholder = settings.default_greeting; $("ab-after").value = settings.after_submit;
