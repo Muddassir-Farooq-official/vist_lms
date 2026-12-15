@@ -150,6 +150,13 @@ class CodeIn(BaseModel):
     code: str = Field(max_length=12)
 
 
+class ClosureIn(BaseModel):
+    closed: bool
+    title: str = Field(default="", max_length=120)
+    message: str = Field(default="", max_length=2000)
+    admins_may_enter: bool = False
+
+
 class BotIn(BaseModel):
     enabled: bool
 
@@ -874,6 +881,14 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         if not re.fullmatch(r"[0-9a-fA-F-]{36}", message_id):
             raise HTTPException(404)
         return await via(control.remove_message, db, inst_or_404(inst_id), message_id)
+
+    @app.get("/api/institutes/{inst_id}/closure")
+    async def inst_closure(inst_id: int) -> dict:
+        return await via(control.closure, inst_or_404(inst_id))
+
+    @app.put("/api/institutes/{inst_id}/closure")
+    async def inst_set_closure(inst_id: int, body: ClosureIn) -> dict:
+        return await via(control.set_closure, db, inst_or_404(inst_id), body.model_dump())
 
     @app.get("/api/institutes/{inst_id}/admission-bot")
     async def inst_admission_bot(inst_id: int) -> dict:

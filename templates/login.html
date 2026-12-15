@@ -48,6 +48,7 @@
         </div>
         <p class="auth-sub">Students use their roll number, staff their employee code, parents their CNIC.</p>
 
+        {% set pc = portal_closure() %}{% if pc.closed %}<p class="signin-closed" role="status"><b>{{ pc.title or "This portal is closed for now" }}.</b>{% if pc.message %} {{ pc.message }}{% endif %} Only administrators can sign in.</p>{% endif %}
         <form id="login-form" novalidate>
           {% if signin_new %}
           <!-- New design (owner console → Designs): who is signing in, so the box asks for the right ID.

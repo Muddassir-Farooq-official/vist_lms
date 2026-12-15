@@ -162,6 +162,10 @@
     const id = document.body.getAttribute("data-id");
     const [d, p] = await Promise.all([api("GET", "/api/institutes/" + id), api("GET", "/api/plans")]);
     plans = p.plans; catalog = p.modules; inst = d.institute;
+    if ($("#sa-vertex")) {                       // the server's own institute: the hard switch-off is refused; Close the portal works
+      const vertex = inst.slug === "vertex";
+      $("#sa-vertex").hidden = !vertex; $("#sa-off").hidden = vertex; $("#sa-on").hidden = vertex;
+    }
     const s = d.summary, st = d.status || {}, c = s.counts || {};
     document.title = inst.name + " · Owner console";
     const su = s.setup;
@@ -396,7 +400,20 @@
       }).join("");
     } catch (e) { $("#pw-user").innerHTML = '<option value="">' + esc(e.message) + "</option>"; }
     if ($("#tf-user")) $("#tf-user").innerHTML = $("#pw-user").innerHTML;
-    drawMessages(id); drawPackage(id); drawDesigns(id); drawBot(id);
+    drawMessages(id); drawPackage(id); drawDesigns(id); drawBot(id); drawClosure(id);
+  }
+  async function drawClosure(id) {
+    const st = $("#cl-state"), f = $("#cl-form"), open = $("#cl-open");
+    try {
+      const r = await api("GET", "/api/institutes/" + id + "/closure");
+      st.classList.remove("muted");
+      if (r.closed) {
+        st.innerHTML = '<p class="alert bad"><b>Closed' + (r.since ? " since " + esc(ago(r.since)) : "") + ".</b> " + esc(r.title || "This portal is closed for now") +
+          (r.message ? " — " + esc(r.message) : "") + (r.admins_may_enter ? " (administrators can still sign in)" : "") + "</p>";
+      } else st.innerHTML = '<p class="muted">Open: everyone can use it.</p>';
+      f.hidden = r.closed; open.hidden = !r.closed;
+      if (!r.closed && r.title) { f.elements.title.value = r.title; f.elements.message.value = r.message; }
+    } catch (e) { st.textContent = e.message; }
   }
   async function drawBot(id) {
     const box = $("#bot-box"); if (!box) return;
@@ -486,6 +503,26 @@
     $("#msg-list").addEventListener("click", async function (e) {
       const a = e.target.closest("[data-unmsg]"); if (!a) return; e.preventDefault();
       try { await api("DELETE", "/api/institutes/" + id + "/messages/" + a.getAttribute("data-unmsg")); toast("Taken down."); drawMessages(id); } catch (err) { toast(err.message); }
+    });
+    $("#cl-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const f = e.target, slug = inst ? inst.slug : "";
+      $("#cl-err").hidden = true;
+      if (!f.elements.message.value.trim()) { $("#cl-err").textContent = "Write the message people will see."; $("#cl-err").hidden = false; return; }
+      const t = window.prompt("Close " + slug + "? Everyone sees your message instead of the portal until you reopen it. Type " + slug + " to confirm.");
+      if (!t || t.trim() !== slug) return;
+      try {
+        await api("PUT", "/api/institutes/" + id + "/closure", { closed: true, title: f.elements.title.value.trim(), message: f.elements.message.value.trim(),
+          admins_may_enter: f.elements.admins_may_enter.checked });
+        toast("Closed. People see your message within a few seconds.");
+      } catch (err) { $("#cl-err").textContent = err.message; $("#cl-err").hidden = false; }
+      drawClosure(id);
+    });
+    $("#cl-open").addEventListener("click", async function (e) {
+      e.target.disabled = true;
+      try { await api("PUT", "/api/institutes/" + id + "/closure", { closed: false }); toast("Open again. Everyone can use it within a few seconds."); }
+      catch (err) { $("#cl-err").textContent = err.message; $("#cl-err").hidden = false; }
+      e.target.disabled = false; drawClosure(id);
     });
     $("#bot-box").addEventListener("change", async function (e) {
       if (!e.target || e.target.id !== "bot-on") return;
