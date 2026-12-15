@@ -70,6 +70,16 @@ async def send_message(db: DB, inst: dict, body: dict) -> dict:
     return out
 
 
+async def admission_bot(inst: dict) -> dict:
+    return await service.call(inst, "GET", "/internal/console/admission-bot")
+
+
+async def set_admission_bot(db: DB, inst: dict, enabled: bool) -> dict:
+    out = await service.call(inst, "PUT", "/internal/console/admission-bot", {"enabled": enabled})
+    db.log("admission_bot." + ("on" if enabled else "off"), "", inst["id"])
+    return out
+
+
 async def designs(inst: dict) -> dict:
     return await service.call(inst, "GET", "/internal/console/designs")
 

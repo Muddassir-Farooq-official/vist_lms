@@ -150,6 +150,10 @@ class CodeIn(BaseModel):
     code: str = Field(max_length=12)
 
 
+class BotIn(BaseModel):
+    enabled: bool
+
+
 class DesignIn(BaseModel):
     key: str = Field(pattern="^[a-z]{2,20}$")
     value: str = Field(pattern="^(classic|new)$")
@@ -870,6 +874,14 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         if not re.fullmatch(r"[0-9a-fA-F-]{36}", message_id):
             raise HTTPException(404)
         return await via(control.remove_message, db, inst_or_404(inst_id), message_id)
+
+    @app.get("/api/institutes/{inst_id}/admission-bot")
+    async def inst_admission_bot(inst_id: int) -> dict:
+        return await via(control.admission_bot, inst_or_404(inst_id))
+
+    @app.put("/api/institutes/{inst_id}/admission-bot")
+    async def inst_set_admission_bot(inst_id: int, body: BotIn) -> dict:
+        return await via(control.set_admission_bot, db, inst_or_404(inst_id), body.enabled)
 
     @app.get("/api/institutes/{inst_id}/designs")
     async def inst_designs(inst_id: int) -> dict:

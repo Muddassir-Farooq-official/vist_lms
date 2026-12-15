@@ -18,6 +18,7 @@ from app.inventory.router import router as inventory_router
 from app.assets.router import router as assets_router
 from app.approvals.router import router as approvals_router
 from app.branding.router import public_router as branding_public_router
+from app.admission_bot.router import public_router as admission_bot_public_router
 from app.branding.router import router as branding_router
 from app.supplementary.router import router as supplementary_router
 from app.sms.router import public_router as sms_public_router, router as sms_router
@@ -902,6 +903,7 @@ app.include_router(assets_router, prefix=settings.api_v1_prefix)
 app.include_router(approvals_router, prefix=settings.api_v1_prefix)
 app.include_router(branding_router, prefix=settings.api_v1_prefix)
 app.include_router(branding_public_router)
+app.include_router(admission_bot_public_router, prefix=settings.api_v1_prefix)
 app.include_router(view_as_router, prefix=settings.api_v1_prefix)
 app.include_router(activity_router, prefix=settings.api_v1_prefix)
 app.include_router(profile_changes_router, prefix=settings.api_v1_prefix)

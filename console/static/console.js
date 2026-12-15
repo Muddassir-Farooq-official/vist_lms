@@ -396,7 +396,19 @@
       }).join("");
     } catch (e) { $("#pw-user").innerHTML = '<option value="">' + esc(e.message) + "</option>"; }
     if ($("#tf-user")) $("#tf-user").innerHTML = $("#pw-user").innerHTML;
-    drawMessages(id); drawPackage(id); drawDesigns(id);
+    drawMessages(id); drawPackage(id); drawDesigns(id); drawBot(id);
+  }
+  async function drawBot(id) {
+    const box = $("#bot-box"); if (!box) return;
+    try {
+      const r = await api("GET", "/api/institutes/" + id + "/admission-bot");
+      box.classList.remove("muted");
+      const state = r.enabled ? (r.live ? "On and working." : "Allowed, but the institute has switched it off.") : "Off for this institute.";
+      box.innerHTML = '<label class="cols"><span>Allow the admission bot</span><select id="bot-on">' +
+        '<option value="0"' + (r.enabled ? "" : " selected") + ">Off</option>" +
+        '<option value="1"' + (r.enabled ? " selected" : "") + ">On</option></select></label>" +
+        '<p class="muted small">' + esc(state) + " Applications so far: " + esc(String(r.applications)) + ", call-backs: " + esc(String(r.callbacks)) + ".</p>";
+    } catch (e) { box.textContent = e.message; }
   }
   async function drawDesigns(id) {
     const box = $("#ds-box"); if (!box) return;
@@ -474,6 +486,13 @@
     $("#msg-list").addEventListener("click", async function (e) {
       const a = e.target.closest("[data-unmsg]"); if (!a) return; e.preventDefault();
       try { await api("DELETE", "/api/institutes/" + id + "/messages/" + a.getAttribute("data-unmsg")); toast("Taken down."); drawMessages(id); } catch (err) { toast(err.message); }
+    });
+    $("#bot-box").addEventListener("change", async function (e) {
+      if (!e.target || e.target.id !== "bot-on") return;
+      e.target.disabled = true;
+      try { await api("PUT", "/api/institutes/" + id + "/admission-bot", { enabled: e.target.value === "1" }); toast("Saved."); }
+      catch (err) { toast(err.message); }
+      drawBot(id);
     });
     $("#ds-box").addEventListener("change", async function (e) {
       const sel = e.target.closest("[data-design]"); if (!sel) return;
