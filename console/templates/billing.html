@@ -6,7 +6,7 @@
 <section class="tiles" id="bl-tiles"></section>
 <section class="card">
   <h2>Who owes me</h2>
-  <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Pays</th><th>Open invoices</th><th class="num">Still to pay</th><th>Overdue</th><th>Licence ends</th></tr></thead>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Institute</th><th>Pays</th><th>Open invoices</th><th class="num">Still to pay</th><th>Overdue</th><th>Licence ends</th><th>Portal</th></tr></thead>
     <tbody id="bl-body"></tbody></table></div>
   <p class="empty" id="bl-empty" hidden>No institutes yet.</p>
 </section>
@@ -35,4 +35,16 @@
     <ul class="list" id="bl-pays"></ul>
   </section>
 </div>
+<dialog class="dlg" id="np-dlg" aria-labelledby="np-title">
+  <form id="np-form" class="stack">
+    <h2 id="np-title">Close for non-payment</h2>
+    <p class="muted" id="np-for"></p>
+    <label>Heading <input name="title" maxlength="120" required /></label>
+    <label>Message people see <textarea name="message" rows="4" maxlength="2000" required></textarea></label>
+    <label class="check"><input type="checkbox" name="admins_may_enter" checked /> The institute's administrators can still sign in (to see and pay the invoice)</label>
+    <p class="muted small">Everyone else sees this message instead of the portal. Nothing is deleted; reopening is instant (here, or on the institute's page).</p>
+    <p class="alert bad" id="np-err" hidden></p>
+    <div class="row-end"><button type="button" class="ghost" data-close>Cancel</button> <button type="submit" class="ghost danger" id="np-go">Close the portal</button></div>
+  </form>
+</dialog>
 {% endblock %}

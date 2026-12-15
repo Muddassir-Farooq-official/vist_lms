@@ -214,6 +214,17 @@ async def ask_server(payload: JobIn, db=Depends(get_db)) -> dict:
     return {"id": job.id, "status": job.status, "already": False}
 
 
+async def _closure_now(db) -> dict:
+    """Whether the owner closed the portal with a message (the console's billing page shows it); never the message itself."""
+    from app import closure
+
+    try:
+        st = await closure._read(db)
+    except Exception:  # noqa: BLE001 - the status must always answer
+        return {"closed": None}
+    return {"closed": st.closed, "title": st.title if st.closed else "", "since": st.since if st.closed else None}
+
+
 @internal.get("/status", dependencies=[Depends(console_only)])
 async def status(db=Depends(get_db)) -> dict:
     from app.auth.models import User
@@ -260,6 +271,7 @@ async def status(db=Depends(get_db)) -> dict:
         "jobs": [{"id": j.id, "kind": j.kind, "status": j.status, "created_at": j.created_at, "finished_at": j.finished_at, "detail": j.detail}
                  for j in jobs],
         "licence": _licence_out(lic),
+        "closure": await _closure_now(db),
         "setup": await _setup(db),
     }
 

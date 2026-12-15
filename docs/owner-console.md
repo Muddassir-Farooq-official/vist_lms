@@ -193,6 +193,10 @@ What happens to an invoice:
   cancel an invoice that has no payments, with a reason.
 - **Billing → Who owes me:** every institute, what is still to pay, what is overdue and for how many days, and what came in
   this month.
+  The **Portal** column shows whether each portal is open or closed. An institute with an overdue invoice has **Close for
+  non-payment**: a ready heading and message naming the overdue invoices (change them as you like), with the institute's
+  administrators still allowed in to see and pay the invoice. Closed portals have **Reopen**. When you record a payment for an
+  institute whose portal is closed, the console asks whether to reopen it now; it never reopens by itself.
 
 The licence rules don't change: an unpaid institute is warned, has its grace days, then goes read-only by itself. Nothing is
 ever deleted. An institute with invoices can't be removed from the console, so its billing history is kept.
