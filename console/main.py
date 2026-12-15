@@ -649,9 +649,18 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         """Reminders for anything new (the invoice email/WhatsApp, the portal's notification), and the institute updated."""
         return await alerts.billing_round(db, cfg.public_url, only=inst_id)
 
+    def portal_closed(inst_id: int) -> bool | None:
+        """From the latest status: True / False, or None when not known (no status yet, or an institute not updated)."""
+        snap = service.snapshot(db, inst_id)
+        c = ((snap or {}).get("data") or {}).get("closure") or {}
+        return c.get("closed")
+
     @app.get("/api/billing")
     async def billing_overview() -> dict:
-        return {**billing.owes(db), "company": billing.company(db), "logo": db.get("company_logo") or None, "methods": [{"key": k, "label": billing.METHOD_TEXT[k]} for k in billing.METHODS],
+        owes = billing.owes(db)
+        for r in owes["institutes"]:
+            r["portal_closed"] = portal_closed(r["id"])
+        return {**owes, "company": billing.company(db), "logo": db.get("company_logo") or None, "methods": [{"key": k, "label": billing.METHOD_TEXT[k]} for k in billing.METHODS],
                 "cycles": [{"months": k, "label": v} for k, v in billing.CYCLES.items()]}
 
     @app.put("/api/billing/company")
@@ -716,7 +725,9 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
             from console import notices
 
             taken = await notices.after_payment(db, inv_id)
-        return {"invoice": billing.invoice(db, inv_id), "licence": extended, "notices_removed": taken}
+        still_overdue = sum(1 for i in billing.invoices_for(db, inst["id"]) if i["status"] in ("ISSUED", "PART_PAID") and i["state"] == "OVERDUE")
+        return {"invoice": billing.invoice(db, inv_id), "licence": extended, "notices_removed": taken,
+                "portal_closed": portal_closed(inst["id"]), "still_overdue": still_overdue}
 
     @app.post("/api/payments/{payment_id}/undo")
     async def undo(payment_id: int) -> dict:

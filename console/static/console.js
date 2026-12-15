@@ -338,8 +338,40 @@
         const L = r.licence;
         toast("Recorded." + (L && L.moved ? (L.sent ? " Licence now ends " + day(L.expires_on) + ", applied at the institute." : " Licence now ends " + day(L.expires_on) + ". " + (L.error || "")) : ""));
         await drawBilling(id); await institute();
+        // the portal was closed (perhaps for this very invoice): offer to reopen it now, so it isn't forgotten
+        if (r.portal_closed === true && window.confirm("Payment recorded. This institute's portal is closed" +
+            (r.still_overdue ? " and " + r.still_overdue + " invoice" + (r.still_overdue === 1 ? " is" : "s are") + " still overdue" : "") + ". Reopen the portal now?")) {
+          const nm = ($("#in-name") || {}).textContent || "The institute";
+          if (await reopenPortal(id, nm)) await drawClosure(id);
+        }
       } catch (err) { $("#pay-err").textContent = err.message; $("#pay-err").hidden = false; }
     });
+  }
+
+  // Portal open / closed, from each institute's latest status (every 5 minutes, and at once after a change here)
+  let owesRows = [];
+  function portalCell(r) {
+    if (r.portal_closed === true) return '<span class="pill bad">Closed</span> <button type="button" class="ghost small" data-reopen="' + r.id + '">Reopen</button>';
+    if (r.portal_closed === false) return '<span class="pill ok">Open</span>' + (r.overdue ? ' <button type="button" class="ghost danger small" data-np="' + r.id + '">Close for non-payment</button>' : "");
+    return '<span class="pill none" title="Not known yet: the institute has not reported it (it may need the latest update)">—</span>';
+  }
+  async function reopenPortal(instId, name) {
+    try { await api("PUT", "/api/institutes/" + instId + "/closure", { closed: false }); toast(name + " is open again. Everyone can use it within a few seconds."); return true; }
+    catch (err) { toast(err.message); return false; }
+  }
+  let npRow = null;
+  function openNonPayment(r) {
+    npRow = r;
+    const f = $("#np-form");
+    const overdue = r.invoices.filter(function (i) { return i.state === "OVERDUE"; });
+    const nums = overdue.map(function (i) { return i.number; }).join(", ");
+    $("#np-for").textContent = r.name + " · " + amt(r.overdue_left) + " overdue (" + nums + "), " + r.days_overdue + " days.";
+    f.elements.title.value = "Portal paused";
+    f.elements.message.value = "Services are paused because " + (overdue.length === 1 ? "invoice " : "invoices ") + nums + " (" + amt(r.overdue_left) + ") " +
+      (overdue.length === 1 ? "is" : "are") + " overdue. Please contact the administration to restore access. Nothing has been lost.";
+    f.elements.admins_may_enter.checked = true;
+    $("#np-err").hidden = true;
+    $("#np-dlg").showModal();
   }
 
   async function drawOwes() {
@@ -357,8 +389,10 @@
         "<td>" + (r.invoices.map(function (i) { return esc(i.number) + " " + stPill(i.state); }).join("<br>") || '<span class="muted">—</span>') + "</td>" +
         '<td class="num"><b>' + esc(amt(r.left)) + "</b></td>" +
         "<td>" + (r.overdue ? '<span class="pill bad">' + esc(amt(r.overdue_left)) + "</span><small>" + r.days_overdue + " days</small>" : '<span class="pill ok">None</span>') + "</td>" +
-        "<td>" + (r.expires_on ? esc(day(r.expires_on)) : '<span class="muted">no end date</span>') + "</td></tr>";
+        "<td>" + (r.expires_on ? esc(day(r.expires_on)) : '<span class="muted">no end date</span>') + "</td>" +
+        "<td>" + portalCell(r) + "</td></tr>";
     }).join("");
+    owesRows = d.institutes;
     $("#bl-pays").innerHTML = d.recent_payments.map(function (p) {
       return "<li><b>" + esc(amt(p.amount)) + "</b> " + esc(p.institute) + " · " + esc(p.number) + "<small>" + esc(day(p.received_on)) + " · " + esc(p.method) + (p.reference ? " · " + esc(p.reference) : "") + "</small></li>";
     }).join("") || '<li class="muted">Nothing recorded yet.</li>';
@@ -382,7 +416,32 @@
       if (!window.confirm("Remove the logo?")) return;
       try { await api("PUT", "/api/billing/logo", { data_url: null }); toast("Logo removed."); await drawOwes(); } catch (err) { toast(err.message); }
     });
-    $("#bl-body").addEventListener("click", function (e) { const tr = e.target.closest("tr[data-href]"); if (tr) location.href = tr.getAttribute("data-href"); });
+    $("#bl-body").addEventListener("click", async function (e) {
+      const np = e.target.closest("[data-np]"), ro = e.target.closest("[data-reopen]");
+      const row = function (b, a) { return owesRows.find(function (r) { return String(r.id) === b.getAttribute(a); }); };
+      if (np) { e.stopPropagation(); openNonPayment(row(np, "data-np")); return; }
+      if (ro) {
+        e.stopPropagation();
+        const r = row(ro, "data-reopen");
+        if (!window.confirm("Reopen " + r.name + "'s portal now?")) return;
+        if (await reopenPortal(r.id, r.name)) await drawOwes();
+        return;
+      }
+      const tr = e.target.closest("tr[data-href]"); if (tr) location.href = tr.getAttribute("data-href");
+    });
+    $("#np-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const f = e.target;
+      $("#np-err").hidden = true; $("#np-go").disabled = true;
+      try {
+        await api("PUT", "/api/institutes/" + npRow.id + "/closure", { closed: true, title: f.elements.title.value.trim(), message: f.elements.message.value.trim(),
+          admins_may_enter: f.elements.admins_may_enter.checked });
+        $("#np-dlg").close();
+        toast(npRow.name + " is closed. It reopens when you choose: here, or after you record the payment.");
+        await drawOwes();
+      } catch (err) { $("#np-err").textContent = err.message; $("#np-err").hidden = false; }
+      $("#np-go").disabled = false;
+    });
     $("#co-form").addEventListener("submit", async function (e) {
       e.preventDefault();
       const body = formData(e.target); Object.keys(body).forEach(function (k) { if (body[k] == null) body[k] = ""; });

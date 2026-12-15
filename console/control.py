@@ -77,6 +77,10 @@ async def closure(inst: dict) -> dict:
 async def set_closure(db: DB, inst: dict, body: dict) -> dict:
     out = await service.call(inst, "PUT", "/internal/console/closure", body)
     db.log("portal." + ("closed" if body.get("closed") else "reopened"), (body.get("title") or "") if body.get("closed") else "", inst["id"])
+    try:
+        await service.refresh(db, inst)          # the billing page shows open / closed from the latest status: update it now
+    except Exception:  # noqa: BLE001 - the next 5-minute round does it anyway
+        pass
     return out
 
 
