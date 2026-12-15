@@ -149,6 +149,9 @@ class Permissions:
     # Writing, attaching and publishing official announcements (everyone can READ the ones meant for them).
     ANNOUNCEMENT_MANAGE = "announcement.manage"
 
+    # The admission bot: its menu and answers, application form, look, and the applications and call-backs it takes.
+    ADMISSION_BOT_MANAGE = "admission_bot.manage"
+
     # Assignments: a teacher sets work for their own classes and reviews it; a student submits a Google Drive link.
     ASSIGNMENT_MANAGE = "assignment.manage"
     ASSIGNMENT_SUBMIT = "assignment.submit"
@@ -380,6 +383,7 @@ ROLE_PERMISSION_SEED: dict[str, tuple[str, ...]] = {
         Permissions.FINE_WAIVE,
         Permissions.COMPLAINT_MANAGE,
         Permissions.ANNOUNCEMENT_MANAGE,
+        Permissions.ADMISSION_BOT_MANAGE,
         Permissions.APPLICATION_MANAGE,
         Permissions.TASK_USE,
         Permissions.TASK_MANAGE,
