@@ -85,7 +85,7 @@ async def test_application_gets_a_reference_number(app_client, db_session):
     app_row = (await db_session.execute(select(BotApplication))).scalar_one()
     assert app_row.ref.startswith("ADM-") and app_row.ref in text and "{ref}" not in text
     assert "We call within 2 working days." in text
-    assert (app_row.name, app_row.phone, app_row.answers) == ("Bilal Ahmed", "03001234567", {"name": "Bilal Ahmed", "phone": "03001234567"})
+    assert (app_row.name, app_row.phone, app_row.answers) == ("Bilal Ahmed", "0300-1234567", {"name": "Bilal Ahmed", "phone": "0300-1234567"})   # stored in one shape
 
 
 async def test_programs_and_fees_come_from_the_portal(app_client, db_session):

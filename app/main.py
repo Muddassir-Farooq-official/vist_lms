@@ -705,7 +705,10 @@ async def request_context_middleware(request: Request, call_next):
         logger.warning("slow_request", method=request.method, path=request.url.path, ms=round(elapsed_ms), db_queries=counter["n"])
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    if not response.headers.get("X-Embeddable"):          # only the public admissions chat may sit inside another site (its website button)
+        response.headers["X-Frame-Options"] = "DENY"
+    else:
+        del response.headers["X-Embeddable"]
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     # Only this site's own scripts run: injected <script> or on*= handlers are refused by the browser.
     # (Inline style attributes are allowed: the screens set widths and colours that way.)
@@ -1149,10 +1152,14 @@ async def admissions_chat_page(request: Request, db=Depends(get_db)):
     bot = await _admission_bot_config(db)
     share = share_meta(request, kind="portal", title=f"Admissions — {brand.short_name()}",
                        description=f"Ask about programs, fees and admission dates at {brand.name()}, or apply.", path="/admissions-chat")
-    response = templates.TemplateResponse(request, "admissions_chat.html", {"bot": bot, "share": share,
+    embed = request.query_params.get("embed") == "1"
+    response = templates.TemplateResponse(request, "admissions_chat.html", {"bot": bot, "share": share, "embed": embed,
                                                                             "available": bool(bot.get("public_link"))},
                                           status_code=200 if bot.get("public_link") else 404)
     response.headers["Cache-Control"] = "no-store"
+    if embed:            # the institute's own website shows it in a frame (static/js/admission-embed.js): any site may frame this page only
+        response.headers["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
+        response.headers["X-Embeddable"] = "1"
     return response
 
 

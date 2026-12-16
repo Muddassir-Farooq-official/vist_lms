@@ -10,10 +10,10 @@
   {% from "_brand.html" import brand_head %}{{ brand_head() }}
   {% include "_share_meta.html" %}
 </head>
-<body class="abc-page-body{% if bot.theme == 'dark' %} abc-dark-page{% endif %}">
+<body class="abc-page-body{% if bot.theme == 'dark' %} abc-dark-page{% endif %}{% if embed %} abc-embed-body{% endif %}">
 {% if available %}
   {% from "_admission_chat.html" import admission_chat %}
-  <main class="abc-page">{{ admission_chat(bot, "page") }}</main>
+  <main class="abc-page">{{ admission_chat(bot, "page", embed) }}</main>
   <script src="/static/js/admission-chat.js"></script>
 {% else %}
   <main class="abc-off">

@@ -89,15 +89,15 @@ def test_a_full_application_with_checks_skip_back_and_submit():
     t = talk("5", "Ahmed Khan", "BS Arts")                               # not one of the two programs
     assert "pick one of the options" in t.messages[0].text
     t = talk("5", "Ahmed Khan", "2", "123")
-    assert "03001234567" in t.messages[0].text                           # phone check
+    assert "0300-1234567" in t.messages[0].text                          # phone check
     t = talk("5", "Ahmed Khan", "2", "0300 1234567", "skip")
     assert "Please check your application" in t.messages[0].text and "Email: —" in t.messages[0].text
     back = talk("5", "Ahmed Khan", "2", "Back")
     assert back.messages[0].text.startswith("2 of 4. Which program?") and back.state["step"] == 1      # from question 3 to 2
     done = talk("5", "Ahmed Khan", "2", "0300 1234567", "skip", 1)
     assert done.effects[0].kind == "application"
-    assert done.effects[0].data == {"name": "Ahmed Khan", "phone": "0300 1234567", "program": "BS Nursing (4 years)",
-                                     "answers": {"name": "Ahmed Khan", "program": "BS Nursing (4 years)", "phone": "0300 1234567"}}
+    assert done.effects[0].data == {"name": "Ahmed Khan", "phone": "0300-1234567", "program": "BS Nursing (4 years)",        # one shape
+                                     "answers": {"name": "Ahmed Khan", "program": "BS Nursing (4 years)", "phone": "0300-1234567"}}
     assert "{ref}" in done.messages[0].text and "We will call you within 2 days." in done.messages[0].text
     assert "Ahmed" in done.messages[0].text                              # uses the first name
 
@@ -106,7 +106,7 @@ def test_a_required_question_cannot_be_skipped_and_numbers_are_answers_for_text_
     t = talk("5", "skip")
     assert "1 of 4" in t.messages[0].text and t.state["step"] == 0
     t = talk("5", "Ahmed Khan", "1", "03001234567")
-    assert t.state["draft"]["phone"] == "03001234567"                   # typed digits were the phone, not option 3
+    assert t.state["draft"]["phone"] == "0300-1234567"                  # typed digits were the phone, not option 3
 
 
 def test_call_back_request():
