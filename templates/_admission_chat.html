@@ -1,7 +1,8 @@
 {#- The admission bot's chat window. mode "launcher": a button in the corner of the sign-in page that opens it;
     mode "page": the public link, the chat fills the page. bot = service.public_config(...). Script: /static/js/admission-chat.js
-    Two styles: "whatsapp" (bubbles, reply buttons, the form opens as a sheet) and "classic" (the theme's colours). The admin
-    picks the first one (bot.view); visitors switch from the ⋮ menu and the choice stays on their device. -#}
+    Three styles: "whatsapp" (bubbles, reply buttons, the form opens as a sheet), "easy" (very big buttons, a number pad,
+    read aloud, Urdu labels: for parents) and "classic" (the theme's colours). The admin picks the first one (bot.view);
+    visitors switch from the ⋮ menu and the choice stays on their device. -#}
 {% macro admission_chat(bot, mode, embed=False) -%}
 {%- set look = bot.look or {} -%}
 {%- set name = bot.bot_name or "Admissions assistant" -%}
@@ -26,6 +27,7 @@
     <header class="abc-head">
       <span class="abc-avatar{% if brand.has_logo %} has-logo{% endif %}" aria-hidden="true">{% if brand.has_logo %}<img src="{{ brand.logo_url }}" alt="" />{% else %}{{ brand.initials }}{% endif %}</span>
       <span class="abc-who"><strong>{{ name }}</strong><small><i class="abc-dot" aria-hidden="true"></i> <span class="abc-status">{{ brand.short_name }} &middot; replies instantly</span></small></span>
+      <button type="button" class="abc-lang" aria-label="اردو میں دیکھیں / Show in English" lang="ur">اردو</button>
       {% if bot.office_tel %}
       <a class="abc-icon abc-call" href="tel:{{ bot.office_tel }}" title="Call the admissions office ({{ bot.office_phone }})" aria-label="Call the admissions office, {{ bot.office_phone }}">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>
@@ -36,11 +38,12 @@
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
         </button>
         <div class="abc-menu" id="abc-menu" role="menu" hidden>
-          <p class="abc-menu-h">Chat style</p>
-          <button type="button" role="menuitemradio" class="abc-menu-item" data-view="whatsapp" aria-checked="false">WhatsApp style</button>
-          <button type="button" role="menuitemradio" class="abc-menu-item" data-view="classic" aria-checked="false">Classic style</button>
+          <p class="abc-menu-h" data-t="style">Chat style</p>
+          <button type="button" role="menuitemradio" class="abc-menu-item" data-view="whatsapp" data-t="v_whatsapp" aria-checked="false">WhatsApp style</button>
+          <button type="button" role="menuitemradio" class="abc-menu-item" data-view="easy" data-t="v_easy" aria-checked="false">Easy mode (big buttons)</button>
+          <button type="button" role="menuitemradio" class="abc-menu-item" data-view="classic" data-t="v_classic" aria-checked="false">Classic style</button>
           <hr />
-          <button type="button" role="menuitem" class="abc-menu-item abc-restart">Start again</button>
+          <button type="button" role="menuitem" class="abc-menu-item abc-restart" data-t="restart">Start again</button>
         </div>
       </div>
       {% if mode == "launcher" or embed %}
@@ -52,6 +55,7 @@
     <div class="abc-log" role="log" aria-live="polite" aria-relevant="additions"></div>
     <input type="file" class="abc-file" accept="image/jpeg,image/png,application/pdf" hidden aria-hidden="true" tabindex="-1" />
     <input type="file" class="abc-cam" accept="image/*" capture="environment" hidden aria-hidden="true" tabindex="-1" />
+    <p class="abc-hint" aria-live="polite"></p>
     <form class="abc-form" autocomplete="off">
       <div class="abc-box">
         <input class="abc-input" name="q" maxlength="500" placeholder="Type a question, or tap an option" aria-label="Your message" enterkeyhint="send" />
@@ -68,7 +72,11 @@
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6l.1 6.5L15 12l-11.5 1.9z"/></svg>
       </button>
     </form>
-    <p class="abc-foot">Never share a password or bank PIN in this chat. The admissions office will never ask for one.</p>
+    <div class="abc-pad" role="group" aria-label="Number pad">
+      <button type="button" class="abc-key" data-key="1">1</button><button type="button" class="abc-key" data-key="2">2</button><button type="button" class="abc-key" data-key="3">3</button><button type="button" class="abc-key" data-key="4">4</button><button type="button" class="abc-key" data-key="5">5</button><button type="button" class="abc-key" data-key="6">6</button><button type="button" class="abc-key" data-key="7">7</button><button type="button" class="abc-key" data-key="8">8</button><button type="button" class="abc-key" data-key="9">9</button>
+      <button type="button" class="abc-key abc-key-side" data-key="side">Clear</button><button type="button" class="abc-key" data-key="0">0</button><button type="button" class="abc-key abc-key-side" data-key="back" aria-label="Delete the last digit">&#9003;</button>
+    </div>
+    <p class="abc-foot" data-t="foot">Never share a password or bank PIN in this chat. The admissions office will never ask for one.</p>
 
     <div class="abc-sheet-wrap" hidden>
       <div class="abc-scrim"></div>

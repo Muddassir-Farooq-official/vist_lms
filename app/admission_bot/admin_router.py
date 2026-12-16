@@ -44,7 +44,7 @@ class SettingsIn(BaseModel):
     bot_name: str | None = Field(default=None, min_length=2, max_length=60)
     greeting: str | None = Field(default=None, max_length=600)
     theme: Literal["classic", "whatsapp", "minimal", "dark"] | None = None
-    view: Literal["whatsapp", "classic"] | None = None             # how the chat window looks first
+    view: Literal["whatsapp", "easy", "classic"] | None = None             # how the chat window looks first
     accent: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     launcher_text: str | None = Field(default=None, max_length=40)
     office_phone: str | None = Field(default=None, max_length=40)

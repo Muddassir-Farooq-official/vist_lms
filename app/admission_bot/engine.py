@@ -78,6 +78,7 @@ class Message:
     upload: dict | None = None    # ask for a file: {kind, label, accept}
     input: str = ""               # what the answer is (phone, cnic, email, code, marks, number): the chat window formats the box
     form: dict | None = None      # the whole application form at once, for chat windows that show it as one sheet (see form_message)
+    more: int = 0                 # chat windows show only the first `more` options, the rest under "More options" (0 = all)
 
 
 @dataclass
@@ -151,9 +152,13 @@ def _opt_item(it: Item, label: str | None = None) -> Option:
 MENU = Option("Back to menu", {"t": "menu"})
 
 
+MAIN_BUTTONS = 3                  # the main menu's first buttons (in the admin's order); the rest are under "More options"
+
+
 def _menu(k: Knowledge, state: dict, lead: str | None = None) -> Message:
     text = lead if lead is not None else (k.greeting or f"Assalam-o-Alaikum! Welcome to {k.institute} admissions. How can I help you today?")
-    return Message(text, [_opt_item(i) for i in menu_items(k)])
+    opts = [_opt_item(i) for i in menu_items(k)]
+    return Message(text, opts, more=MAIN_BUTTONS if len(opts) > MAIN_BUTTONS + 1 else 0)
 
 
 def _next_steps(k: Knowledge, after: str) -> list[Option]:
@@ -486,6 +491,8 @@ def start(k: Knowledge, state: dict | None = None) -> Turn:
     msg = _menu(k, st)
     if st.get("draft") and _by_kind(k, "apply"):                 # an application started earlier: carry on where it stopped
         msg.options.insert(0, Option("Continue my application", {"t": "resume"}))
+        if msg.more:
+            msg.more += 1                                        # it shows first, with the usual main buttons
     st.update(mode=None, options=[o.action for o in msg.options], labels=[o.label for o in msg.options])
     return Turn([msg], st)
 

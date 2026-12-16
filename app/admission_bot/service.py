@@ -277,7 +277,7 @@ def blanks(answer: str) -> list[str]:
     return sorted(set(BLANK.findall(answer or "")))
 
 
-VIEWS = ("whatsapp", "classic")              # how the chat window looks first; visitors can switch from its menu
+VIEWS = ("whatsapp", "easy", "classic")      # how the chat window looks first; visitors can switch from its menu
 
 
 def public_config(s: BotSettings | None) -> dict:
@@ -464,7 +464,7 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
     for m in msgs:
         body = m.text.replace("{ref}", ref or (app.ref if app else ""))
         urls = [(applicant.receipt_url(app) if (o.url == "{receipt}" and app) else o.url) for o in m.options]
-        out.append({"text": body, "options": [o.label for o in m.options], "urls": urls, "upload": m.upload, "input": m.input, "form": m.form})
+        out.append({"text": body, "options": [o.label for o in m.options], "urls": urls, "upload": m.upload, "input": m.input, "form": m.form, "more": m.more})
         db.add(BotMessage(conversation_id=conv.id, from_bot=True, text=body, created_at=now))
     shown = msgs[-1].options if msgs else []
     if msgs:

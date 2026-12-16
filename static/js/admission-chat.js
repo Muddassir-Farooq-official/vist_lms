@@ -42,10 +42,11 @@
   let liveAfter = 0, liveTimer = null, liveOn = false;
   let view = "whatsapp";
 
-  // ---------------------------------------------------------------- style: whatsapp or classic
+  // ---------------------------------------------------------------- style: whatsapp, easy or classic
+  const VIEWS = ["whatsapp", "easy", "classic"];
   function setView(v, remember) {
-    view = v === "classic" ? "classic" : "whatsapp";
-    root.classList.remove("abc-view-whatsapp", "abc-view-classic");
+    view = VIEWS.indexOf(v) >= 0 ? v : "whatsapp";
+    root.classList.remove("abc-view-whatsapp", "abc-view-easy", "abc-view-classic");
     root.classList.add("abc-view-" + view);
     root.querySelectorAll(".abc-menu-item[data-view]").forEach(function (b) {
       b.setAttribute("aria-checked", b.getAttribute("data-view") === view ? "true" : "false");
@@ -53,6 +54,55 @@
     if (remember) save(VIEW_KEY, view);
   }
   setView(load(VIEW_KEY) || root.getAttribute("data-view") || "whatsapp", false);
+
+  // ---------------------------------------------------------------- the chat's own words in English or Urdu (Easy mode's
+  // اردو button). The bot's answers stay as the admissions office wrote them.
+  const LANG_KEY = "va-admission-chat:lang";
+  let lang = load(LANG_KEY) === "ur" ? "ur" : "en";
+  const T = {
+    en: { style: "Chat style", v_whatsapp: "WhatsApp style", v_easy: "Easy mode (big buttons)", v_classic: "Classic style", restart: "Start again",
+      foot: "Never share a password or bank PIN in this chat. The admissions office will never ask for one.",
+      more: "More options", more_title: "Choose an option", clear: "Clear", listen: "Listen", langBtn: "اردو",
+      type: "Type here", officer: "Type your message to the officer",
+      h_phone: "Type your mobile number, like 0300-1234567, then press Send.", h_cnic: "Type the 13 digits of the CNIC or B-form, then press Send.",
+      h_email: "Type your email, like ali@gmail.com, then press Send.", h_code: "Type the 6-digit code we emailed you, then press Send.",
+      h_marks: "Type your marks, like 870/1100, then press Send.", h_number: "Type the number, then press Send.",
+      h_text: "Tap a button, or type your answer and press Send.", locked: "You can send photos and files when the bot asks for a document." },
+    ur: { style: "چیٹ کا انداز", v_whatsapp: "واٹس ایپ جیسا", v_easy: "آسان (بڑے بٹن)", v_classic: "سادہ", restart: "دوبارہ شروع کریں",
+      foot: "اس چیٹ میں کبھی پاس ورڈ یا بینک PIN نہ بتائیں۔ داخلہ دفتر کبھی نہیں پوچھے گا۔",
+      more: "مزید آپشن", more_title: "ایک آپشن چنیں", clear: "صاف", listen: "سنیں", langBtn: "English",
+      type: "یہاں لکھیں", officer: "افسر کے لیے اپنا پیغام لکھیں",
+      h_phone: "اپنا موبائل نمبر لکھیں، جیسے 0300-1234567، پھر بھیجیں دبائیں۔", h_cnic: "شناختی کارڈ یا ب فارم کے 13 ہندسے لکھیں، پھر بھیجیں دبائیں۔",
+      h_email: "اپنا ای میل لکھیں، جیسے ali@gmail.com، پھر بھیجیں دبائیں۔", h_code: "ای میل میں آیا 6 ہندسوں کا کوڈ لکھیں، پھر بھیجیں دبائیں۔",
+      h_marks: "اپنے نمبر لکھیں، جیسے 870/1100، پھر بھیجیں دبائیں۔", h_number: "نمبر لکھیں، پھر بھیجیں دبائیں۔",
+      h_text: "کوئی بٹن دبائیں، یا اپنا جواب لکھ کر بھیجیں دبائیں۔", locked: "جب بوٹ کوئی دستاویز مانگے تب تصویر یا فائل بھیج سکتے ہیں۔" }
+  };
+  function tx(key) { return T[lang][key] || T.en[key] || ""; }
+  const langBtn = root.querySelector(".abc-lang");
+  function applyLang() {
+    root.querySelectorAll("[data-t]").forEach(function (n) { n.textContent = tx(n.getAttribute("data-t")); n.setAttribute("dir", lang === "ur" ? "rtl" : "ltr"); });
+    root.classList.toggle("abc-ur", lang === "ur");
+    if (langBtn) { langBtn.textContent = tx("langBtn"); langBtn.setAttribute("lang", lang === "ur" ? "en" : "ur"); }
+    log.querySelectorAll(".abc-more span").forEach(function (n) { n.textContent = tx("more"); });
+    log.querySelectorAll(".abc-say").forEach(function (n) { n.setAttribute("aria-label", tx("listen")); n.title = tx("listen"); });
+    const side = root.querySelector('.abc-key[data-key="side"]');
+    if (side && expect !== "marks") side.textContent = tx("clear");
+    setExpect(expect);
+  }
+  if (langBtn) langBtn.addEventListener("click", function () { lang = lang === "ur" ? "en" : "ur"; save(LANG_KEY, lang); applyLang(); });
+
+  // read a message aloud (Easy mode): the phone's own voice; Urdu text with an Urdu voice when the phone has one
+  function speak(text) {
+    try {
+      const s = window.speechSynthesis;
+      if (!s) return;
+      s.cancel();
+      const u = new window.SpeechSynthesisUtterance(String(text).replace(/https?:\/\/\S+/g, ""));
+      u.lang = /[\u0600-\u06FF]/.test(text) ? "ur-PK" : "en-US";
+      u.rate = 0.9;
+      s.speak(u);
+    } catch (e) { /* no voice on this device */ }
+  }
 
   // ---------------------------------------------------------------- drawing
   function el(tag, cls, text) {
@@ -122,9 +172,18 @@
     const body = el("span", "abc-text");
     if (who === "me") body.textContent = text; else fill(body, text);
     b.appendChild(body);
-    const t = el("span", "abc-time", time());
-    if (who === "me") { const k = icon(IC.ticks, { box: "0 0 16 11", w: "1.6" }); k.setAttribute("class", "abc-ticks"); t.appendChild(k); }
-    b.appendChild(t);
+    if (who !== "me") {
+      const say = el("button", "abc-say");
+      say.type = "button";
+      say.setAttribute("aria-label", tx("listen"));
+      say.title = tx("listen");
+      say.appendChild(icon(["M11 5 6 9H3v6h3l5 4V5z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"]));
+      say.addEventListener("click", function () { speak(text); });
+      b.appendChild(say);
+    }
+    const tm = el("span", "abc-time", time());
+    if (who === "me") { const k = icon(IC.ticks, { box: "0 0 16 11", w: "1.6" }); k.setAttribute("class", "abc-ticks"); tm.appendChild(k); }
+    b.appendChild(tm);
     row.appendChild(b);
     log.appendChild(row);
     return row;
@@ -140,7 +199,7 @@
     b.addEventListener("click", onClick);
     return b;
   }
-  function options(labels, urls, upload, frm) {
+  function options(labels, urls, upload, frm, more) {
     if ((!labels || !labels.length) && !upload && !frm) return;
     const wrap = el("div", "abc-options");
     wrap.setAttribute("role", "group");
@@ -157,8 +216,16 @@
         wrap.appendChild(a);
         return;
       }
+      if (more && i >= more) return;                 // under "More options"
       wrap.appendChild(optionButton(label, "", function () { choose(i + 1, label); }));
     });
+    if (more && labels.length > more) {
+      wrap.classList.add("is-menu");
+      const rest = labels.map(function (label, i) { return { label: label, n: i + 1, url: urls && urls[i] }; }).slice(more);
+      const b = optionButton(tx("more"), "more", function () { openList(rest); });
+      b.replaceChild(icon(["M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"]), b.firstChild);
+      wrap.appendChild(b);
+    }
     log.appendChild(wrap);
   }
   function typing(on) {
@@ -188,9 +255,32 @@
     input.setAttribute("inputmode", c ? c.mode : "text");
     input.setAttribute("autocomplete", expect === "email" ? "email" : expect === "phone" ? "tel" : expect === "code" ? "one-time-code" : "off");
     input.setAttribute("type", expect === "email" ? "email" : "text");
-    input.placeholder = c && c.hint ? c.hint : liveOn ? "Type your message to the officer" : view === "whatsapp" ? "Message" : "Type a question, or tap an option";
+    input.placeholder = c && c.hint ? c.hint : liveOn ? tx("officer") : view === "whatsapp" ? "Message" : view === "easy" ? tx("type") : "Type a question, or tap an option";
     input.maxLength = c ? c.max : 500;
+    // Easy mode: a line saying what to type, and the big number pad for numbers (the phone's keyboard stays away)
+    const padOn = view === "easy" && PAD_KINDS.indexOf(expect) >= 0;
+    root.classList.toggle("abc-pad-on", padOn);
+    input.readOnly = padOn;
+    if (padOn) input.setAttribute("inputmode", "none");
+    const side = root.querySelector('.abc-key[data-key="side"]');
+    if (side) side.textContent = expect === "marks" ? "/" : tx("clear");
+    if (hintEl) {
+      hintEl.textContent = view === "easy" && !liveOn ? tx("h_" + (expect || "text")) : "";
+      hintEl.setAttribute("dir", lang === "ur" ? "rtl" : "ltr");
+    }
   }
+  const PAD_KINDS = ["phone", "cnic", "code", "marks", "number"];
+  const hintEl = root.querySelector(".abc-hint");
+  root.querySelectorAll(".abc-key").forEach(function (k) {
+    k.addEventListener("click", function () {
+      const key = k.getAttribute("data-key");
+      let v = input.value;
+      if (key === "back") v = v.replace(/-$/, "").slice(0, -1);
+      else if (key === "side") v = expect === "marks" ? (v.indexOf("/") < 0 && v ? v + "/" : v) : "";
+      else if (v.replace(/\D/g, "").length < (expect === "cnic" ? 13 : expect === "phone" ? 11 : expect === "code" ? 6 : 12)) v += key;
+      input.value = expect === "phone" || expect === "cnic" || expect === "code" ? shape(v, expect) : v;
+    });
+  });
   function shape(v, kind) {
     const d = v.replace(/\D/g, "");
     if (kind === "cnic") return d.length > 12 ? d.slice(0, 5) + "-" + d.slice(5, 12) + "-" + d.slice(12, 13) : d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d;
@@ -216,7 +306,7 @@
   }
   function pick(inp) {
     if (!pendingUpload) {
-      note("You can send photos and files when the bot asks for a document.");
+      note(tx("locked"));
       return;
     }
     if (inp === fileIn) inp.setAttribute("accept", pendingUpload.accept || "image/jpeg,image/png,application/pdf");
@@ -270,7 +360,7 @@
       bubble("bot", msgs[i].text || "");
       if (i === msgs.length - 1) {
         currentForm = msgs[i].form || null;
-        options(msgs[i].options, msgs[i].urls, msgs[i].upload, currentForm);
+        options(msgs[i].options, msgs[i].urls, msgs[i].upload, currentForm, msgs[i].more || 0);
         setExpect(msgs[i].input);
         setUpload(msgs[i].upload);
       }
@@ -407,8 +497,41 @@
     root.classList.add("abc-sheet-open");
     draw(at);
   }
+  // "More options": the rest of a long menu as a list from the bottom; one tap chooses
+  const sFoot = root.querySelector(".abc-sheet-foot");
+  function openList(rest) {
+    opener = document.activeElement;
+    sTitle.textContent = tx("more_title");
+    sStep.textContent = "";
+    sBack.hidden = true;
+    sClose.hidden = false;
+    sFoot.hidden = true;
+    sheet.classList.add("is-list");
+    sBody.textContent = "";
+    rest.forEach(function (o) {
+      let b;
+      if (o.url) {
+        b = el("a", "abc-listrow");
+        b.href = o.url; b.target = "_blank"; b.rel = "noopener";
+        b.addEventListener("click", closeSheet);
+      } else {
+        b = el("button", "abc-listrow");
+        b.type = "button";
+        b.addEventListener("click", function () { closeSheet(); choose(o.n, o.label); });
+      }
+      b.appendChild(el("span", null, o.label));
+      b.appendChild(icon(IC.chev));
+      sBody.appendChild(b);
+    });
+    wrap.hidden = false;
+    root.classList.add("abc-sheet-open");
+    const first = sBody.querySelector(".abc-listrow");
+    if (first) first.focus({ preventScroll: true });
+  }
   function closeSheet() {
     wrap.hidden = true;
+    sFoot.hidden = false;
+    sheet.classList.remove("is-list");
     root.classList.remove("abc-sheet-open");
     if (opener && opener.focus && document.contains(opener)) opener.focus();
   }
@@ -581,6 +704,8 @@
     log.textContent = "";
     turn({});
   });
+
+  applyLang();
 
   function start() {
     if (started) return;

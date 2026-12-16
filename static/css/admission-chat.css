@@ -425,6 +425,76 @@ a.abc-icon { text-decoration: none; }
 .abc-sheet-go:focus-visible { outline: 3px solid #7ad7c0; outline-offset: 2px; }
 .abc-sheet-foot small { text-align: center; font-size: 12px; color: #667781; }
 
+/* ------------------------------------------------------------ "More options": the rest of a long menu, as a list */
+.abc-sheet-foot[hidden] { display: none; }
+.abc-sheet.is-list { min-height: 0; }
+.abc-listrow {
+  display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 4px; border: 0; border-bottom: 1px solid #e9edef;
+  background: transparent; color: #111b21; font: inherit; font-size: 16.5px; text-align: left; text-decoration: none; cursor: pointer;
+}
+.abc-listrow span { flex: 1; }
+.abc-listrow svg { width: 18px; height: 18px; color: #8696a0; flex: none; }
+.abc-listrow:hover, .abc-listrow:focus-visible { background: #f5f6f6; outline: none; }
+.abc-option.abc-more { font-weight: 600; }
+
+/* ------------------------------------------------------------ Easy mode: for parents who find typing and small text hard */
+.abc-lang, .abc-say, .abc-hint, .abc-pad { display: none; }
+.abc-view-easy {
+  --abc-head-bg: #1e3a8a; --abc-head-fg: #fff; --abc-bg: #f4f6fb;
+  --abc-bot-bg: #fff; --abc-bot-fg: #0f172a; --abc-me-bg: #1e3a8a; --abc-me-fg: #fff;
+  --abc-opt-bg: #fff; --abc-opt-fg: #1e3a8a; --abc-input-bg: #fff; --abc-input-fg: #0f172a;
+  --abc-line: #94a3b8; --abc-muted: #475569; --abc-send: #15803d; --abc-accent: #1e3a8a;
+}
+.abc-view-easy .abc-panel { background: #f4f6fb; }
+.abc-view-easy .abc-log { padding: 14px 14px 8px; gap: 10px; background: #f4f6fb; }
+.abc-view-easy .abc-bubble { max-width: 92%; font-size: 19px; line-height: 1.45; padding: 12px 14px; border-radius: 16px; }
+.abc-view-easy .abc-bot .abc-bubble { border: 2px solid #e2e8f0; }
+.abc-view-easy .abc-time { font-size: 12px; }
+.abc-view-easy .abc-say {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 40px; height: 40px; margin: 6px 0 0 6px;
+  border: 0; border-radius: 50%; background: #dbeafe; color: #1e3a8a; cursor: pointer;
+}
+.abc-view-easy .abc-say svg { width: 22px; height: 22px; }
+.abc-view-easy .abc-say:focus-visible { outline: 3px solid #1e3a8a; outline-offset: 2px; }
+.abc-view-easy .abc-options { flex-direction: column; flex-wrap: nowrap; gap: 10px; width: 100%; padding: 4px 0 6px; }
+.abc-view-easy .abc-option {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 16px; box-sizing: border-box;
+  border: 2px solid #1e3a8a; border-radius: 16px; background: #fff; color: #1e3a8a; font-size: 18.5px; font-weight: 700; text-align: left;
+}
+.abc-view-easy .abc-options.is-menu .abc-option:first-child { background: #1e3a8a; color: #fff; }
+.abc-view-easy .abc-option:hover, .abc-view-easy .abc-option:focus-visible { background: #eff6ff; color: #1e3a8a; }
+.abc-view-easy .abc-option svg { display: block; width: 24px; height: 24px; flex: none; }
+.abc-view-easy .abc-note { font-size: 15px; }
+.abc-view-easy .abc-lang {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 2px solid #fff; border-radius: 999px;
+  background: transparent; color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; flex: none;
+}
+.abc-view-easy .abc-lang:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.abc-view-easy .abc-hint:not(:empty) {
+  display: block; margin: 0; padding: 10px 16px 0; font-size: 16.5px; font-weight: 600; color: #1e3a8a; background: #f4f6fb;
+}
+.abc-ur .abc-hint, .abc-ur [data-t] { font-size: 1.08em; line-height: 1.8; }
+.abc-view-easy .abc-form { padding: 10px 12px; background: #f4f6fb; border-top: 0; }
+.abc-view-easy .abc-box { min-height: 60px; border: 2px solid #94a3b8; border-radius: 16px; }
+.abc-view-easy .abc-input { font-size: 20px; padding: 12px 8px 12px 16px; }
+.abc-view-easy .abc-send { width: 60px; height: 60px; border-radius: 16px; }
+.abc-view-easy .abc-send svg { width: 28px; height: 28px; }
+.abc-view-easy.abc-pad-on .abc-input { font-size: 26px; font-weight: 800; letter-spacing: 1px; caret-color: transparent; }
+.abc-view-easy.abc-pad-on .abc-tool { display: none; }
+.abc-view-easy.abc-pad-on .abc-pad {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 12px 10px; background: #f4f6fb;
+}
+.abc-key {
+  min-height: 56px; border: 2px solid #cbd5e1; border-radius: 14px; background: #fff; color: #0f172a;
+  font: inherit; font-size: 26px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+}
+.abc-key:active { background: #dbeafe; }
+.abc-key:focus-visible { outline: 3px solid #1e3a8a; outline-offset: 1px; }
+.abc-key-side { background: #f1f5f9; color: #334155; font-size: 18px; }
+.abc-view-easy .abc-foot { background: #f4f6fb; font-size: 12.5px; }
+.abc-view-easy .abc-launcher { background: #1e3a8a; }
+@media (max-height: 700px) { .abc-key { min-height: 46px; font-size: 22px; } }
+
 @keyframes abc-up { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes abc-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes abc-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

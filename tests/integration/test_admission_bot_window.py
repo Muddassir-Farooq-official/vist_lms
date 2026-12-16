@@ -142,3 +142,20 @@ async def test_the_chat_button_is_a_round_icon_with_a_greeting(app_client, db_se
     page = (await app_client.get("/")).text
     assert 'class="abc-launcher"' in page and 'class="abc-badge"' in page and 'class="abc-greet" hidden' in page
     assert "Open the admissions chat" in page                     # the round button still has a name for screen readers
+
+
+async def test_easy_mode_can_be_the_first_style_and_the_menu_is_shorter(app_client, db_session, admin_user):
+    from tests.integration.test_fees import _login_admin
+
+    await _live(db_session, show_on_signin=True)
+    page = (await app_client.get("/")).text
+    assert 'data-view="easy"' in page and 'class="abc-pad"' in page and 'class="abc-lang"' in page   # Easy mode is in every window
+    await _login_admin(app_client)
+    assert (await app_client.put("/api/v1/admission-bot/admin/settings", json={"view": "easy"})).json()["view"] == "easy"
+    app_client.cookies.clear()
+    assert "abc-view-easy" in (await app_client.get("/")).text
+    first = await _say(app_client, None)
+    m = first["messages"][0]
+    assert len(m["options"]) > 4 and m["more"] == 3                                   # first 3, the rest under "More options"
+    last = await _say(app_client, first["session"], choice=len(m["options"]))            # a choice from the list still works
+    assert last["messages"]
