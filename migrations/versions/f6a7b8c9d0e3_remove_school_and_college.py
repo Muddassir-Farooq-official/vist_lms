@@ -4,9 +4,14 @@ The school and college product is now a separate system. This removes what the s
 18 tables, four columns of `programs` (school_level, school_stage, stream, promotes_to_id), four enum types, and the
 saved settings for school mode and the edition.
 
-SAFETY: nothing is dropped unless every school table is EMPTY, no program is a school class, and no portal is in school
-mode or the School & College edition. Otherwise the upgrade stops with a list of what was found and changes nothing
-(the deploy then keeps the previous version). The deploy's own check (scripts/check_migration_path.py) also stops at
+SAFETY: nothing is dropped while the portal has REAL school use: any row in a school table that holds classes, students
+or money (sections, roll calls, homework, meetings, marks, report cards, promotions, fee plans, vouchers, transport,
+class subjects, an exam's subjects) or any program set up as a school class. Then the upgrade stops with a list of what
+was found and changes nothing (the deploy keeps the previous version).
+
+A portal where school mode was only switched on to try it has just switches and setup: the school mode and edition
+settings, the default skill ratings (made by themselves when school mode is on) and exams with no subjects or marks.
+Those are cleared with the rest. The deploy's own check (scripts/check_migration_path.py) also stops at
 this migration until its id is listed in ALLOW_DESTRUCTIVE_MIGRATIONS, after a backup.
 
 Downgrade re-creates the tables, columns and types empty (the data is not brought back; restore a backup for that).
@@ -34,6 +39,7 @@ TABLES = ["school_vouchers", "school_student_transport", "school_fee_plans", "sc
           "school_exams", "school_skills",
           "school_roll_call_cover", "school_ptm_slots", "school_homework", "school_daily_attendance", "school_ptm_days",
           "school_sections", "class_subjects"]
+TRIAL_ONLY = {"school_skills", "school_exams"}     # setup made by trying school mode; no class, student or money in them
 TYPES = ["school_voucher_kind", "school_exam_kind", "school_promotion_decision", "school_day_status"]
 PROGRAM_COLUMNS = ["school_level", "school_stage", "stream", "promotes_to_id"]
 SETTINGS = ["school_mode", "sms_on_school_absence", "sms_on_homework", "sms_on_ptm", "school_weight_first_term", "school_weight_mid_term",
@@ -43,9 +49,12 @@ SETTINGS = ["school_mode", "sms_on_school_absence", "sms_on_homework", "sms_on_p
 
 
 def _found_school_data(bind) -> list[str]:
+    """Real school use: rows that hold classes, students or money. Switches and trial setup don't count."""
     insp = sa.inspect(bind)
     found = []
     for t in TABLES:
+        if t in TRIAL_ONLY:
+            continue
         if insp.has_table(t):
             n = bind.execute(sa.text(f'SELECT count(*) FROM "{t}"')).scalar_one()
             if n:
@@ -56,12 +65,6 @@ def _found_school_data(bind) -> list[str]:
             n = bind.execute(sa.text(f'SELECT count(*) FROM programs WHERE "{c}" IS NOT NULL')).scalar_one()
             if n:
                 found.append(f"programs.{c}: {n} program(s) set")
-    if insp.has_table("policy_settings"):
-        rows = dict(bind.execute(sa.text("SELECT key, value FROM policy_settings WHERE key IN ('school_mode', 'edition.kind')")).all())
-        if str(rows.get("school_mode", "0")).strip() not in ("0", "0.0", ""):
-            found.append("Settings: this portal is in school mode")
-        if rows.get("edition.kind") == "school":
-            found.append("Owner console: this portal is the School & College edition")
     return found
 
 
@@ -69,7 +72,7 @@ def upgrade() -> None:
     bind = op.get_bind()
     found = _found_school_data(bind)
     if found:
-        raise RuntimeError("Not removing School & College: this portal has school data. Move it to the school system first.\n  - "
+        raise RuntimeError("Not removing School & College: this portal is used as a school. Move it to the school system first.\n  - "
                            + "\n  - ".join(found))
     insp = sa.inspect(bind)
     for t in TABLES:
