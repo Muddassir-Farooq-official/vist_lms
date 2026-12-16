@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.4.6",
+    "date": "2026-12-16",
+    "title": "Admissions chat: Easy mode for parents, and a shorter menu",
+    "summary": "A new Easy mode makes the admissions chat simpler for parents: very big buttons, a big number pad, read aloud and Urdu labels. The chat menu now opens with its first three buttons and the rest under More options.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "Easy mode (⋮ menu → Easy mode): very big buttons and text, a line saying what to type, a big on-screen number pad for phone numbers, CNIC, codes and marks (dashes added by itself), a speaker button on each message to hear it read aloud, and an اردو button that shows the chat's buttons and help lines in Urdu. The admissions office's own answers stay as they wrote them."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "The chat menu opens with its first three buttons; the rest are under More options, which opens as a list from the bottom."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Admission bot → Set-up & look → “Chat style visitors see first” can now be Easy mode. The first three buttons are the top three in Menu & answers: put Apply for admission among them if you want it on the first screen."
+      }
+    ]
+  },
+  {
     "version": "2.4.5",
     "date": "2026-12-16",
     "title": "School & College removed: this portal is for universities and colleges",

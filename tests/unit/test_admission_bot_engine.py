@@ -231,3 +231,22 @@ def test_change_something_reopens_the_form_filled_in():
     t3 = e.respond(K, t2.state, choice=2)          # "Change something"
     vals = {f["key"]: f["value"] for f in t3.messages[-1].form["fields"]}
     assert vals == {"name": "Ali Khan", "program": "BS Nursing (4 years)", "phone": "0300-1234567", "email": ""}
+
+
+# ------------------------------------------------------------------ a shorter menu: the first buttons, the rest under "More options"
+def test_a_long_menu_shows_its_first_three_buttons_and_keeps_the_rest_for_more_options():
+    m = e.start(K).messages[0]
+    assert len(m.options) > 4 and m.more == 3
+    assert e.respond(K, e.start(K).state, choice=len(m.options)).messages      # a choice from "More options" still works
+
+
+def test_a_short_menu_shows_everything():
+    import dataclasses
+
+    few = dataclasses.replace(K, items=tuple(e.menu_items(K)[:4]))
+    assert len(e.start(few).messages[0].options) == 4 and e.start(few).messages[0].more == 0
+
+
+def test_continue_my_application_comes_first_and_does_not_push_a_main_button_out():
+    m = e.start(K, {"draft": {"name": "Ali"}}).messages[0]
+    assert m.options[0].label == "Continue my application" and m.more == 4
