@@ -112,7 +112,7 @@ async def put_settings(body: SettingsIn, db=Depends(get_db), user: CurrentUser =
 
 # ------------------------------------------------------------------ menu
 class ItemIn(BaseModel):
-    kind: Literal["text", "programs", "fees", "apply", "ai", "callback", "link"] = "text"
+    kind: Literal["text", "programs", "fees", "apply", "ai", "callback", "link", "merit", "calculator", "status", "visit", "human"] = "text"
     title: str = Field(min_length=2, max_length=120)
     answer: str = Field(default="", max_length=4000)
     url: str = Field(default="", max_length=500)
@@ -277,23 +277,27 @@ class StatusIn(BaseModel):
 def _app_out(a: BotApplication, labels: dict[str, str]) -> dict:
     answers = [{"label": labels.get(k, k.replace("_", " ").capitalize()), "value": v} for k, v in (a.answers or {}).items()]
     return {"id": str(a.id), "ref": a.ref, "name": a.name, "phone": a.phone, "program": a.program, "status": a.status, "notes": a.notes,
-            "channel": a.channel, "created_at": _when(a.created_at), "answers": answers}
+            "channel": a.channel, "created_at": _when(a.created_at), "answers": answers, "email": a.email, "cnic": a.cnic, "source": a.source,
+            "fee_due": a.fee_due, "payment_status": a.payment_status}
 
 
 @router.get("/applications")
 async def applications(status: str | None = Query(default=None, max_length=20), q: str | None = Query(default=None, max_length=80),
-                       db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+                       pay: str | None = Query(default=None, max_length=12), db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
     stmt = select(BotApplication).order_by(BotApplication.created_at.desc()).limit(500)
     if status:
         stmt = stmt.where(BotApplication.status == status)
+    if pay:
+        stmt = stmt.where(BotApplication.payment_status == pay)
     if q:
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(BotApplication.name.ilike(like), BotApplication.phone.ilike(like), BotApplication.ref.ilike(like),
-                              BotApplication.program.ilike(like)))
+                              BotApplication.program.ilike(like), BotApplication.email.ilike(like), BotApplication.cnic.ilike(like)))
     labels = {f.key: f.label for f in (await db.execute(select(BotFormField))).scalars()}
     counts = dict((await db.execute(select(BotApplication.status, func.count()).group_by(BotApplication.status))).all())
+    to_confirm = (await db.execute(select(func.count()).select_from(BotApplication).where(BotApplication.payment_status == "SUBMITTED"))).scalar()
     return {"applications": [_app_out(a, labels) for a in (await db.execute(stmt)).scalars()], "statuses": list(APPLICATION_STATUSES),
-            "counts": counts}
+            "counts": counts, "to_confirm": to_confirm}
 
 
 @router.patch("/applications/{app_id}")
@@ -311,6 +315,10 @@ async def update_application(app_id: uuid.UUID, body: StatusIn, db=Depends(get_d
     a.updated_by = user.id
     await db.flush()
     await _audit(db, user, "application_updated", a.id, {"ref": a.ref, "from": before, "to": a.status})
+    if a.status != before and a.email:
+        from app.admission_bot import applicant
+
+        await applicant.mail_status(db, a)
     labels = {f.key: f.label for f in (await db.execute(select(BotFormField))).scalars()}
     return _app_out(a, labels)
 
@@ -348,7 +356,7 @@ async def update_callback(cb_id: uuid.UUID, body: StatusIn, db=Depends(get_db), 
 
 # ------------------------------------------------------------------ Excel exports (the same lists, every column)
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-STATUS_WORDS = {"NEW": "New", "CALLED": "Called", "DOCUMENTS": "Documents pending", "ADMITTED": "Admitted", "NOT_ADMITTED": "Not admitted",
+STATUS_WORDS = {"NEW": "New", "CALLED": "Called", "DOCUMENTS": "Documents pending", "INTERVIEW": "Interview / test", "ADMITTED": "Admitted", "NOT_ADMITTED": "Not admitted",
                 "WITHDRAWN": "Withdrawn", "CONTACTED": "Contacted", "NOT_INTERESTED": "Not interested"}
 
 
@@ -386,15 +394,17 @@ async def export_applications(status: str | None = Query(default=None, max_lengt
         stmt = stmt.where(BotApplication.status == status)
     apps = (await db.execute(stmt)).scalars().all()
     fields = (await db.execute(select(BotFormField).order_by(BotFormField.position, BotFormField.created_at))).scalars().all()
-    skip = {"name", "phone", "program"}
+    skip = {"name", "phone", "program", "email", "cnic"}
     extra = [f for f in fields if f.key not in skip]
     known = {f.key for f in fields}
     others = sorted({k for a in apps for k in (a.answers or {}) if k not in known and k not in skip})
-    header = ["Reference", "Received", "Name", "Phone", "Program", *[f.label for f in extra], *[k.replace("_", " ").capitalize() for k in others],
-              "Status", "Notes", "From"]
-    rows = [[a.ref, _local(a.created_at), a.name, a.phone, a.program, *[str((a.answers or {}).get(f.key, "")) for f in extra],
-             *[str((a.answers or {}).get(k, "")) for k in others], STATUS_WORDS.get(a.status, a.status), a.notes,
-             "Public link" if a.channel == "link" else "Sign-in page" if a.channel == "web" else a.channel] for a in apps]
+    pay_words = {"NONE": "", "DUE": "Not paid", "SUBMITTED": "To confirm", "PAID": "Paid", "REJECTED": "Not confirmed"}
+    header = ["Reference", "Received", "Name", "Phone", "Email", "CNIC / B-form", "Program", *[f.label for f in extra],
+              *[k.replace("_", " ").capitalize() for k in others], "Status", "Processing fee", "Payment", "Notes", "From", "Campaign"]
+    rows = [[a.ref, _local(a.created_at), a.name, a.phone, a.email or (a.answers or {}).get("email", ""), a.cnic or (a.answers or {}).get("cnic", ""),
+             a.program, *[str((a.answers or {}).get(f.key, "")) for f in extra], *[str((a.answers or {}).get(k, "")) for k in others],
+             STATUS_WORDS.get(a.status, a.status), a.fee_due or "", pay_words.get(a.payment_status, a.payment_status), a.notes,
+             "Public link" if a.channel == "link" else "Sign-in page" if a.channel == "web" else a.channel, a.source] for a in apps]
     await _audit(db, user, "applications_exported", None, {"rows": len(rows), "status": status})
     return _xlsx("Applications", header, rows, f"admission-applications-{_now_stamp()}.xlsx")
 
@@ -469,9 +479,27 @@ async def try_it(body: TryIn, db=Depends(get_db), user: CurrentUser = Depends(MA
         turn = engine.start(k)
     else:
         turn = engine.respond(k, body.state, text=body.text, choice=body.choice)
-    notes = {"application": "In the real chat an application would be saved here, with a reference number.",
+    notes = {"application": "In the real chat an application would be saved here, with a reference number, and emailed to the applicant.",
              "callback": "In the real chat a call-back request would be saved here.",
-             "unanswered": "In the real chat this question would go to Unanswered."}
-    return {"state": turn.state, "messages": [{"text": m.text.replace("{ref}", "ADM-TEST-0001"), "options": [o.label for o in m.options]}
-                                              for m in turn.messages],
+             "unanswered": "In the real chat this question would go to Unanswered.",
+             "send_code": "In the real chat a 6-digit code is emailed. Here, type 000000.",
+             "status_lookup": "In the real chat the application is looked up and a code is emailed to the applicant. Try it stops here.",
+             "payment": "In the real chat the payment would be saved for you to confirm, and the applicant emailed.",
+             "visit": "In the real chat the visit would be booked and emailed.",
+             "live_start": "In the real chat an admission officer would be alerted to reply here (Live chat tab).",
+             "live_msg": "In the real chat this goes to the admission officer."}
+    st = turn.state
+    for e in turn.effects:
+        if e.kind == "send_code":                     # a stand-in code, so the whole form can be tried without email
+            from app.admission_bot import flows
+
+            st["salt"] = st.get("salt") or "try"
+            st["vc"] = {"h": flows.code_hash(st["salt"], "000000"), "exp": 4_000_000_000, "tries": 0}
+        if e.kind == "application":
+            st["app"] = {**(st.get("app") or {}), "ref": "ADM-TEST-0001"}
+    return {"state": st, "messages": [{"text": m.text.replace("{ref}", "ADM-TEST-0001"), "options": [o.label for o in m.options],
+                                       "upload": m.upload} for m in turn.messages],
             "notes": [notes[e.kind] for e in turn.effects if e.kind in notes]}
+
+
+from app.admission_bot import admin_portal as _portal_routes  # noqa: E402,F401 - the portal's routes, on this router

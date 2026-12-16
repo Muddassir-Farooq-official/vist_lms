@@ -1,5 +1,38 @@
 [
   {
+    "version": "2.3.9",
+    "date": "2026-12-16",
+    "title": "Admission bot: a complete admission portal in the chat",
+    "summary": "Applicants can check their merit, work out their fee with scholarships, apply with a confirmed email, upload documents, pay the processing fee, download a receipt, check their application, book a campus visit and talk to an officer, all in the chat.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "When an administrator turns on the admission portal (Admission bot → Admission portal), the chat can: check eligibility and the merit aggregate per program; work out the first-semester fee with merit, Hafiz-e-Quran, sibling and staff-child scholarships; take an application with the email confirmed by a 6-digit code; collect documents (photo, CNIC / B-form, result cards, domicile, father's CNIC); take the processing fee by JazzCash, Easypaisa or bank transfer with the transaction ID and a screenshot; and give a PDF receipt with the photo, every detail and a QR code."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "“Check my application”: type the reference number and the code emailed to you to see the status, the fee and every document, upload what's missing, pay, and download the receipt. Applicants are emailed at every step: received, payment received, confirmed or not, a document not accepted, and every status change."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "Book a campus visit (days, times and places you set) and talk to an admission officer live during office hours; the officer replies from the Live chat tab."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Each application shows its documents and payments: view them, accept or ask for a document again, and mark the fee paid or not paid (with a reason). The applicant is emailed. New tabs: Visits, Live chat, and Campaigns & website, with a link and QR code per advert (Facebook, newspaper, banners) and how many chats, applications and admissions each brought, plus one line of code to put the chat on your own website."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "Phone numbers, CNIC numbers and emails are stored and shown in one shape (0300-1234567, 35202-1234567-1, lower-case email, common typos like gmial.com fixed), and the chat box fills in the dashes as you type."
+      }
+    ]
+  },
+  {
     "version": "2.3.8",
     "date": "2026-12-15",
     "title": "Admission bot: instant alerts, notes and Excel downloads",

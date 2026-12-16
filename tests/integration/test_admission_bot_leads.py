@@ -40,7 +40,7 @@ async def test_the_team_is_alerted_once_and_not_flooded(app_client, db_session, 
     alerts = (await mine()).scalars().all()
     assert len(alerts) == 1
     a = alerts[0]
-    assert a.title == f"New admission application {ref}" and "Bilal Ahmed applied" in a.message and "03001234567" in a.message
+    assert a.title == f"New admission application {ref}" and "Bilal Ahmed applied" in a.message and "0300-1234567" in a.message
     assert a.link == "/dashboard/admin/admission-bot#apps"
 
     await _apply(app_client, db_session, "Second Person", "03007654321")             # the first alert is still unread
@@ -91,7 +91,8 @@ async def test_call_back_notes_and_the_excel_downloads(app_client, db_session, a
     ws = load_workbook(io.BytesIO(r.content)).active
     rows = list(ws.iter_rows(values_only=True))
     head = list(rows[0])
-    assert head[:5] == ["Reference", "Received", "Name", "Phone", "Program"] and head[-3:] == ["Status", "Notes", "From"]
+    assert head[:7] == ["Reference", "Received", "Name", "Phone", "Email", "CNIC / B-form", "Program"]
+    assert head[-6:] == ["Status", "Processing fee", "Payment", "Notes", "From", "Campaign"]
     assert "Father or guardian" in head and "City" in head
     first = dict(zip(head, rows[2]))                                                  # newest first: ADM-0002, then ADM-0001
     assert first["Reference"] == "ADM-2026-0001" and first["Phone"] == "03001234567" and first["Status"] == "Called"

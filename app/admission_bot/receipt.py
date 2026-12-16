@@ -1,0 +1,168 @@
+"""The applicant's admission receipt (PDF): the institute's header, the applicant's photo and details, every answer,
+the documents with their status, the processing fee, the application status, and a QR code that opens this receipt.
+"""
+from __future__ import annotations
+
+import io
+
+from reportlab.graphics import renderPDF
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.admission_bot import applicant
+from app.admission_bot import portal as P
+from app.admission_bot.models import BotApplication, BotDocument, BotFormField, BotPayment
+
+INK, MUTED, LINE, BLUE = colors.HexColor("#0f1d3d"), colors.HexColor("#5b6b8f"), colors.HexColor("#d5ddeb"), colors.HexColor("#0f1f4d")
+GOOD, WARN, BAD = colors.HexColor("#15803d"), colors.HexColor("#a16207"), colors.HexColor("#b91c1c")
+SKIP = {"name", "phone", "program", "email", "cnic"}
+
+
+async def build(db: AsyncSession, app: BotApplication) -> bytes:
+    from app.core import brand
+    from app.core.clock import _tz
+    from app.core.storage import get_file_path
+
+    docs = (await db.execute(select(BotDocument).where(BotDocument.application_id == app.id).order_by(BotDocument.created_at))).scalars().all()
+    pays = (await db.execute(select(BotPayment).where(BotPayment.application_id == app.id).order_by(BotPayment.created_at))).scalars().all()
+    labels = {f.key: f.label for f in (await db.execute(select(BotFormField))).scalars()}
+    from app.admission_bot.service import get_settings
+
+    su = applicant.setup_of(await get_settings(db))
+
+    buf = io.BytesIO()
+    w, h = A4
+    c = canvas.Canvas(buf, pagesize=A4)
+    c.setTitle(f"Admission application {app.ref}")
+    x, right = 18 * mm, w - 18 * mm
+    y = brand.draw_header(c, x=x, y_top=h - 14 * mm, width=right - x, compact=False, logo_h=16 * mm) - 4 * mm
+    c.setFillColor(BLUE)
+    c.setFont("Helvetica-Bold", 14)
+    c.drawString(x, y, "ADMISSION APPLICATION RECEIPT")
+    c.setFont("Helvetica", 9)
+    c.setFillColor(MUTED)
+    when = app.created_at.astimezone(_tz()).strftime("%d %b %Y, %I:%M %p") if app.created_at else ""
+    c.drawString(x, y - 5 * mm, f"Reference {app.ref}  ·  Submitted {when}")
+    top = y - 9 * mm
+    c.setStrokeColor(LINE)
+    c.line(x, top, right, top)
+
+    # photo, top right (35 x 45 mm, like a passport photo)
+    pw, ph = 35 * mm, 45 * mm
+    px, py = right - pw, top - 4 * mm - ph
+    photo = applicant.first_doc_photo(list(docs))
+    path = get_file_path(photo.storage_key) if photo else None
+    c.setStrokeColor(LINE)
+    c.rect(px, py, pw, ph)
+    if path:
+        try:
+            img = ImageReader(str(path))
+            iw, ih = img.getSize()
+            scale = min(pw / iw, ph / ih)
+            c.drawImage(img, px + (pw - iw * scale) / 2, py + (ph - ih * scale) / 2, iw * scale, ih * scale, mask="auto")
+        except Exception:  # noqa: BLE001 - a broken image leaves the empty box
+            path = None
+    if not path:
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica", 8)
+        c.drawCentredString(px + pw / 2, py + ph / 2, "Photo")
+
+    y = top - 9 * mm
+    col = px - 6 * mm
+
+    def row(label: str, value: str, *, bold: bool = False, colour=INK, width: float | None = None) -> None:
+        nonlocal y
+        lim = (width or col) - x - 48 * mm
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica", 8.5)
+        c.drawString(x, y, label)
+        c.setFillColor(colour)
+        font = "Helvetica-Bold" if bold else "Helvetica"
+        c.setFont(font, 10)
+        text = str(value or "—")
+        while c.stringWidth(text, font, 10) > lim and len(text) > 4:
+            text = text[:-2]
+        c.drawString(x + 48 * mm, y, text)
+        y -= 6.4 * mm
+
+    row("Applicant's name", app.name, bold=True)
+    row("Program applied for", app.program, bold=True)
+    for key, label in (("guardian", None),):
+        if app.answers.get(key):
+            row(labels.get(key, "Father / guardian"), app.answers[key])
+    row("CNIC / B-form", app.cnic or app.answers.get("cnic", ""))
+    row("Phone", app.phone)
+    row("Email", app.email + ("  (confirmed)" if app.email_verified else ""))
+    status = applicant.STATUS_WORDS.get(app.status, app.status).replace(" 🎉", "")
+    row("Application status", status, bold=True, colour=GOOD if app.status == "ADMITTED" else BAD if app.status in ("NOT_ADMITTED", "WITHDRAWN") else INK)
+    y = min(y, py - 6 * mm)
+
+    def heading(t: str) -> None:
+        nonlocal y
+        y -= 2 * mm
+        c.setFillColor(BLUE)
+        c.setFont("Helvetica-Bold", 10.5)
+        c.drawString(x, y, t)
+        c.setStrokeColor(LINE)
+        c.line(x, y - 2 * mm, right, y - 2 * mm)
+        y -= 7.5 * mm
+
+    other = [(labels.get(kk, kk.replace("_", " ").capitalize()), v) for kk, v in (app.answers or {}).items() if kk not in SKIP | {"guardian"} and v]
+    if other or app.merit:
+        heading("Details")
+        for label, v in other:
+            row(label, str(v), width=right)
+        m = app.merit or {}
+        if m.get("aggregate") is not None and m.get("program"):
+            row("Merit (as checked in the chat)", f"{P.pct(float(m['aggregate']))} for {m['program']}" + ("" if m.get("test") is not None else ", entry test not yet"),
+                width=right)
+
+    if su.get("documents") or docs:
+        heading("Documents")
+        latest: dict[str, BotDocument] = {d.kind: d for d in docs}
+        for d in su.get("documents") or []:
+            got = latest.get(d["key"])
+            word, colour = ("Accepted", GOOD) if got and got.status == "ACCEPTED" else ("Not accepted, send again", BAD) if got and got.status == "REJECTED" \
+                else ("Received, being checked", WARN) if got else (("Missing", BAD) if d.get("required") else ("Not sent (optional)", MUTED))
+            row(d["label"], word, colour=colour, width=right)
+
+    if app.fee_due:
+        heading("Processing fee")
+        row("Amount", P.rs(app.fee_due), bold=True, width=right)
+        pw_ = applicant.PAY_WORDS.get(app.payment_status, app.payment_status)
+        row("Payment", pw_.replace(" ✓", ""), colour=GOOD if app.payment_status == "PAID" else BAD if app.payment_status in ("DUE", "REJECTED") else WARN,
+            width=right)
+        last = pays[-1] if pays else None
+        if last:
+            row("Paid by", f"{applicant.ACCOUNT_LABELS.get(last.method, last.method)} · Transaction ID {last.txn_id}", width=right)
+
+    # QR: opens this receipt, so the office can check it is genuine and current
+    url = applicant.receipt_url(app, absolute=True)
+    qs = 30 * mm
+    qr = QrCodeWidget(url)
+    b = qr.getBounds()
+    d = Drawing(qs, qs, transform=[qs / (b[2] - b[0]), 0, 0, qs / (b[3] - b[1]), 0, 0])
+    d.add(qr)
+    qy = max(16 * mm, min(y - qs - 4 * mm, 40 * mm))
+    renderPDF.draw(d, c, right - qs, qy)
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 8)
+    note = ["This receipt confirms the application was received.", "Admission is final only when the admissions office confirms it.",
+            "Scan the QR code to see the latest version of this receipt."]
+    ny = qy + qs - 4 * mm
+    for line in note:
+        c.drawString(x, ny, line)
+        ny -= 4.5 * mm
+    from app.core.clock import institute_now
+
+    c.drawString(x, 12 * mm, f"Printed {institute_now().strftime('%d %b %Y, %I:%M %p')}")
+    c.showPage()
+    c.save()
+    return buf.getvalue()

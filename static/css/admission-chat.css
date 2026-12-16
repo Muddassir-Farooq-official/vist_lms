@@ -209,6 +209,20 @@
 .abc-off p { color: #52627d; line-height: 1.5; }
 .abc-off a { color: #1d4ed8; font-weight: 600; }
 
+/* ------------------------------------------------------------ admission portal: link buttons, uploads, the officer */
+a.abc-option { text-decoration: none; display: inline-block; }
+.abc-option.abc-link { background: var(--abc-me-bg); color: var(--abc-me-fg); border-color: transparent; }
+.abc-option.abc-upload { background: var(--abc-accent); color: #fff; border-color: transparent; }
+.abc-theme-whatsapp .abc-option.abc-upload { background: #00a884; }
+.abc-theme-minimal .abc-option.abc-upload, .abc-theme-minimal .abc-option.abc-link { background: #111; color: #fff; }
+.abc-staff .abc-bubble { background: #e7f7ee; color: #14532d; border-bottom-left-radius: 4px; }
+.abc-theme-dark .abc-staff .abc-bubble { background: #14352a; color: #d1fae5; }
+.abc-who-staff { display: block; font-size: 11.5px; font-weight: 700; opacity: .8; margin-bottom: 2px; }
+/* inside the institute's own website (admission-embed.js): the frame is the window */
+.abc-embed-body { background: transparent !important; padding: 0 !important; align-items: stretch !important; }
+.abc-embed-body .abc-page { max-width: none; }
+.abc-embed-body .abc-page .abc-panel { height: 100dvh; border-radius: 0; box-shadow: none; }
+
 @keyframes abc-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes abc-dot { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: .8; transform: translateY(-3px); } }
 @keyframes abc-pop { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }

@@ -14,7 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 QUIET = timedelta(minutes=15)
-LINKS = {"application": "/dashboard/admin/admission-bot#apps", "callback": "/dashboard/admin/admission-bot#calls"}
+LINKS = {"application": "/dashboard/admin/admission-bot#apps", "callback": "/dashboard/admin/admission-bot#calls",
+         "payment": "/dashboard/admin/admission-bot#apps", "visit": "/dashboard/admin/admission-bot#visits",
+         "live": "/dashboard/admin/admission-bot#live"}
 
 
 async def team(db: AsyncSession) -> list[uuid.UUID]:
@@ -35,10 +37,19 @@ async def send(db: AsyncSession, kind: str, *, name: str, phone: str, program: s
 
     link = LINKS[kind]
     who = name or "Someone"
-    for_what = f" for {program}" if program else ""
+    for_what = f" for {program}" if program and kind != "visit" else ""
     if kind == "application":
         title = f"New admission application {ref or ''}".strip()
         message = f"{who} applied{for_what} through the admission bot. Phone: {phone or 'not given'}."
+    elif kind == "payment":
+        title = f"Processing fee to confirm: {ref or ''}".strip()
+        message = f"{who} sent a processing-fee payment{for_what} (transaction ID and screenshot). Please check and confirm it."
+    elif kind == "visit":
+        title = "Campus visit booked through the admission bot"
+        message = f"{who} booked a campus visit for {program}. Phone: {phone or 'not given'}."
+    elif kind == "live":
+        title = "Someone is waiting in the admissions live chat"
+        message = f"{who} wants to talk to an admission officer now. Open Live chat to reply."
     else:
         title = "Call-back request from the admission bot"
         message = f"{who} asked to be called{for_what}. Phone: {phone or 'not given'}."

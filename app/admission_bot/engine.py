@@ -22,7 +22,7 @@ MAX_TEXT = 500
 @dataclass(frozen=True)
 class Item:
     id: str
-    kind: str                     # text | programs | fees | apply | ai | callback | link
+    kind: str                     # text | programs | fees | apply | ai | callback | link | merit | calculator | status | visit | human
     title: str
     answer: str = ""
     url: str = ""
@@ -47,6 +47,7 @@ class ProgramFees:
     term: str = ""                                 # "Fall 2026"
     later: tuple[str, ...] = ()                    # fee names charged only in later semesters
     keys: tuple[str, ...] = ()                     # words people may type for it: "bsn", "nursing"
+    amounts: tuple[tuple[str, int], ...] = ()      # (label, rupees) of the first-semester items, for the fee calculator
 
 
 @dataclass(frozen=True)
@@ -60,18 +61,22 @@ class Knowledge:
     office_phone: str = ""
     after_submit: str = ""
     ai_enabled: bool = False
+    portal: object = None         # flows.Portal while the admission portal is on, else None
 
 
 @dataclass
 class Option:
     label: str
     action: dict
+    url: str = ""                 # a link button (the receipt) instead of an answer
 
 
 @dataclass
 class Message:
     text: str
     options: list[Option] = field(default_factory=list)
+    upload: dict | None = None    # ask for a file: {kind, label, accept}
+    input: str = ""               # what the answer is (phone, cnic, email, code, marks, number): the chat window formats the box
 
 
 @dataclass
@@ -119,8 +124,19 @@ def _norm(text: str) -> str:
 
 
 # ------------------------------------------------------------------ menu and answers
+PORTAL_KINDS = ("merit", "calculator", "status", "visit", "human")
+
+
 def menu_items(k: Knowledge) -> list[Item]:
-    return [i for i in k.items if i.kind != "ai" or k.ai_enabled]
+    p = k.portal
+    out = []
+    for i in k.items:
+        if i.kind == "ai" and not k.ai_enabled:
+            continue
+        if i.kind in PORTAL_KINDS and (p is None or (i.kind == "human" and not p.live_on) or (i.kind == "visit" and not p.slots)):
+            continue
+        out.append(i)
+    return out
 
 
 def _by_kind(k: Knowledge, kind: str) -> Item | None:
@@ -189,6 +205,11 @@ def _answer(k: Knowledge, it: Item, state: dict) -> tuple[list[Message], dict]:
         return [Message("Go ahead, ask me anything about admissions. You can write in English, Urdu or Roman Urdu.", [MENU])], {"mode": "ask"}
     if it.kind == "link":
         return [Message(f"{it.answer or it.title}\n{it.url}\n\n{more}", _next_steps(k, "text"))], {}
+    if it.kind in PORTAL_KINDS:
+        from app.admission_bot import flows
+
+        msgs, upd, eff = flows.start(k, it.kind, state)
+        return msgs, {**upd, "_effects": eff}
     return [Message(f"{it.answer or 'This answer has not been written yet. Please ask the admissions office.'}\n\n{more}", _next_steps(k, "text"))], {}
 
 
@@ -250,25 +271,38 @@ def _ask(k: Knowledge, i: int, state: dict, lead: str = "") -> Message:
         opts.append(Option("Back", {"t": "back"}))
     opts.append(Option("Stop and go to menu", {"t": "menu"}))
     hint = " (optional)" if f.rule == "optional" else ""
-    return Message(f"{lead}{i + 1} of {len(fs)}. {f.prompt}{hint}", opts)
+    return Message(f"{lead}{i + 1} of {len(fs)}. {f.prompt}{hint}", opts, input=f.type if f.type in ("phone", "cnic", "email", "marks", "number") else "")
 
 
-def _start_apply(k: Knowledge, state: dict) -> tuple[list[Message], dict]:
+def _start_apply(k: Knowledge, state: dict, preset: dict | None = None) -> tuple[list[Message], dict]:
     fs = active_fields(k)
     if not fs:
         return [Message("Applications through this chat aren't open right now. Please contact the admissions office.", _next_steps(k, "fees"))], {}
-    intro = f"Wonderful{_name(state)}! I'll take your application in {len(fs)} quick questions. You can go back or stop at any time.\n\n"
-    return [_ask(k, 0, state, intro)], {"mode": "apply", "step": 0, "draft": {}}
+    draft = dict(preset or {})
+    step = _skip_preset(fs, draft, 0)
+    left = len(fs) - len(draft)
+    intro = f"Wonderful{_name(state)}! I'll take your application in {left} quick questions. You can go back or stop at any time.\n\n"
+    return [_ask(k, step, state, intro)], {"mode": "apply", "step": step, "draft": draft, "preset": list(draft)}
+
+
+def _skip_preset(fs: list[Field], draft: dict, step: int, preset: list | None = None) -> int:
+    """The next question to ask: answers chosen before the form (the program picked in the merit checker) are not asked again."""
+    keys = set(preset if preset is not None else draft)
+    while step < len(fs) and fs[step].key in keys and draft.get(fs[step].key):
+        step += 1
+    return step
 
 
 def check(f: Field, value: str) -> str | None:
     v = value.strip()
     digits = re.sub(r"\D", "", v)
-    if f.type == "phone" and not (10 <= len(digits) <= 13):
-        return "Please send a phone number like 03001234567."
+    from app.admission_bot import portal as P
+
+    if f.type == "phone" and (not (10 <= len(digits) <= 13) or not P.phone(v)):
+        return "Please send a phone number like 0300-1234567."
     if f.type == "cnic" and len(digits) != 13:
         return "A CNIC or B-form number has 13 digits, like 35202-1234567-1."
-    if f.type == "email" and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", v):
+    if f.type == "email" and not P.email(v):
         return "That doesn't look like an email address. Please try again" + (", or choose Skip." if f.rule == "optional" else ".")
     if f.type == "marks" and not re.search(r"\d", v):
         return "Please send your marks like 870/1100 or 79%."
@@ -288,6 +322,31 @@ def _summary(k: Knowledge, draft: dict) -> Message:
                     Option("Cancel", {"t": "menu"})])
 
 
+def tidy(f: Field, value: str) -> str:
+    """Phone, CNIC and email in one shape (0300-1234567, 35202-1234567-1, lower-case email)."""
+    from app.admission_bot import portal as P
+
+    v = value.strip()
+    if f.type == "phone":
+        return P.phone(v) or v
+    if f.type == "cnic":
+        return P.cnic(v) or v
+    if f.type == "email":
+        return P.email(v) or v
+    if f.type == "text" and f.key in ("name", "guardian") and v.islower():
+        return v.title()
+    return v
+
+
+def _advance(k: Knowledge, state: dict, draft: dict, step: int, extra: dict) -> tuple[list[Message], dict]:
+    fs = active_fields(k)
+    nxt = _skip_preset(fs, draft, step + 1, state.get("preset") or [])
+    if nxt < len(fs):
+        nstate = {**state, **extra}
+        return [_ask(k, nxt, nstate, _pick(_GOT_IT, state) + " ")], {**extra, "step": nxt, "mode": "apply"}
+    return [_summary(k, draft)], {**extra, "mode": "confirm"}
+
+
 def _apply_value(k: Knowledge, state: dict, value: str) -> tuple[list[Message], dict]:
     fs = active_fields(k)
     step = int(state.get("step", 0))
@@ -303,15 +362,18 @@ def _apply_value(k: Knowledge, state: dict, value: str) -> tuple[list[Message], 
     err = check(f, value)
     if err:
         return [_ask(k, step, state, err + "\n\n")], {}
+    value = tidy(f, value)
     draft = dict(state.get("draft") or {})
-    draft[f.key] = value.strip()
+    draft[f.key] = value
     extra: dict = {"draft": draft}
     if f.key == "name" and not state.get("name"):
-        extra["name"] = value.strip()
-    if step + 1 < len(fs):
-        nstate = {**state, **extra}
-        return [_ask(k, step + 1, nstate, _pick(_GOT_IT, state) + " ")], {**extra, "step": step + 1}
-    return [_summary(k, draft)], {**extra, "mode": "confirm"}
+        extra["name"] = value
+    if f.type == "email" and k.portal is not None and (state.get("verified_email") or "") != value:
+        from app.admission_bot import flows
+
+        msgs, upd, eff = flows.send_code(k, {**state, **extra}, value, "apply", _pick(_GOT_IT, state) + " ")
+        return msgs, {**extra, **upd, "_effects": eff}
+    return _advance(k, state, draft, step, extra)
 
 
 # ------------------------------------------------------------------ free questions
@@ -348,8 +410,11 @@ def start(k: Knowledge, state: dict | None = None) -> Turn:
     return Turn([msg], st)
 
 
-def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: int | None = None) -> Turn:
-    """One message from the person: typed `text`, or `choice` = 1-based number of an option shown last time."""
+def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: int | None = None, action: dict | None = None) -> Turn:
+    """One message from the person: typed `text`, or `choice` = 1-based number of an option shown last time, or an
+    `action` the server made (a file was uploaded)."""
+    from app.admission_bot import flows
+
     st = dict(state or {})
     st["turn"] = int(st.get("turn", 0)) + 1
     effects: list[Effect] = []
@@ -357,11 +422,16 @@ def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: i
     last = list(st.get("options") or [])
     mode = st.get("mode")
 
-    action: dict | None = None
-    if choice is not None:
+    if action is not None:
+        pass
+    elif choice is not None:
         action = last[choice - 1] if 1 <= choice <= len(last) else None
+    elif mode == "live":
+        action = {"t": "menu"} if t.lower() in ("0", "menu", "main menu") else None
     elif t == "0" or re.fullmatch(r"(menu|main menu|start|restart|hi|hello|hey|salam|salaam|aoa|assalam.*|السلام.*)", t.lower()):
         action = {"t": "menu"}
+    elif mode in flows.TEXT_MODES:
+        action = None                                   # marks, codes, names... are answers, not option numbers
     elif mode in ("apply", "cb_name", "cb_phone"):
         low = t.lower()
         if mode == "apply" and low in ("back", "skip"):
@@ -375,7 +445,23 @@ def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: i
 
     msgs: list[Message]
     upd: dict = {}
-    if action is not None:
+    portal_turn = None
+    if k.portal is not None and (mode in flows.MODES or (action or {}).get("t") not in (None, "menu", "item", "apply", "val", "skip", "back",
+                                                                                         "submit", "cb_prog", "bad_number", "ask", "fees_for", "fees_pick")):
+        portal_turn = flows.handle(k, st, action, t)
+    if portal_turn is not None:
+        msgs, upd, effects = portal_turn
+    elif mode == "verify" and action is None and k.portal is not None:
+        msgs, upd = _email_confirmed(k, st)             # flows.handle checked the code
+    elif (action or {}).get("t") == "change_email":
+        fs = active_fields(k)
+        i = next((n for n, f in enumerate(fs) if f.type == "email"), 0)
+        msgs, upd = [_ask(k, i, st, "Sure. ")], {"mode": "apply", "step": i}
+    elif (action or {}).get("t") == "apply_for":
+        fs = active_fields(k)
+        pf = next((f for f in fs if f.type == "program"), None)
+        msgs, upd = _start_apply(k, st, {pf.key: str(action.get("v"))} if pf and action.get("v") in k.programs else None)
+    elif action is not None:
         msgs, upd, effects = _act(k, st, action)
     elif mode == "apply":
         msgs, upd = _apply_value(k, st, t) if t else ([_ask(k, int(st.get("step", 0)), st)], {})
@@ -402,11 +488,24 @@ def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: i
     else:
         msgs, upd, effects = _free(k, st, t)
 
+    effects += upd.pop("_effects", [])
     st.update(upd)
-    shown = msgs[-1].options if msgs else []
-    st["options"] = [o.action for o in shown]
-    st["labels"] = [o.label for o in shown]
+    if msgs:                                            # no message (a live-chat line): the buttons shown stay as they were
+        shown = msgs[-1].options
+        st["options"] = [o.action for o in shown]
+        st["labels"] = [o.label for o in shown]
     return Turn(msgs, st, effects)
+
+
+def _email_confirmed(k: Knowledge, st: dict) -> tuple[list[Message], dict]:
+    fs = active_fields(k)
+    email = st.get("vemail") or ""
+    i = next((n for n, f in enumerate(fs) if f.type == "email"), int(st.get("step", 0)))
+    draft = {**(st.get("draft") or {}), fs[i].key: email} if fs else dict(st.get("draft") or {})
+    msgs, upd = _advance(k, {**st, "step": i}, draft, i, {"draft": draft, "verified_email": email, "vc": {}})
+    if msgs:
+        msgs[0].text = "Email confirmed ✓ " + msgs[0].text
+    return msgs, upd
 
 
 def _expects_choice(k: Knowledge, st: dict) -> bool:
@@ -450,8 +549,9 @@ def _act(k: Knowledge, st: dict, a: dict) -> tuple[list[Message], dict, list[Eff
     if t == "skip":
         fs, step = active_fields(k), int(st.get("step", 0))
         if step < len(fs) and fs[step].rule == "optional":
-            if step + 1 < len(fs):
-                return [_ask(k, step + 1, st, "No problem. ")], {"step": step + 1}, []
+            nxt = _skip_preset(fs, st.get("draft") or {}, step + 1, st.get("preset") or [])
+            if nxt < len(fs):
+                return [_ask(k, nxt, st, "No problem. ")], {"step": nxt}, []
             return [_summary(k, st.get("draft") or {})], {"mode": "confirm"}, []
         return [_ask(k, step, st, "This one is needed, sorry. ")], {}, []
     if t == "back":
@@ -467,6 +567,18 @@ def _act(k: Knowledge, st: dict, a: dict) -> tuple[list[Message], dict, list[Eff
         name = draft.get("name") or st.get("name") or ""
         prog = next((draft[f.key] for f in fs if f.type == "program" and draft.get(f.key)), "")
         phone = next((draft[f.key] for f in fs if f.type == "phone" and draft.get(f.key)), "")
+        if k.portal is not None:
+            email = next((draft[f.key] for f in fs if f.type == "email" and draft.get(f.key)), "")
+            if not email or email != st.get("verified_email"):
+                i = next((n for n, f in enumerate(fs) if f.type == "email"), 0)
+                return [_ask(k, i, st, "Please confirm your email first. ")], {"mode": "apply", "step": i}, []
+            from app.admission_bot import flows
+
+            cnic = next((draft[f.key] for f in fs if f.type == "cnic" and draft.get(f.key)), "")
+            eff = Effect("application", {"name": name, "phone": phone, "program": prog, "answers": draft, "email": email, "cnic": cnic,
+                                         "merit": st.get("merit") or {}, "fee": flows._fee_of(k.portal, prog)})
+            msgs, upd = flows.after_submit(k, st, prog)
+            return msgs, {"step": 0, "draft": {}, "preset": [], **upd}, [eff]
         after = k.after_submit or "The admissions office will contact you soon."
         text = (f"Thank you{_name(st)}! Your application has been received.\nReference number: {{ref}}\n\n{after}\n\n"
                 "Please keep your reference number. Is there anything else I can help you with?")

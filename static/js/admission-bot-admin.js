@@ -6,10 +6,11 @@
   const $ = function (id) { return document.getElementById(id); };
   const API = "/api/v1/admission-bot/admin";
   const KIND = { text: "Written answer", programs: "Programs", fees: "Fee structure", apply: "Apply for admission", ai: "Any other question (AI)",
-    callback: "Ask the office to call me", link: "Link" };
+    callback: "Ask the office to call me", link: "Link", merit: "Eligibility and merit", calculator: "Fee calculator", status: "Check my application",
+    visit: "Book a campus visit", human: "Talk to an admission officer" };
   const TYPE = { text: "Text", phone: "Phone", cnic: "CNIC / B-form", email: "Email", marks: "Marks", number: "Number", program: "Program", choice: "One of a list" };
   const RULE = { required: "Required", optional: "Optional", off: "Off" };
-  const APP_STATUS = { NEW: "New", CALLED: "Called", DOCUMENTS: "Documents received", ADMITTED: "Admitted", NOT_ADMITTED: "Not admitted", WITHDRAWN: "Withdrawn" };
+  const APP_STATUS = { NEW: "New", CALLED: "Called", DOCUMENTS: "Documents needed", INTERVIEW: "Interview / test", ADMITTED: "Admitted", NOT_ADMITTED: "Not admitted", WITHDRAWN: "Withdrawn" };
   const CB_STATUS = { NEW: "New", CONTACTED: "Contacted", ADMITTED: "Admitted", NOT_INTERESTED: "Not interested" };
   const THEMES = [["classic", "Classic", "Your colour, light and clear"], ["whatsapp", "WhatsApp style", "Green chat, feels familiar"],
     ["minimal", "Minimal", "Plain white, no frills"], ["dark", "Dark", "Easy on the eyes at night"]];
@@ -246,6 +247,7 @@
     const q = new URLSearchParams();
     if ($("ab-app-status").value) q.set("status", $("ab-app-status").value);
     if ($("ab-app-q").value.trim()) q.set("q", $("ab-app-q").value.trim());
+    if ($("ab-app-pay").value) q.set("pay", $("ab-app-pay").value);
     const r = await VA.fetchJson(API + "/applications" + (q.toString() ? "?" + q : ""));
     if (!r.ok) return VA.toast(msg(r, "Could not load the applications."), "error");
     apps = r.body.applications;
@@ -254,13 +256,18 @@
     $("ab-apps").innerHTML = apps.map(function (a) {
       return '<tr><td><button type="button" class="link-btn" data-open="' + esc(a.id) + '">' + esc(a.ref) + "</button></td><td>" + esc(a.name) + "</td><td>" + esc(a.program) +
         "</td><td>" + esc(a.phone) + "</td><td>" + esc(when(a.created_at)) + "</td><td>" + statusSelect(APP_STATUS, a.status, 'data-app="' + esc(a.id) + '"') +
+        "</td><td>" + payPill(a) +
         '</td><td><button type="button" class="link-btn ab-note" data-open="' + esc(a.id) + '">' + (a.notes ? esc(short(a.notes)) : "Add a note") + "</button></td></tr>";
     }).join("");
     $("ab-app-xlsx").href = API + "/applications/export.xlsx" + ($("ab-app-status").value ? "?status=" + encodeURIComponent($("ab-app-status").value) : "");
   }
+  const PAY = { DUE: ["Not paid", "warn"], SUBMITTED: ["To confirm", "info"], PAID: ["Paid", "ok"], REJECTED: ["Not confirmed", "bad"] };
+  function payPill(a) { const p = PAY[a.payment_status]; return p ? '<span class="ab-pill ' + p[1] + '">' + esc(p[0]) + "</span>" : '<span class="cc-meta">—</span>'; }
   function short(t) { t = String(t).replace(/\s+/g, " "); return t.length > 40 ? t.slice(0, 39) + "…" : t; }
   $("ab-app-status").innerHTML = '<option value="">All</option>' + Object.keys(APP_STATUS).map(function (k) { return '<option value="' + k + '">' + esc(APP_STATUS[k]) + "</option>"; }).join("");
   $("ab-app-status").addEventListener("change", loadApps);
+  $("ab-app-pay").addEventListener("change", loadApps);
+  document.addEventListener("ab:apps-changed", function () { loadApps(); });
   $("ab-app-q").addEventListener("input", function () { clearTimeout(appTimer); appTimer = setTimeout(loadApps, 300); });
   async function setAppStatus(id, status, notes) {
     const body = { status: status };
@@ -278,7 +285,9 @@
     $("ab-app-answers").innerHTML = openApp.answers.map(function (x) { return "<dt>" + esc(x.label) + "</dt><dd>" + esc(x.value) + "</dd>"; }).join("");
     $("ab-app-set").innerHTML = Object.keys(APP_STATUS).map(function (k) { return '<option value="' + k + '"' + (k === openApp.status ? " selected" : "") + ">" + esc(APP_STATUS[k]) + "</option>"; }).join("");
     $("ab-app-notes").value = openApp.notes || "";
+    $("ab-app-portal").innerHTML = "";
     modal("ab-app-modal", true);
+    document.dispatchEvent(new CustomEvent("ab:app-open", { detail: { id: openApp.id } }));
   });
   $("ab-app-save").addEventListener("click", async function () {
     if (await setAppStatus(openApp.id, $("ab-app-set").value, $("ab-app-notes").value)) modal("ab-app-modal", false);
@@ -396,7 +405,7 @@
     const r = await VA.fetchJson(API + "/try", json("POST", Object.assign({ state: tryState }, body)));
     if (!r.ok) return bubble(msg(r, "The bot could not answer."), false);
     tryState = r.body.state;
-    r.body.messages.forEach(function (m) { bubble(m.text, false, m.options); });
+    r.body.messages.forEach(function (m) { bubble(m.text + (m.upload ? "\n\n📎 (Here the visitor uploads: " + m.upload.label + ". Try it can't take files: tap an option below to carry on.)" : ""), false, m.options); });
     r.body.notes.forEach(function (n) { const p = document.createElement("p"); p.className = "ab-note"; p.textContent = n; $("ab-try-log").appendChild(p); });
   }
   function tryStart() { $("ab-try-log").innerHTML = ""; tryState = null; trySend({}); }
@@ -412,6 +421,7 @@
     trySend({ text: t }, t);
   });
 
+  document.addEventListener("ab:menu-changed", function () { loadMenu(); loadForm(); tryStart(); });
   loadSettings().then(function () { loadMenu(); loadForm(); tryStart(); });
   loadApps(); loadCalls(); loadUnanswered(); loadChats();
 })();

@@ -69,7 +69,7 @@ async def get_settings(db: AsyncSession, *, create: bool = True) -> BotSettings 
     if row is None and create:
         row = BotSettings(owner_enabled=False, enabled=True, show_on_signin=True, public_link=True, ai_enabled=False,
                           bot_name="Admissions assistant", greeting="", theme="classic", look={}, office_phone="", after_submit="",
-                          public_program_ids=[], public_fee_structure_ids=[])
+                          public_program_ids=[], public_fee_structure_ids=[], admission={})
         db.add(row)
         await db.flush()
         await ensure_starters(db)
@@ -85,6 +85,32 @@ async def ensure_starters(db: AsyncSession) -> None:
         for i, (key, label, prompt, typ, rule) in enumerate(STARTER_FIELDS):
             db.add(BotFormField(position=i, key=key, label=label, prompt=prompt, type=typ, rule=rule, choices=[]))
     await db.flush()
+
+
+PORTAL_MENU = (("merit", "Check eligibility and merit", "fees"), ("calculator", "Fee calculator and scholarships", "merit"),
+               ("status", "Check my application", "apply"), ("visit", "Book a campus visit", "status"),
+               ("human", "Talk to an admission officer", "visit"))
+
+
+async def ensure_portal_items(db: AsyncSession) -> int:
+    """When the admission portal is turned on: add its menu items that are missing, each after the item it belongs with
+    (never twice, never over the institute's own wording). Returns how many were added."""
+    items = list((await db.execute(select(BotMenuItem).order_by(BotMenuItem.position, BotMenuItem.created_at))).scalars().all())
+    have = {i.kind for i in items}
+    added = 0
+    for kind, title, after in PORTAL_MENU:
+        if kind in have:
+            continue
+        at = next((n + 1 for n, i in enumerate(items) if i.kind == after), len(items))
+        new = BotMenuItem(position=0, kind=kind, title=title, answer="", is_active=True, extra={})
+        items.insert(at, new)
+        db.add(new)
+        have.add(kind)
+        added += 1
+    for n, i in enumerate(items):
+        i.position = n
+    await db.flush()
+    return added
 
 
 def is_live(s: BotSettings | None) -> bool:
@@ -179,18 +205,20 @@ def program_fees(programs: list, fees: list) -> tuple[engine.ProgramFees, ...]:
         for f in first:
             t = f.fee_type.name if f.fee_type else f.name
             type_count[t] = type_count.get(t, 0) + 1
-        items = []
+        items, amounts = [], []
         for f in sorted(first, key=lambda f: (f.fee_type.name if f.fee_type else f.name)):
             t = f.fee_type.name if f.fee_type else f.name
             label = t if type_count[t] == 1 else f.name
             label = label if label.lower().endswith("fee") or label.lower().endswith("fees") else f"{label} fee"
             plan = f" (in {f.installment_count} instalments)" if (f.installment_count or 1) > 1 else ""
             items.append((label, _rs(f.total_amount) + plan))
+            amounts.append((label, int(round(float(f.total_amount)))))
         terms = {f.term_label for f in mine}
         later_names = sorted({(f.fee_type.name if f.fee_type else f.name) for f in later})
         out.append(engine.ProgramFees(program=_program_label(p), items=tuple(items),
                                       total=_rs(sum(float(f.total_amount) for f in first)) if first else "",
-                                      term=terms.pop() if len(terms) == 1 else "", later=tuple(later_names), keys=_program_keys(p)))
+                                      term=terms.pop() if len(terms) == 1 else "", later=tuple(later_names), keys=_program_keys(p),
+                                      amounts=tuple(amounts)))
     return tuple(out)
 
 
@@ -203,16 +231,28 @@ def _is_uuid(v) -> bool:
 
 
 async def knowledge(db: AsyncSession, s: BotSettings) -> engine.Knowledge:
+    from app.admission_bot import applicant
+
     progs = await program_rows(db, s)
     items = (await db.execute(select(BotMenuItem).where(BotMenuItem.is_active.is_(True)).order_by(BotMenuItem.position, BotMenuItem.created_at))).scalars().all()
-    fields = (await db.execute(select(BotFormField).order_by(BotFormField.position, BotFormField.created_at))).scalars().all()
+    fields = [engine.Field(f.key, f.label, f.prompt, f.type, f.rule, tuple(f.choices or ()))
+              for f in (await db.execute(select(BotFormField).order_by(BotFormField.position, BotFormField.created_at))).scalars().all()]
+    fee_programs = program_fees(progs, await fee_rows(db, s))
+    portal = await applicant.build(db, s, progs, fee_programs)
+    if portal is not None:
+        # the portal emails every step, so an email address is always asked for (and confirmed with a code)
+        if any(f.type == "email" for f in fields):
+            fields = [engine.Field(f.key, f.label, f.prompt, f.type, "required", f.choices) if f.type == "email" else f for f in fields]
+        else:
+            at = next((n + 1 for n, f in enumerate(fields) if f.type == "phone"), len(fields))
+            fields.insert(at, engine.Field("email", "Email", "Your email address? We'll send your receipt and every update there.", "email", "required"))
     return engine.Knowledge(
         institute=_institute(), greeting=s.greeting,
         items=tuple(engine.Item(str(i.id), i.kind, i.title, ans, str((i.extra or {}).get("url") or ""))
                     for i in items if (ans := filled(i.answer or "", s)) or i.kind != "text"),
-        fields=tuple(engine.Field(f.key, f.label, f.prompt, f.type, f.rule, tuple(f.choices or ())) for f in fields),
-        programs=tuple(_program_label(p) for p in progs), fee_programs=program_fees(progs, await fee_rows(db, s)),
-        office_phone=s.office_phone or "", after_submit=s.after_submit or "", ai_enabled=bool(s.ai_enabled))
+        fields=tuple(fields),
+        programs=tuple(_program_label(p) for p in progs), fee_programs=fee_programs,
+        office_phone=s.office_phone or "", after_submit=s.after_submit or "", ai_enabled=bool(s.ai_enabled), portal=portal)
 
 
 BLANK = re.compile(r"\[[^\]\n]{1,30}\]")      # a starter answer's blanks: [year], [name], [map link]...
@@ -257,9 +297,13 @@ def _normalise(q: str) -> str:
     return re.sub(r"[^a-z0-9؀-ۿ ]+", "", re.sub(r"\s+", " ", q.lower())).strip()[:500]
 
 
-async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str | None = None, choice: int | None = None) -> dict:
-    """One turn. Returns {"session", "messages": [{"text", "options": [labels]}]}. `token` is the browser's id for this chat
-    (made here when missing) or a WhatsApp number; only a hash of it is stored."""
+async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str | None = None, choice: int | None = None,
+               action: dict | None = None, src: str | None = None, shot: dict | None = None) -> dict:
+    """One turn. Returns {"session", "live", "messages": [{"text", "options": [labels], "urls": [url or ""], "upload"}], "chat": live-chat
+    state}. `token` is the browser's id for this chat (made here when missing) or a WhatsApp number; only a hash of it is
+    stored. `action` comes from the server itself (a file was uploaded; `shot` is the payment screenshot just saved)."""
+    from app.admission_bot import applicant
+
     s = await get_settings(db)
     if not is_live(s):
         return {"session": token, "live": False, "messages": []}
@@ -270,13 +314,20 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
     now = _now()
     fresh = conv is None or conv.last_at < now - IDLE_RESTART
     if conv is None:
-        conv = BotConversation(token=key, channel=channel, state={}, last_at=now, turns=0)
+        conv = BotConversation(token=key, channel=channel, state={}, last_at=now, turns=0, source=campaign(s, src), live="")
         db.add(conv)
         await db.flush()
+    elif src and not conv.source:
+        conv.source = campaign(s, src)
     state = dict(conv.state or {})
     if fresh:
         state = engine.start(k).state
-    if text is None and choice is None:
+        conv.live = "" if conv.live != "ENDED" else conv.live
+    if action is not None:
+        if shot:
+            state["shot"] = shot
+        turn = engine.respond(k, state, action=action)
+    elif text is None and choice is None:
         turn = engine.start(k, {"name": state.get("name")})
     elif fresh and choice is not None and not text:
         turn = engine.start(k)                        # an old button from a chat that has since restarted
@@ -285,15 +336,28 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
         said = text[:engine.MAX_TEXT] if text else (labels[choice - 1] if choice and 1 <= choice <= len(labels) else "")
         if said:
             db.add(BotMessage(conversation_id=conv.id, from_bot=False, text=said, created_at=now))
+        if state.get("mode") == "live" and conv.live == "ENDED" and text:
+            state["mode"] = None                      # the office ended the chat: back to the bot
         turn = engine.respond(k, state, text=text, choice=choice)
+    st = turn.state
+    msgs = list(turn.messages)
     ref = None
+    app: BotApplication | None = None
     alerts: list[tuple[str, dict]] = []
     for e in turn.effects:
         if e.kind == "application":
             ref = await _next_ref(db)
             d = e.data
-            db.add(BotApplication(ref=ref, name=str(d.get("name", ""))[:150], phone=str(d.get("phone", ""))[:30], program=str(d.get("program", ""))[:200],
-                                  answers=dict(d.get("answers") or {}), channel=channel, status="NEW", notes="", conversation_id=conv.id))
+            fee = int(d.get("fee") or 0)
+            app = BotApplication(ref=ref, name=str(d.get("name", ""))[:150], phone=str(d.get("phone", ""))[:30], program=str(d.get("program", ""))[:200],
+                                 answers=dict(d.get("answers") or {}), channel=channel, status="NEW", notes="", conversation_id=conv.id,
+                                 email=str(d.get("email", ""))[:254], email_verified=bool(d.get("email")), cnic=str(d.get("cnic", ""))[:20],
+                                 source=conv.source or "", fee_due=fee, payment_status="DUE" if fee > 0 else "NONE", merit=dict(d.get("merit") or {}))
+            db.add(app)
+            await db.flush()
+            if app.email:
+                st["app"] = {**(st.get("app") or {}), "id": str(app.id), "ref": ref, "fee": fee, "prog": app.program}
+                await applicant.mail_received(db, app)
             alerts.append(("application", {"name": str(d.get("name", "")), "phone": str(d.get("phone", "")), "program": str(d.get("program", "")), "ref": ref}))
         elif e.kind == "callback":
             d = e.data
@@ -310,12 +374,64 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
                     row.resolved = False
                 else:
                     db.add(BotUnanswered(question=q, normalised=norm, times=1, channel=channel, resolved=False))
+        elif e.kind == "send_code":
+            err = await applicant.send_code(db, st, str(e.data.get("email", "")), str(e.data.get("purpose", "apply")))
+            if err:
+                msgs = [engine.Message(err, [engine.Option("Change the email", {"t": "change_email"}), engine.MENU])]
+        elif e.kind == "status_lookup":
+            found = await applicant.find(db, str(e.data.get("ref", "")))
+            st["st_ref"] = str(e.data.get("ref", ""))
+            if found is None or not found.email:
+                msgs = [engine.Message(f"I couldn't find an application with reference {st['st_ref']}. Please check the number in your email "
+                                       "and type it again.", [engine.MENU])]
+                st["mode"] = "st_ref"
+            else:
+                err = await applicant.send_code(db, st, found.email, "status")
+                st["st_app"] = str(found.id)
+                msgs = [engine.Message(err or f"Found it! To keep it private, I've sent a 6-digit code to {_masked(found.email)}. Please type it here.",
+                                       [engine.Option("Send the code again", {"t": "st_resend"}), engine.MENU], input="" if err else "code")]
+                st["mode"] = "st_code" if not err else None
+        elif e.kind == "status_show":
+            found = await db.get(BotApplication, uuid.UUID(st["st_app"])) if st.get("st_app") else None
+            if found is None:
+                msgs = [engine._menu(k, st)]
+            else:
+                body, opts, need = await applicant.status_card(db, found, applicant.setup_of(s))
+                st["app"] = {"id": str(found.id), "ref": found.ref, "fee": found.fee_due, "prog": found.program}
+                st["need"] = need
+                st["vc"] = {}
+                msgs = [engine.Message(body, [engine.Option(lab, act, url=url) for lab, act, url in opts] + [engine.MENU])]
+        elif e.kind == "payment":
+            await applicant.save_payment(db, conv, e.data, st.pop("shot", None) or {})
+            if st.get("app", {}).get("id"):
+                a = await db.get(BotApplication, uuid.UUID(st["app"]["id"]))
+                alerts.append(("payment", {"name": a.name if a else "", "phone": a.phone if a else "", "program": a.program if a else "",
+                                           "ref": a.ref if a else ""}))
+        elif e.kind == "visit":
+            v = await applicant.save_visit(db, conv, e.data)
+            alerts.append(("visit", {"name": v.name, "phone": v.phone, "program": str(e.data.get("label") or "")}))
+        elif e.kind == "live_start":
+            conv.live, conv.live_at = "WAITING", now
+            alerts.append(("live", {"name": str(e.data.get("name") or ""), "phone": "", "program": ""}))
+        elif e.kind == "live_msg":
+            conv.live_at = now
+            if conv.live in ("", "ENDED"):
+                conv.live = "WAITING"
+        elif e.kind == "live_end":
+            conv.live = "ENDED"
+    if app is None and (st.get("app") or {}).get("id"):
+        app = await db.get(BotApplication, uuid.UUID(st["app"]["id"]))
     out = []
-    for m in turn.messages:
-        body = m.text.replace("{ref}", ref or "")
-        out.append({"text": body, "options": [o.label for o in m.options]})
+    for m in msgs:
+        body = m.text.replace("{ref}", ref or (app.ref if app else ""))
+        urls = [(applicant.receipt_url(app) if (o.url == "{receipt}" and app) else o.url) for o in m.options]
+        out.append({"text": body, "options": [o.label for o in m.options], "urls": urls, "upload": m.upload, "input": m.input})
         db.add(BotMessage(conversation_id=conv.id, from_bot=True, text=body, created_at=now))
-    conv.state = turn.state
+    shown = msgs[-1].options if msgs else []
+    if msgs:
+        st["options"] = [o.action for o in shown]
+        st["labels"] = [o.label for o in shown]
+    conv.state = st
     conv.last_at = now
     conv.turns = (conv.turns or 0) + 1
     await db.flush()
@@ -330,7 +446,25 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
                 import logging
 
                 logging.getLogger(__name__).exception("admission bot: could not alert the team about a new %s", kind)
-    return {"session": token, "live": True, "messages": out}
+    return {"session": token, "live": True, "messages": out, "chat": {"mode": st.get("mode"), "live": conv.live}}
+
+
+def _masked(e: str) -> str:
+    from app.admission_bot import portal as P
+
+    return P.masked(e)
+
+
+def campaign(s: BotSettings, src: str | None) -> str:
+    """Where a chat came from: a campaign the institute made (?src=facebook), "website" for the embedded chat, else ""."""
+    from app.admission_bot import portal as P
+
+    src = (src or "").strip().lower()[:40]
+    if not src:
+        return ""
+    if src == "website":
+        return "website"
+    return src if any(c.get("slug") == src for c in P.setup(s.admission).get("campaigns") or []) else ""
 
 
 async def forget_old(db: AsyncSession) -> int:
