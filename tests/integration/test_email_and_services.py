@@ -35,6 +35,8 @@ class FakeSMTP:
 
         if user == "bad":
             raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")
+        if user == "dropped":                      # what Gmail does with a normal password: refuses, hangs up, Python retries
+            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
 
     def send_message(self, msg):
         SENT.append({"to": msg["To"], "subject": msg["Subject"], "from": msg["From"], "text": msg.get_body(("plain",)).get_content()})
@@ -93,6 +95,9 @@ async def test_a_test_email_reports_the_servers_answer(app_client, admin_user):
     no = (await app_client.post(f"{EM}/test", json={"to": "me@example.com"})).json()
     assert no["ok"] is False and "App Password" in no["error"]
     assert (await app_client.get(EM)).json()["last_test_ok"] is False
+    await _turn_on(app_client, username="dropped")
+    no = (await app_client.post(f"{EM}/test", json={"to": "me@example.com"})).json()
+    assert no["ok"] is False and "refused the username or password" in no["error"] and "Could not connect" not in no["error"]
 
 
 async def test_every_notification_is_also_emailed_unless_the_person_switches_it_off(app_client, admin_user, db_session, _engine):

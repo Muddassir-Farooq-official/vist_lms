@@ -28,6 +28,19 @@
     ]
   },
   {
+    "version": "2.4.2",
+    "date": "2026-12-16",
+    "title": "Clearer message when the email password is refused",
+    "summary": "Settings → Email now says when the mail server refused the username or password, instead of \"Could not connect\".",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "When Gmail refused the sign-in (for example the normal Gmail password instead of an App Password), the test email said \"Could not connect to the mail server (Connection unexpectedly closed)\", which pointed at the network. It now says the username or password was refused, and how to make a Gmail App Password."
+      }
+    ]
+  },
+  {
     "version": "2.4.1",
     "date": "2026-12-16",
     "title": "Two products: University, and School & College",
