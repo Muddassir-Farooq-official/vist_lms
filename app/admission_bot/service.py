@@ -291,7 +291,7 @@ def whatsapp_shown(d: str) -> str:
     return f"0{d[2:5]}-{d[5:]}" if re.fullmatch(r"923\d{9}", d or "") else ""
 
 
-VIEWS = ("whatsapp", "easy", "classic")      # how the chat window looks first; visitors can switch from its menu
+VIEWS = ("whatsapp", "easy", "cards", "classic")      # how the chat window looks first; visitors can switch from its menu
 
 
 def public_config(s: BotSettings | None) -> dict:

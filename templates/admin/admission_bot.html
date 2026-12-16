@@ -21,6 +21,7 @@
   <button class="portal-tab" data-tab="live" role="tab" aria-selected="false"><span>Live chat</span> <b class="tab-count" id="ab-n-live" hidden></b></button>
   <button class="portal-tab" data-tab="unanswered" role="tab" aria-selected="false"><span>Unanswered</span> <b class="tab-count" id="ab-n-un" hidden></b></button>
   <button class="portal-tab" data-tab="chats" role="tab" aria-selected="false"><span>Chats</span></button>
+  <button class="portal-tab" data-tab="report" role="tab" aria-selected="false"><span>Report</span></button>
   <button class="portal-tab" data-tab="campaigns" role="tab" aria-selected="false"><span>Campaigns &amp; website</span></button>
 </div>
 
@@ -55,6 +56,7 @@
     <select id="ab-view" class="text-input">
       <option value="whatsapp">WhatsApp style: bubbles, reply buttons, the form opens as a sheet</option>
       <option value="easy">Easy mode: very big buttons, number pad, read aloud, اردو labels (for parents)</option>
+      <option value="cards">Form cards: the application form as full cards, quickest for students</option>
       <option value="classic">Classic: the colours below</option>
     </select>
     <small class="cc-meta">Visitors can switch style from the chat's ⋮ menu; their choice is remembered on their phone.</small></div>
@@ -252,6 +254,22 @@
   <div class="ab-link-row"><input id="cp-embed" class="text-input mono" readonly aria-label="Website code" /><button type="button" class="role-btn secondary" id="cp-embed-copy">Copy code</button></div>
 </section>
 
+<section class="panel dash-panel" data-tab-panel="report" hidden>
+  <p class="panel-hint">Where people stop in the chat, for the chats started between two dates. Each step counts out of everyone who opened the chat; the biggest drop is marked, so you know which step to make easier.</p>
+  <div class="form-grid rp-range">
+    <div class="form-field"><label for="rp-from">From</label><input id="rp-from" type="date" class="text-input" /></div>
+    <div class="form-field"><label for="rp-to">To</label><input id="rp-to" type="date" class="text-input" /></div>
+    <div class="form-field rp-actions"><button type="button" id="rp-show" class="btn btn-primary">Show</button>
+      <a id="rp-xlsx" class="btn btn-secondary" href="#">Download Excel</a></div>
+  </div>
+  <p id="rp-empty" class="dash-empty" hidden>No chats were started in these dates.</p>
+  <ol id="rp-steps" class="rp-steps" aria-label="Drop-off, step by step"></ol>
+  <div id="rp-stopped-wrap" hidden>
+    <h3 class="dash-sub-h">Stopped in the application form, at this question</h3>
+    <table class="dash-table"><thead><tr><th>Question</th><th>Chats</th></tr></thead><tbody id="rp-stopped"></tbody></table>
+  </div>
+</section>
+
 <section class="panel dash-panel" data-tab-panel="chats" hidden>
   <h2>Recent chats</h2>
   <p class="panel-hint" id="ab-chats-hint">Chats are kept for 90 days.</p>
@@ -329,4 +347,5 @@
 <script src="/static/js/admission-bot-admin.js"></script>
 <script src="/static/js/admission-portal-admin.js"></script>
 <script src="/static/js/admission-merit-admin.js"></script>
+<script src="/static/js/admission-report-admin.js"></script>
 {% endblock %}

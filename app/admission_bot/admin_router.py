@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -44,7 +45,7 @@ class SettingsIn(BaseModel):
     bot_name: str | None = Field(default=None, min_length=2, max_length=60)
     greeting: str | None = Field(default=None, max_length=600)
     theme: Literal["classic", "whatsapp", "minimal", "dark"] | None = None
-    view: Literal["whatsapp", "easy", "classic"] | None = None             # how the chat window looks first
+    view: Literal["whatsapp", "easy", "cards", "classic"] | None = None             # how the chat window looks first
     accent: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     launcher_text: str | None = Field(default=None, max_length=40)
     office_phone: str | None = Field(default=None, max_length=40)
@@ -512,3 +513,39 @@ async def try_it(body: TryIn, db=Depends(get_db), user: CurrentUser = Depends(MA
 
 
 from app.admission_bot import admin_portal as _portal_routes  # noqa: E402,F401 - the portal's routes, on this router
+
+
+# ------------------------------------------------------------------ report: where people stop in the chat
+def _range(start: date | None, end: date | None) -> tuple[date, date]:
+    from app.admission_bot import report
+
+    end = end or datetime.now(timezone.utc).date()
+    start = start or end - timedelta(days=29)
+    if start > end:
+        raise ValidationAppError("The start date is after the end date.")
+    if (end - start).days >= report.MAX_DAYS:
+        raise ValidationAppError("Please choose at most one year.")
+    return start, end
+
+
+@router.get("/report")
+async def drop_off_report(start: date | None = Query(default=None, alias="from"), end: date | None = Query(default=None, alias="to"),
+                          db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    from app.admission_bot import report
+
+    a, b = _range(start, end)
+    return await report.funnel(db, a, b)
+
+
+@router.get("/report/export.xlsx", response_class=Response)
+async def export_report(start: date | None = Query(default=None, alias="from"), end: date | None = Query(default=None, alias="to"),
+                        db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> Response:
+    from app.admission_bot import report
+
+    a, b = _range(start, end)
+    r = await report.funnel(db, a, b)
+    rows = [[s["label"], s["count"], f"{s['of_start']}%", s["lost"] or "", f"{s['lost_pct']}%" if s["lost"] else ""] for s in r["steps"]]
+    if r["stopped_at"]:
+        rows += [["", "", "", "", ""], ["Stopped at this question", "Chats", "", "", ""]] + [[x["label"], x["count"], "", "", ""] for x in r["stopped_at"]]
+    await _audit(db, user, "report_exported", None, {"from": r["from"], "to": r["to"]})
+    return _xlsx("Drop-off", ["Step", "Chats", "Of all chats", "Lost here", "Lost %"], rows, f"admission-chat-report-{r['from']}-to-{r['to']}.xlsx")
