@@ -11,5 +11,3 @@ Parents see every child linked to their account.
 - **Notices**: announcements for your child's class.
 - **Calendar**: holidays, exams and events.
 - **My account**: your email for notifications and your password.
-
-School mode only: **Diary & attendance**, **Parent-teacher meetings** (book a time with the class teacher) and **Report cards**.

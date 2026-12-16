@@ -73,11 +73,6 @@
           '</td><td><select class="select-input ho-duty">' + people(null, { none: "Take them off this duty" }) + "</select></td></tr>";
       }).join("") + "</tbody></table></div>");
     }
-    if (plan.sections.length) {
-      other.push('<div class="ho-block"><h3>Class teacher (school)</h3><table class="tk-table"><tbody>' + plan.sections.map(function (s) {
-        return '<tr data-section="' + esc(s.section_id) + '"><td>' + esc(s.label) + " · " + esc(s.session) + '</td><td><select class="select-input ho-section">' + people(null, { teachers: false, none: "No class teacher" }) + "</select></td></tr>";
-      }).join("") + "</tbody></table></div>");
-    }
     if (plan.mentees) {
       other.push('<div class="ho-block"><h3>Mentees (' + plan.mentees + ')</h3><label>Give them to <select class="select-input" id="ho-mentor"><option value="keep">Keep with them</option>' +
         '<option value="none">No mentor for now</option>' + plan.staff.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + "</option>"; }).join("") + "</select></label></div>");
@@ -104,7 +99,7 @@
 
   $("ho-save").addEventListener("click", async function () {
     const left = plan.kind === "LEFT";
-    const body = { kind: plan.kind, from_date: plan.from_date, until_date: plan.until_date, courses: [], classes: [], duties: [], sections: [] };
+    const body = { kind: plan.kind, from_date: plan.from_date, until_date: plan.until_date, courses: [], classes: [], duties: [] };
     if (left) document.querySelectorAll("#ho-courses tr[data-offering]").forEach(function (tr) {
       body.courses.push({ offering_id: tr.dataset.offering, teacher_id: tr.querySelector(".ho-teacher").value || null });
     });
@@ -113,7 +108,6 @@
       if (v) body.classes.push({ class_session_id: tr.dataset.session, substitute_id: v });
     });
     document.querySelectorAll("tr[data-duty]").forEach(function (tr) { body.duties.push({ duty_id: tr.dataset.duty, employee_id: tr.querySelector(".ho-duty").value || null }); });
-    document.querySelectorAll("tr[data-section]").forEach(function (tr) { body.sections.push({ section_id: tr.dataset.section, employee_id: tr.querySelector(".ho-section").value || null }); });
     const m = $("ho-mentor");
     if (m && m.value !== "keep") body.mentors = m.value === "none" ? [] : [m.value];
     body.release_covers = $("ho-release") ? $("ho-release").checked : true;
@@ -131,7 +125,7 @@
     if (!r.ok) { $("ho-error").textContent = (r.body && r.body.error && r.body.error.message) || "Not handed over."; $("ho-error").hidden = false; window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     const d = r.body.done;
     const parts = [[d.courses, "course(s) to new teachers"], [d.covers, "class(es) covered"], [d.released, "cover(s) given back"], [d.duties, "exam dut(ies)"],
-      [d.sections, "class-teacher role(s)"], [d.mentees, "mentee(s)"], [d.committees, "committee seat(s) ended"], [d.supervision, "clinical supervision ended"]]
+      [d.mentees, "mentee(s)"], [d.committees, "committee seat(s) ended"], [d.supervision, "clinical supervision ended"]]
       .filter(function (p) { return p[0]; }).map(function (p) { return p[0] + " " + p[1]; });
     $("ho-done").textContent = "Done: " + (parts.join(", ") || "nothing needed changing") + ". Everything is in the activity log.";
     $("ho-done").hidden = false;

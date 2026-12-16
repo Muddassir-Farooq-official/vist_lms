@@ -76,12 +76,6 @@ async def send_due(session: AsyncSession, *, time_budget: float = 20) -> dict:
     except Exception as exc:  # noqa: BLE001 - never stops sending
         logger.warning("admission_bot_round_failed", error=str(exc)[:300])
     await parent_weekly(session)                                         # Mondays from 9 AM; never raises
-    from app.school.daily import homework_digest
-
-    await homework_digest(session)                                       # School mode: the day's homework to families, once each evening; never raises
-    from app.school.fees import monthly_round
-
-    await monthly_round(session)                                         # School mode: this month's fee vouchers, from 6 AM daily; never raises
     await certificate_round(session)                                     # paid certificate fees -> certificate ready; never raises
     from app.notifications.family import payment_messages
 

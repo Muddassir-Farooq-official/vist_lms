@@ -25,7 +25,7 @@
     <kbd class="drawer-kbd" aria-hidden="true">/</kbd>
   </div>
   <p class="drawer-noresult" id="nav-noresult" hidden>No page matches.</p>
-  {% for group, list in items|portal_nav|selectattr("enabled")|list|nav_sections %}
+  {% for group, list in items|selectattr("enabled")|list|nav_sections %}
     {% if group %}
     {% set here = list|selectattr("slug", "equalto", active)|list %}
     <div class="drawer-section{% if here %} has-active{% endif %}" data-group="{{ group }}">
@@ -46,7 +46,7 @@
 
 {% macro bottom_nav(items, active) %}
 <nav class="bottom-nav" aria-label="Quick navigation">
-  {% for item in items|portal_nav if item.enabled and item.mobile %}
+  {% for item in items if item.enabled and item.mobile %}
     <a href="{{ item.href }}" data-nav="{{ item.slug }}"{% if item.badge %} data-badge="{{ item.badge }}"{% endif %} class="bottom-link{% if item.slug == active %} active{% endif %}"{% if item.slug == active %} aria-current="page"{% endif %}>
       {{ nav_icon(item.icon) }}<span>{{ item.short or item.label }}</span>
     </a>

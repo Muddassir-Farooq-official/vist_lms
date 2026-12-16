@@ -7,7 +7,7 @@ Owner decisions (1.67.0):
     back and the substitutes are told.
   * LEFT (Terminated): each running course gets a new teacher (or is left without one, for later); its timetable stays
     and goes with the course. Classes already held stay in the old teacher's name.
-  * Both: covers they were going to take are given back; upcoming exam duties, school class-teacher roles and mentees go
+  * Both: covers they were going to take are given back; upcoming exam duties and mentees go
     to a chosen person (or are left empty); clinical supervision ends (LEFT). Committee seats end when they leave; while
     away the seat stays and the committee page shows them as away.
 Nothing already held or recorded is changed. Every change is in the activity log as one "employee.handover".
@@ -84,7 +84,6 @@ class HandoverService:
         from app.committees.models import Committee, CommitteeMember
         from app.exams.models import ExamDuty, ExamPaper
         from app.mentoring.models import MentorAssignment
-        from app.school.models import SchoolSection
         from app.teaching.models import ClassCover
 
         e = await self._employee(employee_id)
@@ -137,15 +136,6 @@ class HandoverService:
             duties.append({"duty_id": d.id, "date": p.exam_date, "time": hm12(p.start_time), "room": p.room, "paper": c.code if c else "?",
                            "role": d.role.value if hasattr(d.role, "value") else d.role})
 
-        sections = []
-        from app.academics.terms import AcademicTerm
-        from app.programs.models import Program
-
-        for sec, prog, term in (await self.session.execute(select(SchoolSection, Program, AcademicTerm).join(Program, Program.id == SchoolSection.program_id)
-                                                           .join(AcademicTerm, AcademicTerm.id == SchoolSection.term_id).where(
-                SchoolSection.class_teacher_id == e.id, (AcademicTerm.end_date.is_(None)) | (AcademicTerm.end_date >= start)))).all():
-            sections.append({"section_id": sec.id, "label": f"{prog.name} {sec.label}", "session": term.label})
-
         mentees = int((await self.session.execute(select(func.count()).select_from(MentorAssignment).where(
             MentorAssignment.mentor_id == e.id, MentorAssignment.end_date.is_(None)))).scalar_one())
         committees = []
@@ -159,7 +149,7 @@ class HandoverService:
                      Employee.status == EmployeeStatus.ACTIVE, Employee.id != e.id).order_by(Employee.first_name, Employee.last_name))).all()]
         return {"employee": {"id": e.id, "name": _name(e), "code": e.employee_code, "status": e.status.value}, "kind": kind,
                 "from_date": start, "until_date": until, "courses": course_rows, "classes": classes, "covers_taking": taking,
-                "duties": duties, "sections": sections, "mentees": mentees, "committees": committees, "staff": staff}
+                "duties": duties, "mentees": mentees, "committees": committees, "staff": staff}
 
     # ------------------------------------------------------------------ doing it
     async def apply(self, employee_id: uuid.UUID, data: dict, *, actor_id: uuid.UUID) -> dict:
@@ -167,7 +157,6 @@ class HandoverService:
         from app.exams.models import DutyRole, ExamDuty, ExamPaper
         from app.mentoring.models import MentorAssignment
         from app.mentoring.service import MentoringService
-        from app.school.models import RollCallCover, SchoolSection
         from app.teaching.service import TeachingService
 
         e = await self._employee(employee_id)
@@ -183,7 +172,7 @@ class HandoverService:
                 raise ValidationAppError(f"Choose an active member of staff for {what}.")
             return v
 
-        done = {"courses": 0, "covers": 0, "released": 0, "duties": 0, "sections": 0, "mentees": 0, "committees": 0, "supervision": 0}
+        done = {"courses": 0, "covers": 0, "released": 0, "duties": 0, "mentees": 0, "committees": 0, "supervision": 0}
         teaching = TeachingService(self.session)
         async with self.session.begin_nested():
             # courses: a new teacher (LEFT). The timetable goes with the course; a combined class moves together.
@@ -245,15 +234,6 @@ class HandoverService:
                     await self._tell(new, "Exam duty", f"You are on duty for the {known[d.id]['paper']} paper on {known[d.id]['date']:%d %b %Y} at "
                                      f"{known[d.id]['time']}, room {known[d.id]['room']} (in place of {_name(e)}).", None)
                 done["duties"] += 1
-            # school class teacher
-            known = {s["section_id"] for s in plan["sections"]}
-            for item in data.get("sections") or []:
-                if item["section_id"] not in known:
-                    raise ValidationAppError("A class on the list is not theirs.")
-                sec = await self.session.get(SchoolSection, item["section_id"])
-                sec.class_teacher_id = pick(item.get("employee_id"), "a class teacher")
-                done["sections"] += 1
-            await self.session.execute(RollCallCover.__table__.delete().where(RollCallCover.employee_id == e.id, RollCallCover.day >= start))
             # mentees: to the chosen mentor(s), shared evenly; or no mentor
             if plan["mentees"] and "mentors" in data:
                 students = list((await self.session.execute(select(MentorAssignment.student_id).where(

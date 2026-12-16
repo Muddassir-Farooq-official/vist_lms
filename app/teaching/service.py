@@ -269,8 +269,6 @@ class TeachingService:
                 due.append((cs, off, course, REMIND_SOON if now >= shut - timedelta(minutes=10) else REMIND_END, shut))
         if not due:
             return 0
-        from app.school.daily import is_school_subject
-
         covers = await self._covers([cs.id for cs, *_ in due])
         emps = await self._employees({(covers[cs.id].substitute_employee_id if cs.id in covers else off.assigned_teacher_id) for cs, off, *_ in due})
         since = datetime.combine(today, time.min).replace(tzinfo=timezone.utc) - timedelta(days=1)
@@ -279,7 +277,7 @@ class TeachingService:
         seen, n = set(), 0
         for cs, off, course, title, shut in due:
             emp = emps.get(covers[cs.id].substitute_employee_id if cs.id in covers else off.assigned_teacher_id)
-            if emp is None or emp.user_id is None or await is_school_subject(self.session, off.id):
+            if emp is None or emp.user_id is None:
                 continue
             key = (emp.user_id, off.combined_group_id or off.id, cs.start_time, title)     # a combined class: one notice
             link = f"/dashboard/faculty/attendance?session={cs.id}"
@@ -305,13 +303,6 @@ class TeachingService:
         now = institute_now()
         data = await self.day(now.date())
         hits = [r for r in data["classes"] if r["missed_while_in"]]
-        from app.school.service import school_mode
-
-        if hits and school_mode():                                     # school classes use the daily roll call instead
-            from app.school.models import ClassSubject
-
-            school_codes = set((await self.session.execute(select(Course.code).join(ClassSubject, ClassSubject.course_id == Course.id))).scalars())
-            hits = [r for r in hits if r["course_code"] not in school_codes]
         if not hits:
             return 0
         start = datetime.combine(now.date(), time.min).replace(tzinfo=timezone.utc) - timedelta(days=1)

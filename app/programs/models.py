@@ -32,13 +32,6 @@ class Program(UUIDPKMixin, TimestampMixin, Base):
     exam_body: Mapped[str] = mapped_column(String(12), nullable=False, default="INSTITUTE", server_default="INSTITUTE")
     university_parts: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
-    # School mode (app/school): a program can be a school CLASS, e.g. "Class 9 (Science)". Set only for classes;
-    # all four stay empty for college / university programs.
-    school_level: Mapped[int | None] = mapped_column(Integer, nullable=True)           # order: Playgroup 1 ... Class 12 15
-    school_stage: Mapped[str | None] = mapped_column(String(20), nullable=True)        # PRE_SCHOOL, PRIMARY, MIDDLE, MATRIC, INTER, O_LEVEL, A_LEVEL
-    stream: Mapped[str | None] = mapped_column(String(40), nullable=True)              # Science, Computer Science, Arts, Pre-Medical ...
-    promotes_to_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("programs.id", ondelete="SET NULL"), nullable=True)
-
 
 # Case-insensitive uniqueness on trimmed name (Section 9/11) — declared as a
 # standalone Index referencing the mapped column, since a functional index

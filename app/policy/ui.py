@@ -9,7 +9,6 @@ Nothing here changes what is stored (still the number in policy_settings); it on
 from __future__ import annotations
 
 SECTIONS: tuple[tuple[str, str], ...] = (
-    ("Institute type", "A school, or a college / university. A school gets Classes & sections and school words in the menus."),
     ("Fees & fines", "Late fees, how they grow, and when they become fines to collect."),
     ("Sign-in security", "The code from an authenticator app that administrators type after their password."),
     ("Attendance", "Marking classes, alerts for teachers, and the limits that affect students."),
@@ -31,8 +30,6 @@ SECTIONS: tuple[tuple[str, str], ...] = (
 HOURS = [[0, "Never"]] + [[h, f"{(h - 1) % 12 + 1}:00 {'AM' if h < 12 else 'PM'}"] for h in range(1, 24)]
 
 UI: dict[str, dict] = {
-    "school_mode": {"section": "Institute type", "label": "This institute is a", "control": "choice",
-                    "choices": [[0, "College / University"], [1, "School"]]},
     # ---------------------------------------------------------------- fees
     "fee_late_fee_grace_days": {"section": "Fees & fines", "sub": "Late fee", "label": "Grace days after the due date",
                                 "control": "number", "after": "days"},
@@ -160,22 +157,7 @@ UI: dict[str, dict] = {
                                         "after": "days before it", "off": "Never", "on": "Remind"},
     "sms_on_fee_overdue": {"section": "SMS messages", "label": "Weekly reminder for overdue fees", "control": "switch"},
     "sms_on_fee_reminder": {"section": "SMS messages", "label": "Fee reminder before the due date", "control": "switch"},
-    "sms_on_school_absence": {"section": "SMS messages", "label": "School: a child is absent or late (to the guardian)", "control": "switch"},
-    "sms_on_homework": {"section": "SMS messages", "label": "School: the day's homework, in the evening (to the guardian)", "control": "switch"},
     "sms_on_reg_no_reminder": {"section": "SMS messages", "label": "Reminder to give the university Reg No (to the student)", "control": "switch"},
-    "sms_on_ptm": {"section": "SMS messages", "label": "School: a parent-teacher meeting day is set (to the guardian)", "control": "switch"},
-    "school_weight_first_term": {"section": "Institute type", "label": "School year result: 1st Term counts", "control": "number", "after": "%"},
-    "school_weight_mid_term": {"section": "Institute type", "label": "School year result: Mid-Term counts", "control": "number", "after": "%"},
-    "school_weight_final": {"section": "Institute type", "label": "School year result: Final counts", "control": "number", "after": "%"},
-    "school_pass_percent": {"section": "Institute type", "label": "School: pass with at least", "control": "number", "after": "% overall"},
-    "school_subject_pass_percent": {"section": "Institute type", "label": "School: and at least", "control": "number", "after": "% in every subject"},
-    "school_fee_due_day": {"section": "Institute type", "label": "School fee vouchers are due on day", "control": "number", "after": "of the month"},
-    "school_late_fine": {"section": "Institute type", "label": "School late fine (once, after the due date)", "control": "number", "after": "Rs."},
-    "school_sibling_discount_second": {"section": "Institute type", "label": "Sibling discount: 2nd child", "control": "number", "after": "% off tuition"},
-    "school_sibling_discount_third": {"section": "Institute type", "label": "Sibling discount: 3rd child and later", "control": "number", "after": "% off tuition"},
-    "school_admission_due_days": {"section": "Institute type", "label": "Days to pay an admission voucher", "control": "number", "after": "days"},
-    "sms_on_school_fee": {"section": "SMS messages", "label": "School: a fee voucher is ready (to the guardian)", "control": "switch"},
-    "homework_digest_hour": {"section": "Institute type", "label": "Send the day's homework to families at", "control": "number", "after": ":00 (24-hour clock)"},
     "sms_on_exam_duty": {"section": "SMS messages", "label": "A teacher is put on exam duty (to the teacher)", "control": "switch"},
     "sms_on_warning": {"section": "SMS messages", "label": "A student is given a warning (to the guardian)", "control": "switch"},
     "sms_on_fee_paid": {"section": "SMS messages", "label": "Fee payment received (with the receipt on WhatsApp)", "control": "switch"},

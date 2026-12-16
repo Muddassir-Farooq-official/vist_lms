@@ -1,4 +1,4 @@
-"""The menu (templates/_nav.html, app/school/nav.py nav_sections, app/core/nav_badges.py): job-based groups in every
+"""The menu (templates/_nav.html, app/nav.py nav_sections, app/core/nav_badges.py): job-based groups in every
 office's portal, setup pages moved to Settings -> More tools but still found by the search, and waiting-work badges
 sent only to people who can act on them."""
 from __future__ import annotations
@@ -9,7 +9,7 @@ import pytest
 
 from app.approvals.models import ApprovalRequest
 from app.core.config import settings
-from app.school.nav import nav_sections
+from app.nav import nav_sections
 from tests.integration.test_attendance_and_grading import _login_admin
 from tests.integration.test_fees import _create_accounts_officer
 

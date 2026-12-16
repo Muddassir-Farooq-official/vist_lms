@@ -420,11 +420,6 @@ class HandoverItemDuty(BaseModel):
     employee_id: uuid.UUID | None = None
 
 
-class HandoverItemSection(BaseModel):
-    section_id: uuid.UUID
-    employee_id: uuid.UUID | None = None
-
-
 class HandoverIn(BaseModel):
     kind: str = Field(pattern="^(AWAY|LEFT)$")
     from_date: date | None = None
@@ -432,7 +427,6 @@ class HandoverIn(BaseModel):
     courses: list[HandoverItemCourse] = Field(default_factory=list, max_length=200)
     classes: list[HandoverItemClass] = Field(default_factory=list, max_length=1000)
     duties: list[HandoverItemDuty] = Field(default_factory=list, max_length=200)
-    sections: list[HandoverItemSection] = Field(default_factory=list, max_length=50)
     mentors: list[uuid.UUID] | None = None          # None = leave mentees as they are; [] = no mentor
     release_covers: bool = True
     end_committees: bool = True

@@ -107,12 +107,6 @@ class ClearanceService:
         asked = set((await self.session.execute(select(AttendanceCorrectionRequest.class_session_id).where(
             AttendanceCorrectionRequest.class_session_id.in_([cs.id for cs, _ in due]), AttendanceCorrectionRequest.status == "PENDING"))).scalars())
         due = [(cs, off) for cs, off in due if cs.id not in asked]
-        from app.school.service import school_mode
-
-        if school_mode():                              # school classes use the daily roll call instead
-            from app.school.daily import is_school_subject
-
-            due = [(cs, off) for cs, off in due if not await is_school_subject(self.session, off.id)]
         codes = await self._codes({off.id for _, off in due})
         return [{"what": f"{codes.get(off.id, 'Class')} {cs.session_date:%a %d %b} {cs.start_time:%H:%M}", "when": cs.session_date} for cs, off in due]
 

@@ -6,7 +6,6 @@ Each teacher should teach between the institute's range (Settings -> Teaching lo
 their own range (TeacherAvailability.load_min / load_max):
   * above the most: giving them another section is refused, unless an administrator gives a reason (activity log);
   * below the least: shown as under-loaded (never blocked).
-Not applied in School mode (a school's subjects are not counted in credit hours).
 
 Also here: who is the best teacher for a section (candidates), proposals for every section without a teacher
 (balance), and what is free when (rooms, teachers, a class's free periods), from the live timetable.
@@ -28,12 +27,6 @@ from app.core.timefmt import hm12
 from app.timetabling.models import TeacherAvailability
 
 WEEK = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
-
-
-def _school() -> bool:
-    from app.school.service import school_mode
-
-    return school_mode()
 
 
 def _unit(o: CourseOffering):
@@ -127,7 +120,7 @@ class WorkloadService:
     async def check_assign(self, offering: CourseOffering, teacher_id: uuid.UUID | None, *, override_reason: str | None,
                            actor_id: uuid.UUID | None, together=()) -> None:
         """`together`: other sections that become one class with this one (combining): they count once."""
-        if teacher_id is None or _school():
+        if teacher_id is None:
             return
         if offering.assigned_teacher_id == teacher_id and not together:
             return
@@ -207,7 +200,7 @@ class WorkloadService:
                          "status": status, "sections": secs.get(tid, []), "room_left": max(0, hi - n)})
         rows.sort(key=lambda r: (-r["credit_hours"] / max(1, r["max"]), r["name"]))
         lo, hi = self.default_range()
-        return {"terms": sorted(labels), "from": start, "to": end, "default_min": lo, "default_max": hi, "school_mode": _school(),
+        return {"terms": sorted(labels), "from": start, "to": end, "default_min": lo, "default_max": hi,
                 "teachers": rows, "unassigned": unassigned, "unassigned_credit_hours": unassigned_ch,
                 "summary": {"over": sum(r["status"] == "OVER" for r in rows), "under": sum(r["status"] == "UNDER" for r in rows),
                             "ok": sum(r["status"] == "OK" for r in rows), "teachers": len(rows),
@@ -298,7 +291,7 @@ class WorkloadService:
                     0 if c["credit_hours"] < c["min"] else 1, c["credit_hours"] / max(1, c["max"]), c["name"])
         out.sort(key=rank)
         best = next((c for c in out if not c["over"] and not c["clash"] and not c["current"]), None)
-        return {"offering_id": o.id, "code": course.code if course else "?", "credit_hours": adds, "school_mode": _school(),
+        return {"offering_id": o.id, "code": course.code if course else "?", "credit_hours": adds,
                 "suggested": best["id"] if best else None, "teachers": out}
 
     # ------------------------------------------------------------------ balance: proposals for sections without a teacher

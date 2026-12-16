@@ -37,8 +37,7 @@ class AccountService:
             return {"type": "STUDENT", "id": st.id, "name": f"{st.first_name} {st.last_name}", "identifier": st.roll_number,
                     "guardian_name": fam["name"] if fam else None, "guardian_label": fam["label"] if fam else None,
                     "guardian_relation": fam["relation"] if fam else None,
-                    "group": (f"{program.name} \u00b7 Section {st.section_label}" if program is not None and program.school_level is not None and st.section_label
-                              else ((program.code if program else "") + (f" \u00b7 Semester {st.current_semester}" if st.current_semester else "")).strip(" \u00b7") or None)}
+                    "group": ((program.code if program else "") + (f" \u00b7 Semester {st.current_semester}" if st.current_semester else "")).strip(" \u00b7") or None}
         em = await self.session.get(Employee, payer_id)
         if em is None:
             raise ResourceNotFoundError("Employee not found.")
@@ -72,13 +71,6 @@ class AccountService:
             rows = FeeStatusCalculator.installments(entries, late, pause=late_pause(a))
             status = FeeStatusCalculator.compute(entries, late, pause=late_pause(a))
             challans = all_challans.get(a.id, {})
-            if structure.late_fee_once:                       # School mode vouchers: the month (or "Admission fee") and its items
-                from app.school.fees import voucher_lines
-
-                for r in rows:
-                    v = await voucher_lines(self.session, r["ledger_entry_id"])
-                    if v:
-                        r["label"], r["items"] = v["title"] if v["title"] == "Admission fee" else v["title"] + " school fee", [list(x) for x in v["items"]]
             for r in rows:
                 c = challans.get(r["ledger_entry_id"])
                 r["challan"] = {"id": c.id, "consumer_number": c.consumer_number, "status": c.status.value, "amount": float(c.amount), "due_date": c.due_date} if c else None

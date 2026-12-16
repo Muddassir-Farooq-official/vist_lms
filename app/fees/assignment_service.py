@@ -235,7 +235,7 @@ class FeeStatusCalculator:
             late_fee = 0.0
             rate_now, rises_on = None, None
             if late_fee_per_day and getattr(late_fee_per_day, "once", False):
-                # a fixed late fine, charged once when the instalment is late (School mode's monthly vouchers)
+                # a fixed late fine, charged once when the instalment is late
                 if remaining > 0.005 and late_from < today and FeeStatusCalculator._late_days(late_from, today, pause) > 0:
                     late_fee = float(late_fee_per_day)
                 elif remaining <= 0.005 and owed > 1e-9:

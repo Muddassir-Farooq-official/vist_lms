@@ -98,7 +98,7 @@ async def test_a_brand_new_institute_gets_the_first_run_wizard_until_it_has_its_
     await _login_admin(app_client)
     assert (await app_client.get(f"{O}/first-run")).json() == {"needed": True}
     page = await app_client.get("/dashboard/admin/welcome")
-    assert page.status_code == 200 and "welcome.js" in page.text and "Kind of institute" in page.text
+    assert page.status_code == 200 and "welcome.js" in page.text and "Logo &amp; colour" in page.text and "Kind of institute" not in page.text
     r = await app_client.put("/api/v1/institute/profile", json={"name": "ABC College of Nursing", "short_name": "ABC LMS"})
     assert r.status_code == 200, r.text
     assert (await app_client.get(f"{O}/first-run")).json() == {"needed": False}
