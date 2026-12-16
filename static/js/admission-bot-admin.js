@@ -33,7 +33,7 @@
     owner.className = "dash-alert";
     owner.textContent = "Your portal provider hasn't switched the admission bot on for this institute yet. You can set everything up now and test it in the “Try it” chat; people will see it once it is switched on.";
     $("ab-enabled").checked = settings.enabled; $("ab-signin").checked = settings.show_on_signin; $("ab-link").checked = settings.public_link;
-    $("ab-name").value = settings.bot_name; $("ab-phone").value = settings.office_phone; $("ab-greeting").value = settings.greeting;
+    $("ab-name").value = settings.bot_name; $("ab-phone").value = settings.office_phone; $("ab-view").value = settings.view || "whatsapp"; $("ab-greeting").value = settings.greeting;
     $("ab-greeting").placeholder = settings.default_greeting; $("ab-after").value = settings.after_submit;
     $("ab-accent").value = settings.accent; $("ab-launcher").value = settings.launcher_text;
     drawThemes(settings.theme);
@@ -111,7 +111,7 @@
     saveSettings({ enabled: $("ab-enabled").checked, show_on_signin: $("ab-signin").checked, public_link: $("ab-link").checked,
       bot_name: $("ab-name").value.trim() || "Admissions assistant", office_phone: $("ab-phone").value.trim(), greeting: $("ab-greeting").value,
       after_submit: $("ab-after").value, theme: on ? on.getAttribute("data-theme") : "classic", accent: $("ab-accent").value,
-      launcher_text: $("ab-launcher").value.trim() || "Questions about admission?" }, $("ab-save"));
+      launcher_text: $("ab-launcher").value.trim() || "Questions about admission?", view: $("ab-view").value }, $("ab-save"));
   });
   $("ab-save-public").addEventListener("click", function () {
     const ids = function (box) { return Array.prototype.map.call($(box).querySelectorAll("input:checked"), function (i) { return i.value; }); };

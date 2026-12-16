@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.4.3",
+    "date": "2026-12-16",
+    "title": "Admissions chat: a WhatsApp-style look with a one-sheet form",
+    "summary": "The admissions chat now looks and works like WhatsApp: reply buttons under each message, the admission form opens as one sheet from the bottom, a call button rings the admissions office, and the photo buttons open only when a document is asked for.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "In the WhatsApp-style chat, “Apply for admission” opens the whole form as a sheet from the bottom of the screen: a few questions per page, phone and CNIC dashes added as you type, mistakes shown in red in plain words, and a last page to check every answer before sending. “Answer one by one instead” still asks one question at a time."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "The call button at the top of the chat rings the admissions office phone set in Admission bot → Set-up & look. The paperclip and camera buttons are locked until the bot asks for a document; then the camera opens the phone's camera and the paperclip opens its files."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "The ⋮ menu in the chat switches between WhatsApp style and Classic style (kept on that phone) and starts the chat again."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Admission bot → Set-up & look → “Chat style visitors see first”: WhatsApp style (the default) or Classic."
+      }
+    ]
+  },
+  {
     "version": "2.4.2",
     "date": "2026-12-16",
     "title": "Clearer message when the email password is refused",

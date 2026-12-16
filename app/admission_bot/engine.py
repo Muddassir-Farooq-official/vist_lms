@@ -77,6 +77,7 @@ class Message:
     options: list[Option] = field(default_factory=list)
     upload: dict | None = None    # ask for a file: {kind, label, accept}
     input: str = ""               # what the answer is (phone, cnic, email, code, marks, number): the chat window formats the box
+    form: dict | None = None      # the whole application form at once, for chat windows that show it as one sheet (see form_message)
 
 
 @dataclass
@@ -274,10 +275,78 @@ def _ask(k: Knowledge, i: int, state: dict, lead: str = "") -> Message:
     return Message(f"{lead}{i + 1} of {len(fs)}. {f.prompt}{hint}", opts, input=f.type if f.type in ("phone", "cnic", "email", "marks", "number") else "")
 
 
-def _start_apply(k: Knowledge, state: dict, preset: dict | None = None) -> tuple[list[Message], dict]:
+FORM_TYPES = ("text", "phone", "cnic", "email", "marks", "number", "program", "choice")
+
+
+def form_message(k: Knowledge, state: dict, lead: str, values: dict, errors: dict | None = None) -> Message:
+    """The application form as one sheet: every question with its label, kind, choices, the answer known so far, and
+    what is wrong with it. The chat window sends all answers back at once (respond(form=...)); typing still works too."""
+    fields = [{"key": f.key, "label": f.label, "type": f.type if f.type in FORM_TYPES else "text", "required": f.rule == "required",
+               "choices": list(_field_choices(k, f)), "value": str(values.get(f.key) or "")[:200], "error": (errors or {}).get(f.key, "")}
+              for f in active_fields(k)]
+    return Message(lead, [Option("Answer one by one instead", {"t": "apply_chat"}), Option("Stop and go to menu", {"t": "menu"})],
+                   form={"title": "Admission form", "button": "Fill admission form", "fields": fields})
+
+
+def _form_value(k: Knowledge, f: Field, raw: object) -> tuple[str, str]:
+    """(tidy value, error) for one answer from the form sheet; the same rules as when it is typed in the chat."""
+    v = str(raw or "").strip()[:200]
+    if not v:
+        return "", ("This is needed." if f.rule == "required" else "")
+    choices = _field_choices(k, f)
+    if choices:
+        match = next((c for c in choices if c == v or _norm(c) == _norm(v)), None)
+        if match is None and f.type != "choice":
+            return "", "Please pick one of the options."
+        v = match or v
+    err = check(f, v)
+    if err:
+        return "", err.replace(" Please try again, or choose Skip.", " Please try again.").replace(" Please try again.", "")
+    return tidy(f, v), ""
+
+
+def _apply_form(k: Knowledge, st: dict, values: dict) -> tuple[list[Message], dict]:
+    fs = active_fields(k)
+    if not fs or not _by_kind(k, "apply"):
+        return [_menu(k, st)], {"mode": None}
+    draft: dict = {}
+    errors: dict = {}
+    for f in fs:
+        v, err = _form_value(k, f, values.get(f.key))
+        if err:
+            errors[f.key] = err
+        elif v:
+            draft[f.key] = v
+    if errors:
+        raw = {f.key: str(values.get(f.key) or "")[:200] for f in fs}
+        n = len(errors)
+        return [form_message(k, st, f"Almost there! Please fix {'this' if n == 1 else f'these {n}'} in the form:\n\n" +
+                             "\n".join(f"• {f.label}: {errors[f.key]}" for f in fs if f.key in errors), raw, errors)], \
+            {"mode": "apply_form", "draft": {**(st.get("draft") or {}), **draft}}
+    extra: dict = {"draft": draft, "preset": list(draft)}
+    if draft.get("name") and not st.get("name"):
+        extra["name"] = next((draft[f.key] for f in fs if f.key == "name"), "")
+    email = next((draft[f.key] for f in fs if f.type == "email" and draft.get(f.key)), "")
+    if email and k.portal is not None and (st.get("verified_email") or "") != email:
+        from app.admission_bot import flows
+
+        i = next(n for n, f in enumerate(fs) if f.type == "email")
+        msgs, upd, eff = flows.send_code(k, {**st, **extra}, email, "apply", "Thanks! ")
+        return msgs, {**extra, "step": i, **upd, "_effects": eff}
+    return [_summary(k, draft)], {**extra, "mode": "confirm"}
+
+
+def _start_apply(k: Knowledge, state: dict, preset: dict | None = None, one_by_one: bool = False) -> tuple[list[Message], dict]:
     fs = active_fields(k)
     if not fs:
         return [Message("Applications through this chat aren't open right now. Please contact the admissions office.", _next_steps(k, "fees"))], {}
+    if state.get("forms") and not one_by_one:
+        values = {**(state.get("draft") or {}), **(preset or {})}
+        if state.get("name") and not values.get("name"):
+            values["name"] = state["name"]
+        return [form_message(k, state, f"Wonderful{_name(state)}! Tap the button below to fill the admission form. "
+                             "You can check everything before you send it.", values)], \
+            {"mode": "apply_form", "draft": {**(state.get("draft") or {}), **(preset or {})}}
     draft = dict(preset or {})
     step = _skip_preset(fs, draft, 0)
     left = len(fs) - len(draft)
@@ -421,14 +490,23 @@ def start(k: Knowledge, state: dict | None = None) -> Turn:
     return Turn([msg], st)
 
 
-def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: int | None = None, action: dict | None = None) -> Turn:
+def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: int | None = None, action: dict | None = None,
+            form: dict | None = None) -> Turn:
     """One message from the person: typed `text`, or `choice` = 1-based number of an option shown last time, or an
-    `action` the server made (a file was uploaded)."""
+    `action` the server made (a file was uploaded), or the answers of the whole application `form` sent from its sheet."""
     from app.admission_bot import flows
 
     st = dict(state or {})
     st["turn"] = int(st.get("turn", 0)) + 1
     effects: list[Effect] = []
+    if form is not None:
+        msgs, upd = _apply_form(k, st, form)
+        effects += upd.pop("_effects", [])
+        st.update(upd)
+        _sheet_words(st, msgs)
+        st["options"] = [o.action for o in msgs[-1].options]
+        st["labels"] = [o.label for o in msgs[-1].options]
+        return Turn(msgs, st, effects)
     t = (text or "").strip()[:MAX_TEXT]
     last = list(st.get("options") or [])
     mode = st.get("mode")
@@ -468,6 +546,11 @@ def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: i
         fs = active_fields(k)
         i = next((n for n, f in enumerate(fs) if f.type == "email"), 0)
         msgs, upd = [_ask(k, i, st, "Sure. ")], {"mode": "apply", "step": i}
+    elif (action or {}).get("t") == "resume" and st.get("forms"):
+        msgs, upd = _start_apply(k, st, dict(st.get("draft") or {}))
+        msgs[0].text = "Welcome back! Your answers so far are kept. Tap the button below to finish the form."
+    elif (action or {}).get("t") == "apply_chat":
+        msgs, upd = _start_apply(k, st, {**(st.get("draft") or {})} if st.get("draft") else _known_marks(k, st), one_by_one=True)
     elif (action or {}).get("t") == "resume":
         fs = active_fields(k)
         draft = dict(st.get("draft") or {})
@@ -510,11 +593,21 @@ def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: i
 
     effects += upd.pop("_effects", [])
     st.update(upd)
+    _sheet_words(st, msgs)
     if msgs:                                            # no message (a live-chat line): the buttons shown stay as they were
         shown = msgs[-1].options
         st["options"] = [o.action for o in shown]
         st["labels"] = [o.label for o in shown]
     return Turn(msgs, st, effects)
+
+
+def _sheet_words(st: dict, msgs: list[Message]) -> None:
+    """With the form sheet, "Change something" reopens the form filled in: nothing starts again."""
+    if st.get("forms"):
+        for m in msgs:
+            for o in m.options:
+                if o.label == "Change something (start again)":
+                    o.label = "Change something"
 
 
 def _email_confirmed(k: Knowledge, st: dict) -> tuple[list[Message], dict]:

@@ -277,12 +277,17 @@ def blanks(answer: str) -> list[str]:
     return sorted(set(BLANK.findall(answer or "")))
 
 
+VIEWS = ("whatsapp", "classic")              # how the chat window looks first; visitors can switch from its menu
+
+
 def public_config(s: BotSettings | None) -> dict:
     """What a chat window needs before the first message. Nothing private."""
     live = is_live(s)
+    look = (s.look or {}) if s else {}
     return {"live": live, "bot_name": s.bot_name if s else "", "theme": s.theme if s else "classic",
-            "look": (s.look or {}) if s else {}, "show_on_signin": live and bool(s and s.show_on_signin),
-            "public_link": live and bool(s and s.public_link)}
+            "look": look, "show_on_signin": live and bool(s and s.show_on_signin),
+            "public_link": live and bool(s and s.public_link), "view": look.get("view") if look.get("view") in VIEWS else "whatsapp",
+            "office_phone": (s.office_phone or "") if s else "", "office_tel": re.sub(r"[^\d+]", "", (s.office_phone or "") if s else "")[:20]}
 
 
 def _token_hash(channel: str, token: str) -> str:
@@ -305,10 +310,12 @@ def _normalise(q: str) -> str:
 
 
 async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str | None = None, choice: int | None = None,
-               action: dict | None = None, src: str | None = None, shot: dict | None = None) -> dict:
+               action: dict | None = None, src: str | None = None, shot: dict | None = None, form: dict | None = None,
+               forms: bool | None = None) -> dict:
     """One turn. Returns {"session", "live", "messages": [{"text", "options": [labels], "urls": [url or ""], "upload"}], "chat": live-chat
     state}. `token` is the browser's id for this chat (made here when missing) or a WhatsApp number; only a hash of it is
-    stored. `action` comes from the server itself (a file was uploaded; `shot` is the payment screenshot just saved)."""
+    stored. `action` comes from the server itself (a file was uploaded; `shot` is the payment screenshot just saved).
+    `forms`: the chat window can show the application form as one sheet (the WhatsApp look); `form` is that sheet's answers."""
     from app.admission_bot import applicant
 
     s = await get_settings(db)
@@ -329,18 +336,23 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
     state = dict(conv.state or {})
     if fresh:
         keep = {kk: state[kk] for kk in ("draft", "verified_email", "salt", "preset", "name", "marks", "merit", "reminded") if state.get(kk)} \
-            if state.get("mode") in ("apply", "confirm", "verify") or state.get("draft") else {}
+            if state.get("mode") in ("apply", "apply_form", "confirm", "verify") or state.get("draft") else {}
         state = engine.start(k, keep).state                   # an application started earlier is kept: "Continue my application"
         conv.live = "" if conv.live != "ENDED" else conv.live
+    if forms is not None:
+        state["forms"] = bool(forms)
     if action is not None:
         if shot:
             state["shot"] = shot
         turn = engine.respond(k, state, action=action)
+    elif form is not None:
+        db.add(BotMessage(conversation_id=conv.id, from_bot=False, text="(sent the admission form)", created_at=now))
+        turn = engine.respond(k, state, form=form)
     elif text is None and choice is None:
-        turn = engine.start(k, {kk: state[kk] for kk in ("name", "draft", "verified_email", "salt", "preset", "marks", "merit", "reminded", "app")
-                                if state.get(kk)})
+        turn = engine.start(k, {kk: state[kk] for kk in ("name", "draft", "verified_email", "salt", "preset", "marks", "merit", "reminded", "app",
+                                                         "forms") if state.get(kk)})
     elif fresh and choice is not None and not text:
-        turn = engine.start(k)                        # an old button from a chat that has since restarted
+        turn = engine.start(k, {"forms": True} if state.get("forms") else None)   # an old button from a chat that has since restarted
     else:
         labels = list(state.get("labels") or [])
         said = text[:engine.MAX_TEXT] if text else (labels[choice - 1] if choice and 1 <= choice <= len(labels) else "")
@@ -452,7 +464,7 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
     for m in msgs:
         body = m.text.replace("{ref}", ref or (app.ref if app else ""))
         urls = [(applicant.receipt_url(app) if (o.url == "{receipt}" and app) else o.url) for o in m.options]
-        out.append({"text": body, "options": [o.label for o in m.options], "urls": urls, "upload": m.upload, "input": m.input})
+        out.append({"text": body, "options": [o.label for o in m.options], "urls": urls, "upload": m.upload, "input": m.input, "form": m.form})
         db.add(BotMessage(conversation_id=conv.id, from_bot=True, text=body, created_at=now))
     shown = msgs[-1].options if msgs else []
     if msgs:

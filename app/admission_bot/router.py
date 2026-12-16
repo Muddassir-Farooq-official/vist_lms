@@ -24,6 +24,8 @@ class ChatIn(BaseModel):
     choice: int | None = Field(default=None, ge=1, le=30)
     channel: str = Field(default="web", pattern="^(web|link)$")
     src: str | None = Field(default=None, max_length=40)          # campaign: ?src=facebook on the public link
+    form: dict[str, str] | None = Field(default=None, max_length=40)  # the application form's answers, from its sheet
+    forms: bool | None = None                                     # this window shows the application form as one sheet
 
 
 async def _limit(request: Request) -> None:
@@ -52,7 +54,9 @@ async def chat(body: ChatIn, request: Request, db=Depends(get_db)) -> dict:
     from app.admission_bot import service
 
     await _limit(request)
-    return await service.chat(db, channel=body.channel, token=body.session, text=body.text, choice=body.choice, src=body.src)
+    form = {str(k)[:40]: str(v)[:200] for k, v in body.form.items()} if body.form is not None else None
+    return await service.chat(db, channel=body.channel, token=body.session, text=body.text, choice=body.choice, src=body.src,
+                              form=form, forms=body.forms)
 
 
 MAX_FILES_PER_APPLICATION = 40
