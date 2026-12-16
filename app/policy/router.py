@@ -22,6 +22,9 @@ class PolicyUpdate(BaseModel):
 @router.get("", summary="Current institute policy values, their defaults and allowed ranges (administrator)")
 async def get_policy(current_user: CurrentUser = Depends(require_permission(Permissions.POLICY_MANAGE)), db=Depends(get_db)) -> list[dict]:
     await service.apply_from_db(db)
+    from app import edition
+
+    await edition.get(db)                            # so the institute type shows as fixed when the owner console chose it
     return service.current()
 
 

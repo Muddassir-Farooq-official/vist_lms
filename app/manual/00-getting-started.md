@@ -44,4 +44,4 @@ Forgot your password? Press **Forgot password** on the sign-in page and follow t
 
 ## Schools
 
-When the institute is set up as a school (Settings → Institute type), the menus use school words: **Subjects** for courses, **Classes** for programs and semesters, and **Classes & sections** replaces Programs. A school takes one morning roll call (**My class**, **Diary & attendance**) and uses **Exam marks & report cards** instead of course grading and GPA results. Everything else in this manual works the same.
+When the institute is set up as a school (by your portal provider, who chooses the School & College edition; older portals: Settings → Institute type), the menus use school words: **Subjects** for courses, **Classes** for programs and semesters, and **Classes & sections** replaces Programs. A school takes one morning roll call (**My class**, **Diary & attendance**) and uses **Exam marks & report cards** instead of course grading and GPA results. Everything else in this manual works the same.

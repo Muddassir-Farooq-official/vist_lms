@@ -72,9 +72,10 @@
       '<div class="st-row-text">' + labelTag + esc(u.label) + labelEnd +
       (p.overridden ? ' <span class="st-changed">Changed</span>' : "") +
       '<small id="h-' + esc(p.key) + '">' + esc(p.help) + "</small>" +
-      '<small class="st-default">Default: ' + esc(describe(p, p.default)) + "</small></div>" +
-      '<div class="st-row-ctl">' + control(p) +
-      (p.overridden ? '<button type="button" class="st-reset" data-reset="' + esc(p.key) + '">Use default</button>' : "") + "</div></div>";
+      '<small class="st-default">Default: ' + esc(describe(p, p.default)) + "</small>" +
+      (u.locked ? '<small class="st-locked">' + esc(u.locked) + "</small>" : "") + "</div>" +
+      '<div class="st-row-ctl">' + (u.locked ? control(p).replace(/<(select|input)\b/g, "<$1 disabled") : control(p)) +
+      (p.overridden && !u.locked ? '<button type="button" class="st-reset" data-reset="' + esc(p.key) + '">Use default</button>' : "") + "</div></div>";
   }
 
   function render() {

@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.4.1",
+    "date": "2026-12-16",
+    "title": "Two products: University, and School & College",
+    "summary": "Your portal provider now chooses which product your portal runs, the University edition or the School & College edition, and its name shows on the sign-in page and in the menu.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Settings → Institute type is now set by your portal provider when your portal is given an edition (University, or School & College for Playgroup to Class 12, boards and Cambridge, and Inter colleges). It shows as fixed, so the type can't be changed by mistake. Portals without an edition yet work as before."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "The product's name, when your provider has named it, shows at the bottom of the sign-in page and next to the version in the menu."
+      }
+    ]
+  },
+  {
     "version": "2.4.0",
     "date": "2026-12-16",
     "title": "Admission bot: entry tests, interviews, merit lists and reminders",

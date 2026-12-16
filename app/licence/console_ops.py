@@ -299,6 +299,30 @@ class DesignIn(BaseModel):
     value: str = Field(pattern="^(classic|new)$")
 
 
+class EditionIn(BaseModel):
+    kind: str = Field(pattern="^(university|school)$")
+    product: str = Field(default="", max_length=60)
+
+
+@ops.get("/edition")
+async def edition_now(db=Depends(get_db)) -> dict:
+    from app import edition
+
+    return await edition.get(db, fresh=True)
+
+
+@ops.put("/edition")
+async def edition_set(body: EditionIn, db=Depends(get_db)) -> dict:
+    """The owner chooses the product this institute runs (and so its type: school or college / university)."""
+    from app import edition
+
+    before = await edition.get(db, fresh=True)
+    now = await edition.set_edition(db, body.kind, body.product)
+    if (before["kind"], before["product"]) != (now["kind"], now["product"]):
+        await _audit(db, "owner.edition_changed", None, {"from": before["kind"] or "not set", "to": now["kind"], "product": now["product"]})
+    return now
+
+
 @ops.get("/designs")
 async def designs_now(db=Depends(get_db)) -> dict:
     from app import designs
