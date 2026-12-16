@@ -12,7 +12,7 @@ from datetime import datetime
 
 from datetime import date
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, false, true
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, false, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, TimestampMixin, UUIDPKMixin
@@ -28,6 +28,8 @@ PAYMENT_METHODS = ("JAZZCASH", "EASYPAISA", "BANK")
 DOCUMENT_STATUSES = ("PENDING", "ACCEPTED", "REJECTED")
 VISIT_STATUSES = ("BOOKED", "VISITED", "NO_SHOW", "CANCELLED")
 LIVE_STATES = ("", "WAITING", "ACTIVE", "ENDED")
+INTERVIEW_RESULTS = ("", "PASS", "FAIL", "ABSENT")
+OFFER_STATES = ("OFFERED", "ACCEPTED", "DECLINED", "EXPIRED")
 CALLBACK_STATUSES = ("NEW", "CONTACTED", "ADMITTED", "NOT_INTERESTED")
 CHANNELS = ("web", "link", "whatsapp")
 
@@ -100,6 +102,40 @@ class BotApplication(UUIDPKMixin, TimestampMixin, Base):
     fee_due: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")                 # processing fee, rupees
     payment_status: Mapped[str] = mapped_column(String(12), nullable=False, default="NONE", server_default="NONE", index=True)
     merit: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)          # marks and aggregate when they checked it
+    # tests, interviews and merit lists
+    matric_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    inter_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    quota: Mapped[str] = mapped_column(String(30), nullable=False, default="", server_default="")               # "" = open merit
+    roll_no: Mapped[str] = mapped_column(String(20), nullable=False, default="", server_default="", index=True)
+    test_slot: Mapped[str] = mapped_column(String(20), nullable=False, default="", server_default="")
+    test_score: Mapped[float | None] = mapped_column(Float, nullable=True)                                       # percent
+    test_absent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    interview_slot: Mapped[str] = mapped_column(String(20), nullable=False, default="", server_default="")
+    interview_result: Mapped[str] = mapped_column(String(8), nullable=False, default="", server_default="")
+    reminders: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)      # which reminder emails went, when
+
+
+class BotMeritList(UUIDPKMixin, TimestampMixin, Base):
+    """One published merit list of a program (1st, 2nd, 3rd...): the offers it made and until when they can be accepted."""
+    __tablename__ = "admission_bot_merit_lists"
+
+    program: Mapped[str] = mapped_column(String(200), nullable=False, index=True)    # the program as applicants chose it
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    accept_by: Mapped[date] = mapped_column(Date, nullable=False)
+    seats: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)          # {"": open seats, quota key: seats} at publishing
+    published_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class BotOffer(UUIDPKMixin, TimestampMixin, Base):
+    __tablename__ = "admission_bot_offers"
+
+    list_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("admission_bot_merit_lists.id", ondelete="CASCADE"), nullable=False, index=True)
+    application_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("admission_bot_applications.id", ondelete="CASCADE"), nullable=False, index=True)
+    quota: Mapped[str] = mapped_column(String(30), nullable=False, default="")
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    aggregate: Mapped[float] = mapped_column(Float, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="OFFERED", server_default="OFFERED", index=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class BotDocument(UUIDPKMixin, TimestampMixin, Base):

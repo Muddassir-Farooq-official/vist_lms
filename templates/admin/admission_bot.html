@@ -16,6 +16,7 @@
   <button class="portal-tab" data-tab="portal" role="tab" aria-selected="false"><span>Admission portal</span></button>
   <button class="portal-tab" data-tab="apps" role="tab" aria-selected="false"><span>Applications</span> <b class="tab-count" id="ab-n-apps" hidden></b></button>
   <button class="portal-tab" data-tab="calls" role="tab" aria-selected="false"><span>Call-backs</span> <b class="tab-count" id="ab-n-calls" hidden></b></button>
+  <button class="portal-tab" data-tab="merit" role="tab" aria-selected="false"><span>Tests &amp; merit</span></button>
   <button class="portal-tab" data-tab="visits" role="tab" aria-selected="false"><span>Visits</span> <b class="tab-count" id="ab-n-visits" hidden></b></button>
   <button class="portal-tab" data-tab="live" role="tab" aria-selected="false"><span>Live chat</span> <b class="tab-count" id="ab-n-live" hidden></b></button>
   <button class="portal-tab" data-tab="unanswered" role="tab" aria-selected="false"><span>Unanswered</span> <b class="tab-count" id="ab-n-un" hidden></b></button>
@@ -122,7 +123,8 @@
   <h3 class="ab-h3">Merit and eligibility, per program</h3>
   <p class="panel-hint">Tick the programs the merit checker covers. Weights are the share of the aggregate (they add up to 100%), e.g. Matric 10, Inter 40, entry test 50.</p>
   <div class="table-scroll"><table class="dash-table ab-rules"><thead><tr><th>Program</th><th>Min Matric %</th><th>Min Inter %</th><th>Matric weight</th>
-    <th>Inter weight</th><th>Test weight</th><th>Required subjects</th><th>Processing fee</th></tr></thead><tbody id="pt-rules"></tbody></table></div>
+    <th>Inter weight</th><th>Test weight</th><th>Required subjects</th><th>Processing fee</th><th>Seats</th><th>Quota seats</th></tr></thead><tbody id="pt-rules"></tbody></table></div>
+  <p class="cc-meta">Quota seats like “Sports:4, Disabled:3, Hafiz:3”. Open merit gets the rest. Quota seats nobody qualifies for go back to open merit.</p>
 
   <h3 class="ab-h3">Scholarships (fee calculator)</h3>
   <div class="form-grid three-col">
@@ -140,6 +142,16 @@
   <ul class="ab-list" id="pt-docs"></ul>
   <button type="button" class="role-btn secondary small-btn" id="pt-doc-add">Add a document</button>
 
+  <h3 class="ab-h3">Entry tests and interviews</h3>
+  <label class="check-row"><input type="checkbox" id="pt-tests-on" /> Applicants book a test (and then an interview) in the chat once their fee is confirmed, and get a roll number slip</label>
+  <div class="form-grid three-col">
+    <div class="form-field"><label for="pt-roll">Roll numbers start with</label><input id="pt-roll" class="text-input" maxlength="10" placeholder="T27-" /></div>
+    <div class="form-field"><label for="pt-offer-days">Days to accept a seat</label><input id="pt-offer-days" class="text-input" type="number" min="1" max="30" /></div>
+  </div>
+  <div class="table-scroll"><table class="dash-table ab-slots"><thead><tr><th>What</th><th>Date</th><th>Time</th><th>Venue</th><th>Places</th><th>Program</th><th></th></tr></thead>
+    <tbody id="pt-slots"></tbody></table></div>
+  <button type="button" class="role-btn secondary small-btn" id="pt-slot-add">Add a time</button>
+
   <h3 class="ab-h3">Live chat with an admission officer</h3>
   <label class="check-row"><input type="checkbox" id="pt-live-on" /> Visitors can talk to an officer during these hours (you reply in the Live chat tab)</label>
   <div class="form-grid three-col"><div class="form-field two-span"><span class="field-label">Days</span><div class="ab-days" id="pt-live-days"></div></div>
@@ -154,6 +166,20 @@
 
   <p class="dash-alert error" id="pt-error" hidden></p>
   <div class="form-actions sticky-actions"><button type="button" class="role-btn" id="pt-save">Save the admission portal</button></div>
+</section>
+
+<section class="panel dash-panel" data-tab-panel="merit" hidden>
+  <h2>Entry tests and interviews</h2>
+  <p class="panel-hint">Who booked each time. Type scores (like 65/100 or 65%) or results and save: each applicant is emailed their result.</p>
+  <div class="ab-exam"><ul class="ab-list" id="mt-slots"></ul>
+    <div id="mt-people" hidden><h3 id="mt-slot-title"></h3>
+      <div class="table-scroll"><table class="dash-table"><thead><tr><th>Roll no</th><th>Name</th><th>Program</th><th id="mt-col">Score</th></tr></thead><tbody id="mt-rows"></tbody></table></div>
+      <div class="form-actions"><button type="button" class="role-btn" id="mt-save">Save results</button></div></div></div>
+  <p class="empty-state" id="mt-empty" hidden>No test or interview times yet. Add them under Admission portal → Entry tests and interviews.</p>
+
+  <h2 class="ab-h3">Merit lists</h2>
+  <div class="ab-filters"><select id="ml-program" class="select-input" aria-label="Program"></select></div>
+  <div id="ml-body"></div>
 </section>
 
 <section class="panel dash-panel" data-tab-panel="visits" hidden>
@@ -293,4 +319,5 @@
 {% block extra_scripts %}
 <script src="/static/js/admission-bot-admin.js"></script>
 <script src="/static/js/admission-portal-admin.js"></script>
+<script src="/static/js/admission-merit-admin.js"></script>
 {% endblock %}

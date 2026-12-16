@@ -246,6 +246,13 @@ async def knowledge(db: AsyncSession, s: BotSettings) -> engine.Knowledge:
         else:
             at = next((n + 1 for n, f in enumerate(fields) if f.type == "phone"), len(fields))
             fields.insert(at, engine.Field("email", "Email", "Your email address? We'll send your receipt and every update there.", "email", "required"))
+        # merit lists need both marks, as numbers
+        keys = {f.key for f in fields}
+        at = next((n + 1 for n, f in enumerate(fields) if f.key in ("marks", "qualification")), len(fields))
+        for key, label, prompt in (("inter", "FSc / Inter marks", "Your FSc / Inter (or A-level) marks, like 870/1100. Not out yet? Send your Part-1 marks, like 470/550."),
+                                   ("matric", "Matric marks", "Your Matric (or O-level) marks, like 950/1100?")):
+            if key not in keys:
+                fields.insert(at, engine.Field(key, label, prompt, "marks", "required"))
     return engine.Knowledge(
         institute=_institute(), greeting=s.greeting,
         items=tuple(engine.Item(str(i.id), i.kind, i.title, ans, str((i.extra or {}).get("url") or ""))
@@ -321,14 +328,17 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
         conv.source = campaign(s, src)
     state = dict(conv.state or {})
     if fresh:
-        state = engine.start(k).state
+        keep = {kk: state[kk] for kk in ("draft", "verified_email", "salt", "preset", "name", "marks", "merit", "reminded") if state.get(kk)} \
+            if state.get("mode") in ("apply", "confirm", "verify") or state.get("draft") else {}
+        state = engine.start(k, keep).state                   # an application started earlier is kept: "Continue my application"
         conv.live = "" if conv.live != "ENDED" else conv.live
     if action is not None:
         if shot:
             state["shot"] = shot
         turn = engine.respond(k, state, action=action)
     elif text is None and choice is None:
-        turn = engine.start(k, {"name": state.get("name")})
+        turn = engine.start(k, {kk: state[kk] for kk in ("name", "draft", "verified_email", "salt", "preset", "marks", "merit", "reminded", "app")
+                                if state.get(kk)})
     elif fresh and choice is not None and not text:
         turn = engine.start(k)                        # an old button from a chat that has since restarted
     else:
@@ -352,7 +362,8 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
             app = BotApplication(ref=ref, name=str(d.get("name", ""))[:150], phone=str(d.get("phone", ""))[:30], program=str(d.get("program", ""))[:200],
                                  answers=dict(d.get("answers") or {}), channel=channel, status="NEW", notes="", conversation_id=conv.id,
                                  email=str(d.get("email", ""))[:254], email_verified=bool(d.get("email")), cnic=str(d.get("cnic", ""))[:20],
-                                 source=conv.source or "", fee_due=fee, payment_status="DUE" if fee > 0 else "NONE", merit=dict(d.get("merit") or {}))
+                                 source=conv.source or "", fee_due=fee, payment_status="DUE" if fee > 0 else "NONE", merit=dict(d.get("merit") or {}),
+                                 matric_pct=_pct((d.get("answers") or {}).get("matric")), inter_pct=_pct((d.get("answers") or {}).get("inter")))
             db.add(app)
             await db.flush()
             if app.email:
@@ -392,7 +403,8 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
                                        [engine.Option("Send the code again", {"t": "st_resend"}), engine.MENU], input="" if err else "code")]
                 st["mode"] = "st_code" if not err else None
         elif e.kind == "status_show":
-            found = await db.get(BotApplication, uuid.UUID(st["st_app"])) if st.get("st_app") else None
+            sid_ = st.get("st_app") or (st.get("app") or {}).get("id")
+            found = await db.get(BotApplication, uuid.UUID(sid_)) if sid_ else None
             if found is None:
                 msgs = [engine._menu(k, st)]
             else:
@@ -410,6 +422,21 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
         elif e.kind == "visit":
             v = await applicant.save_visit(db, conv, e.data)
             alerts.append(("visit", {"name": v.name, "phone": v.phone, "program": str(e.data.get("label") or "")}))
+        elif e.kind == "quota" and (st.get("app") or {}).get("id"):
+            a = await db.get(BotApplication, uuid.UUID(st["app"]["id"]))
+            if a:
+                a.quota = str(e.data.get("v") or "")[:30]
+        elif e.kind == "book_slot" and (st.get("app") or {}).get("id"):
+            a = await db.get(BotApplication, uuid.UUID(st["app"]["id"]))
+            said = await applicant.book_slot(db, a, applicant.setup_of(s), str(e.data.get("id"))) if a else "Please open your application again."
+            opts = [engine.Option("Download my roll number slip (PDF)", {"t": "link"}, url=applicant.slip_url(a))] if a and a.roll_no else []
+            msgs = [engine.Message(said, opts + [engine.Option("Check my application", {"t": "status_again"}), engine.MENU])]
+        elif e.kind == "offer_answer" and (st.get("app") or {}).get("id"):
+            from app.admission_bot import merit as merit_lists
+
+            a = await db.get(BotApplication, uuid.UUID(st["app"]["id"]))
+            said = await merit_lists.answer(db, a, bool(e.data.get("accept"))) if a else "Please open your application again."
+            msgs = [engine.Message(said, [engine.MENU])]
         elif e.kind == "live_start":
             conv.live, conv.live_at = "WAITING", now
             alerts.append(("live", {"name": str(e.data.get("name") or ""), "phone": "", "program": ""}))
@@ -447,6 +474,12 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
 
                 logging.getLogger(__name__).exception("admission bot: could not alert the team about a new %s", kind)
     return {"session": token, "live": True, "messages": out, "chat": {"mode": st.get("mode"), "live": conv.live}}
+
+
+def _pct(v) -> float | None:
+    from app.admission_bot import portal as P
+
+    return P.marks(str(v)) if v else None
 
 
 def _masked(e: str) -> str:

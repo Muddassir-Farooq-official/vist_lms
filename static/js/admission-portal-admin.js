@@ -45,12 +45,15 @@
   }
   function ruleRow(p, r) {
     const on = !!r;
-    r = r || { min_matric: 0, min_inter: 0, w_matric: 10, w_inter: 90, w_test: 0, subjects: "", fee: null };
+    r = r || { min_matric: 0, min_inter: 0, w_matric: 10, w_inter: 90, w_test: 0, subjects: "", fee: null, seats: 0, quotas: [] };
+    const quotas = (r.quotas || []).map(function (q) { return q.name + ":" + q.seats; }).join(", ");
     const n = function (k, max) { return '<input class="text-input small-num" type="number" min="0" max="' + (max || 100) + '" step="any" data-k="' + k + '" value="' + esc(String(r[k] == null ? "" : r[k])) + '" aria-label="' + k + '">'; };
     return '<tr data-p="' + esc(p.id) + '"><td><label class="check-row"><input type="checkbox" data-k="on"' + (on ? " checked" : "") + "> " + esc(p.label) + "</label></td>" +
       "<td>" + n("min_matric") + "</td><td>" + n("min_inter") + "</td><td>" + n("w_matric") + "</td><td>" + n("w_inter") + "</td><td>" + n("w_test") + "</td>" +
       '<td><input class="text-input" data-k="subjects" maxlength="120" placeholder="e.g. Pre-Medical" value="' + esc(r.subjects || "") + '"></td>' +
-      '<td><input class="text-input small-num" type="number" min="0" step="1" data-k="fee" placeholder="default" value="' + esc(r.fee == null ? "" : String(r.fee)) + '"></td></tr>';
+      '<td><input class="text-input small-num" type="number" min="0" step="1" data-k="fee" placeholder="default" value="' + esc(r.fee == null ? "" : String(r.fee)) + '"></td>' +
+      '<td><input class="text-input small-num" type="number" min="0" step="1" data-k="seats" value="' + esc(String(r.seats || 0)) + '" aria-label="Seats"></td>' +
+      '<td><input class="text-input" data-k="quotas" maxlength="200" placeholder="Sports:4, Disabled:3" value="' + esc(quotas) + '" aria-label="Quota seats"></td></tr>';
   }
   function readRules() {
     const out = {};
@@ -58,8 +61,13 @@
       if (!tr.querySelector('[data-k="on"]').checked) return;
       const v = function (k) { const x = tr.querySelector('[data-k="' + k + '"]').value.trim(); return x === "" ? 0 : Number(x); };
       const fee = tr.querySelector('[data-k="fee"]').value.trim();
+      const quotas = tr.querySelector('[data-k="quotas"]').value.split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean).map(function (x) {
+        const m = x.match(/^(.{2,40}?)\s*[:=]\s*(\d+)$/);
+        if (!m) throw new Error("Write quota seats like Sports:4, Disabled:3.");
+        return { key: m[1].toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "q$1").slice(0, 30) || "quota", name: m[1].trim(), seats: +m[2] };
+      });
       out[tr.getAttribute("data-p")] = { min_matric: v("min_matric"), min_inter: v("min_inter"), w_matric: v("w_matric"), w_inter: v("w_inter"),
-        w_test: v("w_test"), subjects: tr.querySelector('[data-k="subjects"]').value.trim(), fee: fee === "" ? null : Number(fee) };
+        w_test: v("w_test"), subjects: tr.querySelector('[data-k="subjects"]').value.trim(), fee: fee === "" ? null : Number(fee), seats: v("seats"), quotas: quotas };
     });
     return out;
   }
@@ -69,6 +77,32 @@
       return m ? [Number(m[1]), Number(m[2])] : null;
     });
   }
+
+  function slotRow(x) {
+    const progs = (data && data.programs) || [];
+    return '<tr data-slot="' + esc(x.id) + '"><td><select class="select-input small-select" data-k="kind"><option value="test"' + (x.kind === "test" ? " selected" : "") +
+      '>Entry test</option><option value="interview"' + (x.kind === "interview" ? " selected" : "") + ">Interview</option></select></td>" +
+      '<td><input class="text-input" type="date" data-k="day" value="' + esc(x.day || "") + '"></td>' +
+      '<td><input class="text-input" type="time" data-k="time" value="' + esc(x.time || "10:00") + '"></td>' +
+      '<td><input class="text-input" data-k="venue" maxlength="120" placeholder="Main hall" value="' + esc(x.venue || "") + '"></td>' +
+      '<td><input class="text-input small-num" type="number" min="1" data-k="capacity" value="' + esc(String(x.capacity || 50)) + '"></td>' +
+      '<td><select class="select-input small-select" data-k="program"><option value="">All programs</option>' + progs.map(function (p) {
+        return '<option value="' + esc(p.id) + '"' + ((x.programs || [])[0] === p.id ? " selected" : "") + ">" + esc(p.label) + "</option>"; }).join("") + "</select></td>" +
+      '<td><button type="button" class="link-btn danger" data-slot-remove>Remove</button></td></tr>';
+  }
+  function readSlots() {
+    return Array.prototype.map.call($("pt-slots").querySelectorAll("tr[data-slot]"), function (tr) {
+      const g = function (k) { return tr.querySelector('[data-k="' + k + '"]').value.trim(); };
+      if (!g("day")) throw new Error("Each test or interview time needs a date.");
+      return { id: tr.getAttribute("data-slot"), kind: g("kind"), day: g("day"), time: g("time") || "10:00", venue: g("venue"), capacity: +g("capacity") || 1,
+        programs: g("program") ? [g("program")] : [] };
+    });
+  }
+  $("pt-slot-add").addEventListener("click", function () {
+    const id = "s" + Date.now().toString(36).slice(-6) + Math.floor(Math.random() * 90 + 10);
+    $("pt-slots").insertAdjacentHTML("beforeend", slotRow({ id: id, kind: "test", day: "", time: "10:00", venue: "", capacity: 50, programs: [] }));
+  });
+  $("pt-slots").addEventListener("click", function (e) { const b = e.target.closest("[data-slot-remove]"); if (b) b.closest("tr").remove(); });
 
   async function loadPortal() {
     const r = await VA.fetchJson(API + "/portal");
@@ -92,6 +126,8 @@
     $("pt-vis-on").checked = !!p.visits.on; days("pt-vis-days", p.visits.days || []); $("pt-vis-times").value = (p.visits.times || []).join(", ");
     $("pt-vis-per").value = p.visits.per_slot; $("pt-vis-ahead").value = p.visits.ahead;
     $("cp-embed").value = data.embed;
+    $("pt-tests-on").checked = !!(p.tests && p.tests.on); $("pt-roll").value = (p.tests && p.tests.roll_prefix) || ""; $("pt-offer-days").value = p.offer_days || 3;
+    $("pt-slots").innerHTML = ((p.tests && p.tests.slots) || []).map(slotRow).join("");
     drawCampaignStats();
   }
   $("pt-docs").addEventListener("click", function (e) {
@@ -118,7 +154,8 @@
       documents: readDocs(),
       live: { on: $("pt-live-on").checked, days: daysOf("pt-live-days"), from: $("pt-live-from").value || "09:00", to: $("pt-live-to").value || "16:00" },
       visits: { on: $("pt-vis-on").checked, days: daysOf("pt-vis-days"), times: times, per_slot: num("pt-vis-per") || 1, ahead: num("pt-vis-ahead") || 14 },
-      campaigns: (data && data.portal.campaigns) || []
+      campaigns: (data && data.portal.campaigns) || [],
+      tests: { on: $("pt-tests-on").checked, roll_prefix: $("pt-roll").value.trim(), slots: readSlots() }, offer_days: num("pt-offer-days") || 3
     }, extra || {});
   }
   async function savePortal(extra, okText) {
@@ -146,8 +183,18 @@
     if (a.merit && a.merit.aggregate != null) facts.push("<dt>Merit (from the chat)</dt><dd>" + esc(String(a.merit.aggregate)) + "% for " + esc(a.merit.program || "") +
       (a.merit.test == null ? " (no entry test yet)" : "") + "</dd>");
     if (a.source) facts.push("<dt>Campaign</dt><dd>" + esc(a.source) + "</dd>");
+    if (a.roll_no) facts.push("<dt>Roll number</dt><dd><b>" + esc(a.roll_no) + '</b> · <a target="_blank" rel="noopener" href="' + esc(a.slip) + '">slip</a></dd>');
+    if (a.test.slot) facts.push("<dt>Entry test</dt><dd>" + (a.test.absent ? "Absent" : a.test.score != null ? esc(String(a.test.score)) + "%" : "Booked, no result yet") + "</dd>");
+    if (a.interview.slot) facts.push("<dt>Interview</dt><dd>" + esc({ PASS: "Passed", FAIL: "Not passed", ABSENT: "Absent" }[a.interview.result] || "Booked, no result yet") + "</dd>");
+    if (a.offer) facts.push("<dt>Merit list</dt><dd>List " + a.offer.list + ", position " + a.offer.position + (a.offer.quota ? " (" + esc(a.offer.quota) + " quota)" : " (open merit)") +
+      " · " + esc({ OFFERED: "seat offered until " + a.offer.accept_by, ACCEPTED: "seat accepted", DECLINED: "declined", EXPIRED: "offer ended" }[a.offer.status] || a.offer.status) + "</dd>");
     let html = facts.length ? '<dl class="ab-answers">' + facts.join("") + "</dl>" : "";
     html += '<p><a class="role-btn secondary small-btn" target="_blank" rel="noopener" href="' + esc(a.receipt) + '">Open the receipt (PDF)</a></p>';
+    html += '<div class="form-grid three-col ab-facts"><div class="form-field"><label for="af-matric">Matric %</label><input id="af-matric" class="text-input" type="number" step="any" min="0" max="100" value="' +
+      esc(a.matric_pct == null ? "" : String(a.matric_pct)) + '"></div><div class="form-field"><label for="af-inter">Inter %</label><input id="af-inter" class="text-input" type="number" step="any" min="0" max="100" value="' +
+      esc(a.inter_pct == null ? "" : String(a.inter_pct)) + '"></div><div class="form-field"><label for="af-quota">Seat</label><input id="af-quota" class="text-input" maxlength="30" placeholder="open merit" value="' +
+      esc(a.quota || "") + '"></div></div><p><button type="button" class="role-btn secondary small-btn" id="af-save" data-id="' + esc(a.id) + '">Save marks and seat</button> ' +
+      '<small class="cc-meta">Correct these from the result cards; merit lists use them. Seat: the quota name (e.g. sports), empty for open merit.</small></p>';
     if (a.documents.length) {
       html += '<h3 class="ab-h3">Documents</h3><ul class="ab-list">' + a.documents.map(function (d) {
         const st = d.status === "ACCEPTED" ? pill("Accepted", "ok") : d.status === "REJECTED" ? pill("Not accepted", "bad") : pill("To check", "info");
@@ -177,6 +224,13 @@
   }
   document.addEventListener("ab:app-open", function (e) { drawApp(e.detail.id); });
   $("ab-app-portal").addEventListener("click", async function (e) {
+    const f = e.target.closest("#af-save");
+    if (f) {
+      const n = function (id) { const v = $(id).value.trim(); return v === "" ? null : +v; };
+      const r = await VA.fetchJson(API + "/applications/" + f.getAttribute("data-id") + "/facts", json("PATCH",
+        { matric_pct: n("af-matric"), inter_pct: n("af-inter"), quota: $("af-quota").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_") }));
+      return VA.toast(r.ok ? "Saved." : msg(r, "Could not save."), r.ok ? undefined : "error");
+    }
     const b = e.target.closest("[data-doc],[data-pay]"); if (!b) return;
     const isDoc = b.hasAttribute("data-doc"), to = b.getAttribute("data-to");
     let note = "";

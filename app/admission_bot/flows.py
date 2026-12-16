@@ -22,7 +22,7 @@ from app.admission_bot.engine import MENU, Effect, Knowledge, Message, Option, _
 CODE_MINUTES = 15
 CODE_TRIES = 5
 MODES = {"m_prog", "m_matric", "m_inter", "m_test", "c_prog", "c_marks", "c_hafiz", "c_family", "verify", "docs", "pay_method", "pay_txn",
-         "pay_shot", "st_ref", "st_code", "v_day", "v_time", "v_name", "v_phone", "v_email", "v_confirm", "live"}
+         "pay_shot", "st_ref", "st_code", "v_day", "v_time", "v_name", "v_phone", "v_email", "v_confirm", "live", "quota", "book"}
 TEXT_MODES = {"m_matric", "m_inter", "m_test", "c_marks", "verify", "pay_txn", "st_ref", "st_code", "v_name", "v_phone", "v_email", "live"}
 _ACK = ("Sure!", "Of course!", "Happy to help!", "Great.")
 
@@ -43,6 +43,7 @@ class Portal:
     live_open: bool = False
     hours: str = ""
     now: float = 0.0
+    exam_slots: tuple[dict, ...] = ()     # tests and interviews: {id, kind: test|interview, label, left, programs: [ids]}
 
 
 def portal(k: Knowledge) -> Portal | None:
@@ -255,12 +256,22 @@ def verify(k: Knowledge, st: dict, typed: str) -> tuple[bool, str]:
 
 
 def after_submit(k: Knowledge, st: dict, program: str) -> tuple[list[Message], dict]:
-    """The application was saved ({ref}); now the documents, then the fee."""
+    """The application was saved ({ref}); now a quota seat (when the program has any), the documents, then the fee."""
     p = portal(k)
-    need = [key for key, _, _ in p.docs]
     app = {"prog": program, "fee": _fee_of(p, program)}
     head = (f"Thank you{_name(st)}! Your application has been received.\nReference number: {{ref}}\n"
             "We've emailed you a copy. Please keep the reference number.\n\n")
+    quotas = (_rule(p, program) or {}).get("quotas") or []
+    if quotas:
+        opts = [Option(q.get("name") or q["key"], {"t": "quota", "v": q["key"]}) for q in quotas if q.get("key")]
+        return [Message(head + "Are you applying for a reserved (quota) seat? You'll need to show proof to the admissions office.",
+                        opts + [Option("No, open merit", {"t": "quota", "v": ""})])], {"app": app, "mode": "quota"}
+    return after_quota(k, st, app, head)
+
+
+def after_quota(k: Knowledge, st: dict, app: dict, head: str = "") -> tuple[list[Message], dict]:
+    p = portal(k)
+    need = [key for key, _, _ in p.docs]
     if need:
         m, upd = doc_ask(k, {**st, "need": need, "app": app}, 0, head + "Next, please upload your documents (a photo or PDF, up to 5 MB each).\n\n")
         return m, {**upd, "app": app, "need": need}
@@ -370,6 +381,39 @@ def handle(k: Knowledge, st: dict, action: dict | None, t: str) -> tuple[list[Me
             return [Message(why, [Option("Send the code again", {"t": "resend"}), Option("Change the email", {"t": "change_email"}), _stop()], input="code")], \
                 {"vc": st.get("vc")}, []
         return None                                   # the engine carries on with the form (email confirmed)
+
+    # ---- quota seat (right after applying)
+    if at == "quota" and mode == "quota":
+        app = st.get("app") or {}
+        m, upd = after_quota(k, st, app, "Noted. " if a.get("v") else "Open merit it is. ")
+        return m, upd, [Effect("quota", {"v": str(a.get("v") or "")})]
+
+    # ---- entry test and interview: pick a slot (after the fee is confirmed)
+    if at == "p_book":
+        kind = a.get("v") or "test"
+        pid = next((r.get("pid") for name, r in p.rules if name == (st.get("app") or {}).get("prog")), None)
+        free = [x for x in p.exam_slots if x["kind"] == kind and x["left"] > 0 and (not x.get("programs") or str(pid) in [str(i) for i in x["programs"]])]
+        what = "entry test" if kind == "test" else "interview"
+        if not free:
+            return [Message(f"There are no {what} slots free right now. We'll email you when new ones open, or contact the admissions office.", [MENU])], \
+                {"mode": None}, []
+        return [Message(f"Choose a time for your {what}:", [Option(x["label"] + (f" ({x['left']} left)" if x["left"] <= 5 else ""), {"t": "book", "v": x["id"]})
+                                                            for x in free[:12]] + [MENU])], {"mode": "book"}, []
+    if at == "book":
+        return [], {"mode": None}, [Effect("book_slot", {"id": str(a.get("v") or "")})]
+
+    # ---- a seat offered on a merit list
+    if at == "offer":
+        prog = (st.get("app") or {}).get("prog") or "the program"
+        if a.get("v") == "accept":
+            return [Message(f"Accept your seat in {prog}? This confirms your admission.", [Option("Yes, accept my seat", {"t": "offer_yes"}),
+                                                                                           Option("Not yet", {"t": "menu"})])], {"mode": None}, []
+        return [Message(f"Decline your seat in {prog}? The seat will go to the next applicant, and this can't be undone.",
+                        [Option("Yes, decline the seat", {"t": "offer_no"}), Option("No, keep it", {"t": "menu"})])], {"mode": None}, []
+    if at == "status_again" and (st.get("st_app") or (st.get("app") or {}).get("id")):
+        return [], {"mode": None}, [Effect("status_show", {})]
+    if at in ("offer_yes", "offer_no"):
+        return [], {"mode": None}, [Effect("offer_answer", {"accept": at == "offer_yes"})]
 
     # ---- documents and payment
     if at == "doc_skip" and mode == "docs":

@@ -68,6 +68,13 @@ async def send_due(session: AsyncSession, *, time_budget: float = 20) -> dict:
     from app.notifications.family import fee_reminders, parent_weekly
 
     await fee_reminders(session)                                         # from 9 AM, once a day; never raises
+    try:
+        from app.admission_bot import reminders as admission_reminders
+
+        async with session.begin_nested():
+            await admission_reminders.run(session)                       # every 30 minutes: reminder emails, seat offers that ran out
+    except Exception as exc:  # noqa: BLE001 - never stops sending
+        logger.warning("admission_bot_round_failed", error=str(exc)[:300])
     await parent_weekly(session)                                         # Mondays from 9 AM; never raises
     from app.school.daily import homework_digest
 

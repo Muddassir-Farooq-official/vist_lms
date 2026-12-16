@@ -127,3 +127,20 @@ async def receipt(ref: str, k: str = Query(..., max_length=64), db=Depends(get_d
     pdf = await receipt_pdf.build(db, app)
     return Response(content=pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{app.ref}.pdf"',
                                                                         "Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+
+
+
+@public_router.get("/slip/{ref}.pdf")
+async def roll_slip(ref: str, k: str = Query(..., max_length=64), db=Depends(get_db)) -> Response:
+    """The applicant's roll number slip (same key as the receipt)."""
+    import hmac as _hmac
+
+    from app.admission_bot import applicant, receipt as receipt_pdf
+    from app.core.exceptions import ResourceNotFoundError
+
+    app = await applicant.find(db, ref.upper()[:30])
+    if app is None or not app.roll_no or not _hmac.compare_digest(applicant.receipt_key(app.id), k):
+        raise ResourceNotFoundError("Slip not found.")
+    pdf = await receipt_pdf.build_slip(db, app)
+    return Response(content=pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{app.roll_no}.pdf"',
+                                                                        "Cache-Control": "no-store", "X-Robots-Tag": "noindex"})

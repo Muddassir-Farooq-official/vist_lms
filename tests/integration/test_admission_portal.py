@@ -140,13 +140,17 @@ async def test_apply_with_email_code_documents_payment_receipt_and_status(app_cl
     r = await say(app_client, sid, text="000000")
     assert "isn't right" in r["messages"][0]["text"] and "4 tries left" in r["messages"][0]["text"]
     r = await say(app_client, sid, text=CODES[-1][1])
-    assert r["messages"][0]["text"].startswith("Email confirmed ✓")
+    assert r["messages"][0]["text"].startswith("Email confirmed ✓") and "Matric" in r["messages"][0]["text"]   # merit lists need both marks
+    assert r["messages"][0]["input"] == "marks"
+    r = await say(app_client, sid, text="950/1100")
+    r = await say(app_client, sid, text="801/1100")
     text = r["messages"][0]["text"]
     assert "Hamza Tariq" in text and "0345-1234567" in text and "35202-1234567-1" in text and "hamza.tariq@gmail.com" in text
     r = await say(app_client, sid, choice=pick(r, "submit"))
     m = r["messages"][0]
     app = (await db_session.execute(select(BotApplication))).scalar_one()
     assert app.ref in m["text"] and app.email_verified and app.fee_due == 2000 and app.payment_status == "DUE" and app.source == ""
+    assert (app.matric_pct, app.inter_pct) == (86.36, 72.82)                         # saved as numbers for merit lists
     assert m["upload"]["kind"] == "photo"
     assert (await db_session.execute(select(EmailOutbox).where(EmailOutbox.to_email == "hamza.tariq@gmail.com"))).scalars().first().subject.startswith(
         f"Application received: {app.ref}")

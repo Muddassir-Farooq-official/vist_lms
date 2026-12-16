@@ -240,6 +240,23 @@ These are under **Settings → More tools** (and the menu's search), not in the 
 - **Documents** to upload, **live chat hours**, and **campus visit** days, times and places.
 
 The menu gains Check eligibility and merit, Fee calculator and scholarships, Check my application, Book a campus visit and Talk to an admission officer. In **Applications**, open an application to view its documents and payment screenshot. **Accept** a document, or choose **Not accepted** and say why. Mark the fee **Paid** or **Not paid**, giving a reason when it is not paid. The applicant is emailed each time, and when you change the application's status. **Visits** lists bookings. **Live chat** shows who is waiting: reply there, and end the chat when done. **Campaigns & website** gives each advert its own link and QR code with its numbers, and the line of code that puts the chat on your own website.
+
+**Entry tests, interviews and merit lists.** Under **Admission portal**:
+
+- Give each program its **seats** and **quota seats** (for example Sports:4, Disabled:3). Open merit gets the rest.
+- Under **Entry tests and interviews**, switch them on and add the test and interview times, each with a date, venue and number of places.
+
+Once an applicant's processing fee is confirmed, they book a test time in the chat ("Check my application"). They get a roll number and a roll number slip.
+
+On **Tests & merit**:
+
+1. Open a time, type the scores (65/100 or 65%) or mark absent, and **Save results**. Each applicant is emailed their result.
+2. After their test, applicants book an interview the same way; mark each interview **Passed** or **Not passed**.
+3. Choose a program under **Merit lists** to see its seats and who isn't on the list yet and why, then check the next list.
+4. Set the date to accept by and **Publish**. Those selected are emailed and accept or decline in the chat; accepting makes them Admitted.
+5. When the date has passed, publish the next list. It fills only the seats that were declined or not accepted in time.
+
+Quota seats nobody qualifies for go to open merit. Reminder emails go by themselves: 1 and 3 days after applying (unpaid fee or missing documents), to anyone who stopped halfway through the form, and 3 days before and on the last date.
 - **Activity log**: everything done in the system: who, what, when and from where.
 - **Settings** (in the menu): institute details, look, rules and your own account, and the **More tools** above.
 - **Data checker** (in the menu): finds gaps and mistakes in the records, each with **Fix…** to open the right page: students without a CNIC, mobile or parent's mobile, numbers that are not mobile numbers, students without a program or semester, the same name and date of birth on two students; staff without a CNIC, mobile, salary or login, and teachers with no subject; subjects without a teacher, students enrolled in nothing, open terms without dates, affiliated students without a Reg No; active students with no fee, and payments larger than the charges. It only reads; nothing is changed.
