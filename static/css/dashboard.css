@@ -3989,6 +3989,7 @@ form + .dt-scroll, .form-grid + .dt-scroll, .inline-form + .dt-scroll, .toolbar 
 .st-row-label { font-weight: 600; font-size: .98rem; color: var(--text-primary); }
 .st-row-text small { color: var(--text-muted); font-size: .86rem; line-height: 1.45; }
 .st-row-text .st-default { font-size: .8rem; }
+.st-row-text .st-locked { display: block; font-size: .8rem; font-weight: 700; color: var(--blue-700, #1d4ed8); margin-top: 2px; }
 .st-changed { display: inline-block; width: fit-content; font-size: .72rem; font-weight: 700; color: #92400e; background: #fef3c7; padding: 2px 8px; border-radius: 999px; }
 .st-row-ctl { flex: 0 1 300px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
 .st-reset { border: 0; background: none; color: var(--blue-600, #1d4ed8); font: inherit; font-size: .85rem; cursor: pointer; text-decoration: underline; padding: 6px 2px; }

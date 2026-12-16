@@ -171,6 +171,15 @@ from app.school.service import school_mode  # noqa: E402
 templates.env.filters["portal_nav"] = portal_nav
 templates.env.filters["nav_sections"] = nav_sections
 templates.env.globals["school_mode"] = school_mode
+
+
+def _product_name() -> str:
+    from app import edition
+
+    return edition.cached().get("product") or ""
+
+
+templates.env.globals["product_name"] = _product_name          # the edition's product name (owner console), "" when not set
 from app import designs as _designs  # noqa: E402 - the owner console's design switch
 
 templates.env.globals["menu_new"] = lambda: _designs.known("menu")   # new menu (icon rail + phone + button) or classic

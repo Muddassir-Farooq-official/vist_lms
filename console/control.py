@@ -104,6 +104,30 @@ async def set_design(db: DB, inst: dict, key: str, value: str) -> dict:
     return out
 
 
+EDITIONS = {"university": "University", "school": "School & College"}
+
+
+def product_names(db: DB) -> dict:
+    """The product name of each edition (owner console → Plans → Products), shown on the institutes' pages."""
+    names = db.get("product_names", {}) or {}
+    return {k: str(names.get(k) or "") for k in EDITIONS}
+
+
+async def edition(inst: dict) -> dict:
+    return await service.call(inst, "GET", "/internal/console/edition")
+
+
+async def set_edition(db: DB, inst: dict, kind: str) -> dict:
+    """Which product this institute runs. Sends the edition's product name with it."""
+    out = await service.call(inst, "PUT", "/internal/console/edition", {"kind": kind, "product": product_names(db)[kind]})
+    db.log("edition.changed", EDITIONS[kind], inst["id"])
+    try:
+        await service.refresh(db, inst)
+    except Exception:  # noqa: BLE001 - the next round shows it anyway
+        pass
+    return out
+
+
 async def remove_message(db: DB, inst: dict, message_id: str) -> dict:
     out = await service.call(inst, "DELETE", f"/internal/console/messages/{message_id}")
     db.log("message.removed", message_id, inst["id"])
