@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.4.7",
+    "date": "2026-12-16",
+    "title": "Admissions chat: application tracker, WhatsApp button and a photo check",
+    "summary": "Applicants now see where their application is up to as a simple timeline, can continue on your WhatsApp with their reference already typed, and are warned before sending a dark or blurry document photo.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "After applying, and in Check my application, the chat shows where the application is up to as a timeline: Application sent → Documents → Processing fee → Entry test → Interview → Merit list → Admitted. Each step says what is left (for example “2 still to send” or “being checked”); steps your institute doesn't use are left out."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "Continue on WhatsApp: a button under the tracker, and in the chat's ⋮ menu, opens your institute's WhatsApp with the applicant's name and reference already typed."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Admission bot → Set-up & look → WhatsApp number. Leave it empty for no WhatsApp button."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "Before a document photo is sent, the chat checks it. If it looks too dark or blurry it says so, with Take it again and Send anyway. PDFs and clear photos go straight through."
+      }
+    ]
+  },
+  {
     "version": "2.4.6",
     "date": "2026-12-16",
     "title": "Admissions chat: Easy mode for parents, and a shorter menu",
