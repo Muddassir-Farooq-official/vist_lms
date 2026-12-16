@@ -136,14 +136,21 @@ def _connect(cfg: EmailConfig) -> smtplib.SMTP:
             s.starttls(context=ctx)
             s.ehlo()
     if cfg.username:
-        s.login(cfg.username, cfg.password or "")
+        try:
+            s.login(cfg.username, cfg.password or "")
+        except smtplib.SMTPServerDisconnected as exc:
+            # Gmail refuses a wrong password (or a normal one, where an App Password is needed) and hangs up; Python then
+            # tries the next sign-in method on the closed line and reports only "Connection unexpectedly closed".
+            raise smtplib.SMTPAuthenticationError(535, b"The mail server ended the connection while signing in") from exc
     return s
 
 
 def plain_error(exc: Exception) -> str:
     """A reason an administrator can act on."""
     if isinstance(exc, smtplib.SMTPAuthenticationError):
-        return "The username or password was refused by the mail server. For Gmail use an App Password, not your normal password."
+        return ("The mail server refused the username or password. For Gmail: the username is the full Gmail address, and the password "
+                "must be a 16-letter App Password (Google account → Security → App passwords, with 2-Step Verification on), not the "
+                "normal Gmail password.")
     if isinstance(exc, smtplib.SMTPRecipientsRefused):
         return "The mail server refused the recipient address."
     if isinstance(exc, smtplib.SMTPSenderRefused):
