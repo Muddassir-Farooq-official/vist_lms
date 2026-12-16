@@ -8,9 +8,18 @@
 <div id="abc" class="abc abc-mode-{{ mode }} abc-theme-{{ bot.theme if bot.theme in ('classic', 'whatsapp', 'minimal', 'dark') else 'classic' }} abc-view-{{ bot.view or 'whatsapp' }}"
      data-mode="{{ mode }}" data-channel="{{ 'link' if mode == 'page' else 'web' }}" data-accent="{{ look.accent or '' }}" data-view="{{ bot.view or 'whatsapp' }}"{% if embed %} data-embed="1"{% endif %}>
   {% if mode == "launcher" %}
-  <button type="button" class="abc-launcher" aria-expanded="false" aria-controls="abc-panel">
-    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>
-    <span class="abc-launcher-text">{{ look.launcher_text or "Questions about admission?" }}</span>
+  <div class="abc-greet" hidden>
+    <button type="button" class="abc-greet-open">
+      <span class="abc-greet-who">{{ name }}</span>
+      <span class="abc-greet-text">{{ look.launcher_text or "Questions about admission?" }} Chat with us.</span>
+    </button>
+    <button type="button" class="abc-greet-x" aria-label="Hide this message">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <button type="button" class="abc-launcher" aria-expanded="false" aria-controls="abc-panel" aria-label="{{ look.launcher_text or 'Questions about admission?' }} Open the admissions chat" title="Admissions chat">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.2A9.8 9.8 0 0 0 3.6 17l-1.3 4.6a.5.5 0 0 0 .6.6l4.8-1.3A9.8 9.8 0 1 0 12 2.2Zm-4 8.6a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm4 0a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm4 0a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Z"/></svg>
+    <span class="abc-badge" aria-hidden="true">1</span>
   </button>
   {% endif %}
   <section id="abc-panel" class="abc-panel" aria-label="{{ name }}"{% if mode == "launcher" %} role="dialog" hidden{% endif %}>

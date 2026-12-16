@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.4.4",
+    "date": "2026-12-16",
+    "title": "Admissions chat: a round chat button",
+    "summary": "The admissions chat now opens from a round chat button in the corner, like a WhatsApp chat button, with a short greeting after a few seconds.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "On the sign-in page the admissions chat opens from a round chat button in the bottom corner, with a red “1” until it has been opened. After a few seconds a small greeting appears above it (Admission bot → Set-up & look → “Greeting next to the chat button”); tap it to open the chat or × to hide it."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "The chat code for your own website shows the same round button and greeting. Optional settings in the code: data-label (greeting), data-colour, and data-side=\"left\" to put it on the left."
+      }
+    ]
+  },
+  {
     "version": "2.4.3",
     "date": "2026-12-16",
     "title": "Admissions chat: a WhatsApp-style look with a one-sheet form",
