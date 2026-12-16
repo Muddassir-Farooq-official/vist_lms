@@ -17,8 +17,8 @@ from sqlalchemy import func, select
 from app.admission_bot import applicant, service
 from app.admission_bot import portal as P
 from app.admission_bot.admin_router import MANAGE, _audit, _when, router
-from app.admission_bot.models import (VISIT_STATUSES, BotApplication, BotConversation, BotDocument, BotFormField, BotMessage, BotPayment,
-                                      BotVisit)
+from app.admission_bot.models import (VISIT_STATUSES, BotApplication, BotConversation, BotDocument, BotFormField, BotMeritList, BotMessage,
+                                      BotOffer, BotPayment, BotVisit)
 from app.auth.schemas import CurrentUser
 from app.core.database import get_db
 from app.core.exceptions import ResourceNotFoundError as NotFoundError, ValidationAppError
@@ -44,6 +44,12 @@ class AccountsIn(BaseModel):
     bank: BankIn = BankIn()
 
 
+class QuotaIn(BaseModel):
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]{0,29}$")
+    name: str = Field(min_length=2, max_length=40)
+    seats: int = Field(default=0, ge=0, le=5000)
+
+
 class RuleIn(BaseModel):
     min_matric: float = Field(default=0, ge=0, le=100)
     min_inter: float = Field(default=0, ge=0, le=100)
@@ -52,6 +58,24 @@ class RuleIn(BaseModel):
     w_test: float = Field(default=0, ge=0, le=100)
     subjects: str = Field(default="", max_length=120)
     fee: int | None = Field(default=None, ge=0, le=10_000_000)
+    seats: int = Field(default=0, ge=0, le=10_000)
+    quotas: list[QuotaIn] = Field(default_factory=list, max_length=10)
+
+
+class SlotIn(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9]{2,20}$")
+    kind: Literal["test", "interview"] = "test"
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str = Field(pattern=HM)
+    venue: str = Field(default="", max_length=120)
+    capacity: int = Field(default=50, ge=1, le=5000)
+    programs: list[str] = Field(default_factory=list, max_length=100)
+
+
+class TestsIn(BaseModel):
+    on: bool = False
+    roll_prefix: str = Field(default="", max_length=10, pattern=r"^[A-Za-z0-9-]*$")
+    slots: list[SlotIn] = Field(default_factory=list, max_length=200)
 
 
 class ScholarshipsIn(BaseModel):
@@ -103,6 +127,8 @@ class PortalIn(BaseModel):
     live: LiveIn = LiveIn()
     visits: VisitsIn = VisitsIn()
     campaigns: list[CampaignIn] = Field(default_factory=list, max_length=30)
+    tests: TestsIn = TestsIn()
+    offer_days: int = Field(default=3, ge=1, le=30)
 
 
 def _public(path: str) -> str:
@@ -148,6 +174,12 @@ async def put_portal(body: PortalIn, db=Depends(get_db), user: CurrentUser = Dep
     for pid, r in data["programs"].items():
         if r["w_matric"] + r["w_inter"] + r["w_test"] not in (0, 100):
             raise ValidationAppError("For each program, the Matric, Inter and test weights must add up to 100%.")
+        if sum(q["seats"] for q in r["quotas"]) > r["seats"]:
+            raise ValidationAppError("A program's quota seats can't be more than its seats.")
+        if len({q["key"] for q in r["quotas"]}) != len(r["quotas"]):
+            raise ValidationAppError("Two quotas of a program have the same name.")
+    if len({x["id"] for x in data["tests"]["slots"]}) != len(data["tests"]["slots"]):
+        raise ValidationAppError("Two test slots have the same id.")
     s.admission = data
     s.updated_by = user.id
     added = await service.ensure_portal_items(db) if body.on else 0
@@ -168,6 +200,9 @@ async def application_detail(app_id: uuid.UUID, db=Depends(get_db), user: Curren
     return {"id": str(a.id), "ref": a.ref, "name": a.name, "email": a.email, "email_verified": a.email_verified, "cnic": a.cnic, "phone": a.phone,
             "program": a.program, "status": a.status, "notes": a.notes, "source": a.source, "fee_due": a.fee_due, "payment_status": a.payment_status,
             "merit": a.merit, "receipt": applicant.receipt_url(a), "created_at": _when(a.created_at),
+            "matric_pct": a.matric_pct, "inter_pct": a.inter_pct, "quota": a.quota, "roll_no": a.roll_no, "slip": applicant.slip_url(a) if a.roll_no else "",
+            "test": {"slot": a.test_slot, "score": a.test_score, "absent": a.test_absent}, "interview": {"slot": a.interview_slot, "result": a.interview_result},
+            "offer": await _offer_out(db, a),
             "answers": [{"label": labels.get(k, k.replace("_", " ").capitalize()), "value": v} for k, v in (a.answers or {}).items()],
             "documents": [{"id": str(d.id), "kind": d.kind, "label": d.label, "filename": d.filename, "type": d.content_type, "size": d.size,
                            "status": d.status, "note": d.note, "created_at": _when(d.created_at),
@@ -374,3 +409,149 @@ async def campaign_qr(slug: str, db=Depends(get_db), user: CurrentUser = Depends
     buf = io.BytesIO()
     segno.make(_public(f"/admissions-chat?src={slug}"), error="m").save(buf, kind="png", scale=12, border=2)
     return Response(content=buf.getvalue(), media_type="image/png", headers={"Content-Disposition": f'attachment; filename="admissions-qr-{slug}.png"'})
+
+
+
+async def _offer_out(db, a: BotApplication) -> dict | None:
+    from app.admission_bot import merit
+
+    got = await merit.current_offer(db, a)
+    if not got:
+        return None
+    o, ml = got
+    return {"list": ml.number, "position": o.position, "quota": o.quota, "status": o.status, "aggregate": o.aggregate, "accept_by": ml.accept_by.isoformat()}
+
+
+class AppFactsIn(BaseModel):
+    quota: str | None = Field(default=None, max_length=30)
+    matric_pct: float | None = Field(default=None, ge=0, le=100)
+    inter_pct: float | None = Field(default=None, ge=0, le=100)
+
+
+@router.patch("/applications/{app_id}/facts")
+async def application_facts(app_id: uuid.UUID, body: AppFactsIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    """The office corrects what merit lists use: the quota (after checking proof) and the marks (from the result cards)."""
+    a = await db.get(BotApplication, app_id)
+    if a is None:
+        raise NotFoundError("That application no longer exists.")
+    for k in ("quota", "matric_pct", "inter_pct"):
+        v = getattr(body, k)
+        if v is not None:
+            setattr(a, k, v.strip() if isinstance(v, str) else v)
+    await db.flush()
+    await _audit(db, user, "application_facts", a.id, body.model_dump(exclude_none=True))
+    return {"id": str(a.id), "quota": a.quota, "matric_pct": a.matric_pct, "inter_pct": a.inter_pct}
+
+
+# ------------------------------------------------------------------ entry tests and interviews
+@router.get("/exams")
+async def exams(db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    s = await service.get_settings(db)
+    su = applicant.setup_of(s)
+    slots = (su.get("tests") or {}).get("slots") or []
+    out = []
+    for x in sorted(slots, key=lambda x: (x.get("day", ""), x.get("time", ""))):
+        col = BotApplication.test_slot if x.get("kind") == "test" else BotApplication.interview_slot
+        rows = (await db.execute(select(BotApplication).where(col == x["id"]).order_by(BotApplication.roll_no))).scalars().all()
+        out.append({**x, "label": P.slot_label(x), "booked": len(rows),
+                    "people": [{"id": str(a.id), "ref": a.ref, "roll_no": a.roll_no, "name": a.name, "program": a.program,
+                                "score": a.test_score, "absent": a.test_absent, "result": a.interview_result} for a in rows]})
+    return {"on": bool((su.get("tests") or {}).get("on")), "slots": out}
+
+
+class ResultIn(BaseModel):
+    id: uuid.UUID
+    kind: Literal["test", "interview"]
+    score: str | None = Field(default=None, max_length=20)          # "65/100", "65%" or "65"; empty clears it
+    absent: bool = False
+    result: Literal["", "PASS", "FAIL", "ABSENT"] = ""
+
+
+class ResultsIn(BaseModel):
+    results: list[ResultIn] = Field(max_length=2000)
+
+
+@router.put("/exams/results")
+async def exam_results(body: ResultsIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    """Test scores (as a percentage) and interview results; each applicant whose result changed is emailed."""
+    changed = 0
+    for r in body.results:
+        a = await db.get(BotApplication, r.id)
+        if a is None:
+            continue
+        if r.kind == "test":
+            score = None if r.absent or not (r.score or "").strip() else P.marks(r.score or "")
+            if (r.score or "").strip() and not r.absent and score is None:
+                raise ValidationAppError(f"{a.roll_no or a.ref}: write the score like 65/100 or 65%.")
+            if (a.test_score, a.test_absent) == (score, r.absent):
+                continue
+            a.test_score, a.test_absent = score, r.absent
+            if score is not None or r.absent:
+                await applicant.mail_result(db, a, "test")
+        else:
+            if a.interview_result == r.result:
+                continue
+            a.interview_result = r.result
+            if r.result:
+                await applicant.mail_result(db, a, "interview")
+        changed += 1
+    await db.flush()
+    await _audit(db, user, "exam_results", None, {"changed": changed})
+    return {"changed": changed}
+
+
+# ------------------------------------------------------------------ merit lists
+@router.get("/merit")
+async def merit_view(program: str = Query("", max_length=200), db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    from app.admission_bot import merit
+
+    s = await service.get_settings(db)
+    progs = await merit.programs(db, s)
+    out: dict = {"programs": list(progs), "program": program, "offer_days": applicant.setup_of(s).get("offer_days", 3)}
+    if program not in progs:
+        return out
+    st = await merit.standing(db, s, program)
+    nxt = merit.next_list(st)
+    r = st["rule"]
+    lists = (await db.execute(select(BotMeritList).where(BotMeritList.program == program).order_by(BotMeritList.number))).scalars().all()
+    listed = []
+    for ml in lists:
+        rows = (await db.execute(select(BotOffer, BotApplication).join(BotApplication, BotApplication.id == BotOffer.application_id)
+                                 .where(BotOffer.list_id == ml.id).order_by(BotOffer.position))).all()
+        listed.append({"id": str(ml.id), "number": ml.number, "accept_by": ml.accept_by.isoformat(), "published": _when(ml.created_at),
+                       "counts": {k: sum(1 for o, _ in rows if o.status == k) for k in ("OFFERED", "ACCEPTED", "DECLINED", "EXPIRED")},
+                       "offers": [{"position": o.position, "ref": a.ref, "roll_no": a.roll_no, "name": a.name, "quota": o.quota,
+                                   "aggregate": o.aggregate, "status": o.status} for o, a in rows]})
+    why: dict[str, int] = {}
+    for _a, reason in st["waiting"]:
+        why[reason] = why.get(reason, 0) + 1
+    out.update(plan=st["plan"], taken=st["taken"], quotas=st["quotas"], lists=listed, waiting=why,
+               next=[{"position": n + 1, "ref": a.ref, "roll_no": a.roll_no, "name": a.name, "quota": q, "aggregate": round(merit.aggregate(r, a), 2),
+                      "matric": a.matric_pct, "inter": a.inter_pct, "test": a.test_score} for n, (a, q) in enumerate(nxt)],
+               candidates=len(st["candidates"]))
+    return out
+
+
+class PublishIn(BaseModel):
+    program: str = Field(min_length=1, max_length=200)
+    accept_by: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+@router.post("/merit")
+async def merit_publish(body: PublishIn, db=Depends(get_db), user: CurrentUser = Depends(MANAGE)) -> dict:
+    from datetime import date
+
+    from app.admission_bot import merit
+    from app.core.clock import institute_now
+
+    s = await service.get_settings(db)
+    by = date.fromisoformat(body.accept_by)
+    if by < institute_now().date():
+        raise ValidationAppError("The last date to accept a seat can't be in the past.")
+    try:
+        ml = await merit.publish(db, s, body.program, by, user.id)
+    except ValueError as exc:
+        raise ValidationAppError(str(exc)) from exc
+    n = (await db.execute(select(func.count()).select_from(BotOffer).where(BotOffer.list_id == ml.id))).scalar()
+    await _audit(db, user, "merit_list_published", ml.id, {"program": body.program, "number": ml.number, "offers": n})
+    return {"id": str(ml.id), "number": ml.number, "offers": n}

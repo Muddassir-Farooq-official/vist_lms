@@ -166,3 +166,103 @@ async def build(db: AsyncSession, app: BotApplication) -> bytes:
     c.showPage()
     c.save()
     return buf.getvalue()
+
+
+async def build_slip(db: AsyncSession, app: BotApplication) -> bytes:
+    """The roll number slip: photo, roll number, the applicant, the program, the test and interview times and places."""
+    from app.core import brand
+    from app.core.storage import get_file_path
+
+    from app.admission_bot.service import get_settings
+
+    su = applicant.setup_of(await get_settings(db))
+    slots = {x["id"]: x for x in (su.get("tests") or {}).get("slots") or []}
+    docs = (await db.execute(select(BotDocument).where(BotDocument.application_id == app.id))).scalars().all()
+    buf = io.BytesIO()
+    w, h = A4
+    c = canvas.Canvas(buf, pagesize=A4)
+    c.setTitle(f"Roll number slip {app.roll_no}")
+    x, right = 18 * mm, w - 18 * mm
+    y = brand.draw_header(c, x=x, y_top=h - 14 * mm, width=right - x, compact=False, logo_h=16 * mm) - 4 * mm
+    c.setFillColor(BLUE)
+    c.setFont("Helvetica-Bold", 14)
+    c.drawString(x, y, "ROLL NUMBER SLIP: ENTRY TEST / INTERVIEW")
+    top = y - 5 * mm
+    c.setStrokeColor(LINE)
+    c.line(x, top, right, top)
+    pw, ph = 35 * mm, 45 * mm
+    px, py = right - pw, top - 4 * mm - ph
+    c.rect(px, py, pw, ph)
+    photo = applicant.first_doc_photo(list(docs))
+    path = get_file_path(photo.storage_key) if photo else None
+    if path:
+        try:
+            img = ImageReader(str(path))
+            iw, ih = img.getSize()
+            sc = min(pw / iw, ph / ih)
+            c.drawImage(img, px + (pw - iw * sc) / 2, py + (ph - ih * sc) / 2, iw * sc, ih * sc, mask="auto")
+        except Exception:  # noqa: BLE001
+            path = None
+    if not path:
+        c.setFont("Helvetica", 8)
+        c.setFillColor(MUTED)
+        c.drawCentredString(px + pw / 2, py + ph / 2, "Paste photo")
+    y = top - 12 * mm
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 9)
+    c.drawString(x, y, "Roll number")
+    c.setFillColor(INK)
+    c.setFont("Helvetica-Bold", 26)
+    c.drawString(x, y - 10 * mm, app.roll_no or "—")
+    y -= 20 * mm
+
+    def row(label: str, value: str, bold: bool = False) -> None:
+        nonlocal y
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica", 8.5)
+        c.drawString(x, y, label)
+        c.setFillColor(INK)
+        c.setFont("Helvetica-Bold" if bold else "Helvetica", 10.5)
+        c.drawString(x + 42 * mm, y, (value or "—")[:70])
+        y -= 7 * mm
+
+    row("Name", app.name, True)
+    row("Father / guardian", str((app.answers or {}).get("guardian", "")))
+    row("CNIC / B-form", app.cnic or str((app.answers or {}).get("cnic", "")))
+    row("Program", app.program, True)
+    row("Application", app.ref)
+    y = min(y, py - 6 * mm)
+    for kind, sid in (("Entry test", app.test_slot), ("Interview", app.interview_slot)):
+        if sid in slots:
+            y -= 2 * mm
+            c.setFillColor(BLUE)
+            c.setFont("Helvetica-Bold", 11)
+            c.drawString(x, y, kind)
+            c.setStrokeColor(LINE)
+            c.line(x, y - 2 * mm, right, y - 2 * mm)
+            y -= 8 * mm
+            row("Date and time", P.slot_label({**slots[sid], "venue": ""}), True)
+            row("Venue", slots[sid].get("venue") or "The admissions office will tell you")
+    y -= 4 * mm
+    c.setFillColor(INK)
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(x, y, "Please note")
+    c.setFont("Helvetica", 9.5)
+    for line in ("• Bring this slip and your original CNIC / B-form. Without them you may not be allowed in.",
+                 "• Arrive 30 minutes before the time. Mobile phones and calculators are not allowed in the test hall.",
+                 "• Bring a blue or black pen, and your result cards for the interview."):
+        y -= 6 * mm
+        c.drawString(x, y, line)
+    url = applicant.slip_url(app, absolute=True)
+    qs = 28 * mm
+    qr = QrCodeWidget(url)
+    b = qr.getBounds()
+    d = Drawing(qs, qs, transform=[qs / (b[2] - b[0]), 0, 0, qs / (b[3] - b[1]), 0, 0])
+    d.add(qr)
+    renderPDF.draw(d, c, right - qs, 16 * mm)
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 8)
+    c.drawString(x, 20 * mm, "Scan the QR code to check this slip is genuine and current.")
+    c.showPage()
+    c.save()
+    return buf.getvalue()

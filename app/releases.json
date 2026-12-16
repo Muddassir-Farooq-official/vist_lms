@@ -1,5 +1,38 @@
 [
   {
+    "version": "2.4.0",
+    "date": "2026-12-16",
+    "title": "Admission bot: entry tests, interviews, merit lists and reminders",
+    "summary": "Applicants book their entry test and interview in the chat and get a roll number slip; the office enters results and publishes merit lists with quota seats; selected applicants accept their seat in the chat; reminder emails bring back those who stopped halfway.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "Once the processing fee is confirmed, “Check my application” offers “Book my entry test”: the applicant picks a free time, gets a roll number, and downloads a roll number slip (photo, roll number, date, time, venue, QR code). After the test result, they book the interview the same way. Each booking and result is emailed."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "Applicants on a merit list see it in “Check my application” (list, seat, position, last date) and tap “Accept my seat” or “Decline the seat”. Accepting confirms the admission. They are emailed when selected, when they answer, and if the offer runs out."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Admission bot → Tests & merit: who booked each test and interview time, with boxes for scores (65/100 or 65%), absent, and interview passed / not passed. Merit lists per program: seats (open merit and quotas such as Sports or Disabled; quota seats nobody qualifies for go back to open merit), who isn't on the list yet and why, the next list in merit order (Matric, Inter, test and aggregate), and Publish, which emails the offers. A 2nd or 3rd list fills only the seats declined or not accepted in time. Seats, quotas, test and interview times, roll number prefix and days to accept are set under Admission portal."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "Reminder emails: 1 and 3 days after applying while the fee is unpaid or documents are missing (one email naming everything still to do), to anyone who started the form and stopped (they tap “Continue my application” to carry on), and 3 days before and on the last date. Each goes once."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "While the admission portal is on, the application asks for Matric and FSc / Inter marks (already filled in if the merit checker was used), and someone applying for a program with quotas is asked whether they're applying on a quota seat. The office can correct the marks and seat on the application."
+      }
+    ]
+  },
+  {
     "version": "2.3.9",
     "date": "2026-12-16",
     "title": "Admission bot: a complete admission portal in the chat",

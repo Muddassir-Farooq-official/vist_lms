@@ -198,7 +198,7 @@ def _answer(k: Knowledge, it: Item, state: dict) -> tuple[list[Message], dict]:
             return [_fee_card(k, 0, state)], {}
         return [_fee_pick(k, state)], {}
     if it.kind == "apply":
-        return _start_apply(k, state)
+        return _start_apply(k, state, _known_marks(k, state))
     if it.kind == "callback":
         return [Message("Sure, someone from the admissions office will call you. What's your name?", [Option("Cancel", {"t": "menu"})])], {"mode": "cb_name"}
     if it.kind == "ai":
@@ -283,6 +283,15 @@ def _start_apply(k: Knowledge, state: dict, preset: dict | None = None) -> tuple
     left = len(fs) - len(draft)
     intro = f"Wonderful{_name(state)}! I'll take your application in {left} quick questions. You can go back or stop at any time.\n\n"
     return [_ask(k, step, state, intro)], {"mode": "apply", "step": step, "draft": draft, "preset": list(draft)}
+
+
+def _known_marks(k: Knowledge, st: dict) -> dict:
+    """Marks typed in the merit checker, so the form doesn't ask them again."""
+    if k.portal is None:
+        return {}
+    keys = {f.key for f in active_fields(k)}
+    marks = st.get("marks") or {}
+    return {key: f"{marks[key]}%" for key in ("matric", "inter") if key in keys and marks.get(key) is not None}
 
 
 def _skip_preset(fs: list[Field], draft: dict, step: int, preset: list | None = None) -> int:
@@ -406,6 +415,8 @@ def match(k: Knowledge, text: str) -> Item | None:
 def start(k: Knowledge, state: dict | None = None) -> Turn:
     st = {"turn": 0, **(state or {})}
     msg = _menu(k, st)
+    if st.get("draft") and _by_kind(k, "apply"):                 # an application started earlier: carry on where it stopped
+        msg.options.insert(0, Option("Continue my application", {"t": "resume"}))
     st.update(mode=None, options=[o.action for o in msg.options], labels=[o.label for o in msg.options])
     return Turn([msg], st)
 
@@ -457,10 +468,19 @@ def respond(k: Knowledge, state: dict | None, text: str | None = None, choice: i
         fs = active_fields(k)
         i = next((n for n, f in enumerate(fs) if f.type == "email"), 0)
         msgs, upd = [_ask(k, i, st, "Sure. ")], {"mode": "apply", "step": i}
+    elif (action or {}).get("t") == "resume":
+        fs = active_fields(k)
+        draft = dict(st.get("draft") or {})
+        i = next((n for n, f in enumerate(fs) if not draft.get(f.key) and f.rule == "required"), len(fs))
+        if i >= len(fs):
+            msgs, upd = [_summary(k, draft)], {"mode": "confirm"}
+        else:
+            msgs, upd = [_ask(k, i, st, "Welcome back! Let's carry on. ")], {"mode": "apply", "step": i}
     elif (action or {}).get("t") == "apply_for":
         fs = active_fields(k)
         pf = next((f for f in fs if f.type == "program"), None)
-        msgs, upd = _start_apply(k, st, {pf.key: str(action.get("v"))} if pf and action.get("v") in k.programs else None)
+        preset = {pf.key: str(action.get("v"))} if pf and action.get("v") in k.programs else {}
+        msgs, upd = _start_apply(k, st, {**_known_marks(k, st), **preset})
     elif action is not None:
         msgs, upd, effects = _act(k, st, action)
     elif mode == "apply":
@@ -541,7 +561,7 @@ def _act(k: Knowledge, st: dict, a: dict) -> tuple[list[Message], dict, list[Eff
     if t == "fees_pick":
         return [_fee_pick(k, st, "Sure. Which program?")], {"mode": None}, []
     if t == "apply":
-        msgs, upd = _start_apply(k, st)
+        msgs, upd = _start_apply(k, st, _known_marks(k, st))
         return msgs, upd, []
     if t == "val":
         msgs, upd = _apply_value(k, st, str(a.get("v", "")))

@@ -4926,6 +4926,14 @@ button.att-cal-day { cursor: pointer; }
 .ab-inline-form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; } .ab-inline-form .text-input { flex: 1 1 240px; }
 .text-input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82rem; }
 .sticky-actions { position: sticky; bottom: 0; background: var(--surface); padding: 12px 0; border-top: 1px solid var(--border); }
+.ab-exam { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 800px) { .ab-exam { grid-template-columns: 1fr; } }
+.ab-merit-top { display: flex; gap: 32px; flex-wrap: wrap; } .ab-h3.flat { border-top: 0; padding-top: 0; margin-top: 8px; }
+.ab-plain { margin: 0; padding-left: 18px; line-height: 1.7; }
+.ab-list-details { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.ab-list-details summary { cursor: pointer; }
+.check-row.inline { display: inline-flex; margin-left: 8px; }
+.ab-slots .text-input, .ab-slots .select-input { min-width: 0; }
 .ab-where { margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--surface-alt); border: 1px solid var(--border); }
 .ab-where-line { margin: 0 0 6px; font-size: 14px; }
 .ab-where-line.is-on { color: var(--success); font-weight: 600; }

@@ -37,8 +37,12 @@ DEFAULTS: dict = {
     "live": {"on": False, "days": [0, 1, 2, 3, 4, 5], "from": "09:00", "to": "16:00"},
     "visits": {"on": False, "days": [0, 1, 2, 3, 4, 5], "times": ["10:00", "12:00"], "per_slot": 5, "ahead": 14},
     "campaigns": [],
+    # entry tests and interviews: slots applicants pick in the chat once their fee is confirmed
+    "tests": {"on": False, "roll_prefix": "", "slots": []},     # slot: {id, kind: test|interview, day, time, venue, capacity, programs: [ids] or []}
+    "offer_days": 3,                                           # days to accept a seat from a merit list
 }
-RULE_DEFAULT = {"min_matric": 0, "min_inter": 0, "w_matric": 0, "w_inter": 100, "w_test": 0, "subjects": "", "fee": None}
+RULE_DEFAULT = {"min_matric": 0, "min_inter": 0, "w_matric": 0, "w_inter": 100, "w_test": 0, "subjects": "", "fee": None,
+                "seats": 0, "quotas": []}                      # quota: {key, name, seats}; open merit = seats - every quota
 UPLOAD_TYPES = {"image/jpeg", "image/png", "application/pdf"}
 UPLOAD_MAX = 5 * 1024 * 1024
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -49,7 +53,7 @@ def setup(raw: dict | None) -> dict:
     out = copy.deepcopy(DEFAULTS)
     raw = raw or {}
     for k, v in raw.items():
-        if k in ("accounts", "scholarships", "live", "visits") and isinstance(v, dict):
+        if k in ("accounts", "scholarships", "live", "visits", "tests") and isinstance(v, dict):
             for kk, vv in v.items():
                 if k == "accounts" and isinstance(vv, dict):
                     out[k].setdefault(kk, {}).update(vv)
@@ -279,3 +283,38 @@ def deadline_text(s: dict, today: date) -> tuple[str, int | None]:
 
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{1,38}")
+
+
+# ------------------------------------------------------------------ tests, interviews, seats
+def slot_label(slot: dict) -> str:
+    try:
+        d = date.fromisoformat(slot["day"]).strftime("%a %d %b %Y")
+    except (KeyError, ValueError):
+        d = slot.get("day", "")
+    return f"{d}, {nice_time(slot.get('time', ''))}" + (f", {slot['venue']}" if slot.get("venue") else "")
+
+
+def slots_for(s: dict, kind: str, program_id: str | None) -> list[dict]:
+    """The test (or interview) slots a program's applicants may pick: those for every program, or naming this one."""
+    t = s.get("tests") or {}
+    if not t.get("on"):
+        return []
+    return [x for x in t.get("slots") or [] if x.get("kind") == kind and (not x.get("programs") or str(program_id) in [str(p) for p in x["programs"]])]
+
+
+def needs_test(s: dict, program_id: str | None) -> bool:
+    return bool(slots_for(s, "test", program_id))
+
+
+def needs_interview(s: dict, program_id: str | None) -> bool:
+    return bool(slots_for(s, "interview", program_id))
+
+
+def seat_plan(r: dict) -> dict[str, int]:
+    """{"": open merit seats, quota key: seats}. Open merit is what the quotas leave."""
+    quotas = {q["key"]: max(0, int(q.get("seats") or 0)) for q in r.get("quotas") or [] if q.get("key")}
+    return {"": max(0, int(r.get("seats") or 0) - sum(quotas.values())), **quotas}
+
+
+def quota_names(r: dict) -> dict[str, str]:
+    return {q["key"]: q.get("name") or q["key"] for q in r.get("quotas") or [] if q.get("key")}

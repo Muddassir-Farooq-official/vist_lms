@@ -66,7 +66,7 @@ async def build(db: AsyncSession, s: BotSettings, progs: list, fee_programs: tup
     for p in progs:
         raw = (su.get("programs") or {}).get(str(p.id))
         if raw is not None:
-            rules.append((_program_label(p), {**P.rule(su, str(p.id)), "fee": P.fee_for(su, str(p.id))}))
+            rules.append((_program_label(p), {**P.rule(su, str(p.id)), "fee": P.fee_for(su, str(p.id)), "pid": str(p.id)}))
     fee_items = tuple((pf.program, tuple(pf.amounts)) for pf in fee_programs if getattr(pf, "amounts", ()))
     now = institute_now()
     today = now.date()
@@ -76,12 +76,26 @@ async def build(db: AsyncSession, s: BotSettings, progs: list, fee_programs: tup
                                  .group_by(BotVisit.day, BotVisit.time))).all()
         booked = {(d, t): n for d, t, n in rows}
     dl, left = P.deadline_text(su, today)
+    exam = []
+    if (su.get("tests") or {}).get("on"):
+        used = {}
+        for col in (BotApplication.test_slot, BotApplication.interview_slot):
+            for sid, n in (await db.execute(select(col, func.count()).where(col != "").group_by(col))).all():
+                used[sid] = used.get(sid, 0) + n
+        for x in (su["tests"].get("slots") or []):
+            try:
+                if date.fromisoformat(x["day"]) < today:
+                    continue
+            except (KeyError, ValueError):
+                continue
+            exam.append({"id": x["id"], "kind": x.get("kind", "test"), "label": P.slot_label(x), "programs": x.get("programs") or [],
+                         "left": max(0, int(x.get("capacity") or 0) - used.get(x["id"], 0))})
     return flows.Portal(rules=tuple(rules), default_fee=P.fee_for(su, None),
                         docs=tuple((d["key"], d["label"], bool(d.get("required"))) for d in su.get("documents") or [] if d.get("key")),
                         accounts=_accounts(su), scholarships=su.get("scholarships") or {}, fee_items=fee_items, deadline=dl, days_left=left,
                         slots=tuple(P.visit_slots(su.get("visits") or {}, today, booked, now=now)),
                         live_on=bool((su.get("live") or {}).get("on")), live_open=P.live_open(su.get("live") or {}, now),
-                        hours=P.hours_text(su.get("live") or {}), now=time.time())
+                        hours=P.hours_text(su.get("live") or {}), now=time.time(), exam_slots=tuple(exam))
 
 
 # ------------------------------------------------------------------ receipt link (no sign-in: a key only the applicant gets)
@@ -247,12 +261,136 @@ async def status_card(db: AsyncSession, app: BotApplication, su: dict) -> tuple[
                 mark = "accepted ✓" if got.status == "ACCEPTED" else "received"
             lines.append(f"• {d['label']}: {mark}")
     opts: list[tuple[str, dict, str]] = []
+    # entry test, interview, merit list
+    from app.admission_bot import merit
+
+    pid = await program_id(db, app.program)
+    slots = {x["id"]: x for x in (su.get("tests") or {}).get("slots") or []}
+    fee_ok = not app.fee_due or app.payment_status == "PAID"
+    exam_lines = []
+    if P.needs_test(su, pid):
+        if app.test_slot in slots:
+            res = "absent" if app.test_absent else (f"result {P.pct(app.test_score)}" if app.test_score is not None else "result not out yet")
+            exam_lines.append(f"Entry test: {P.slot_label(slots[app.test_slot])} ({res})")
+        elif fee_ok and app.status not in ("WITHDRAWN", "NOT_ADMITTED"):
+            exam_lines.append("Entry test: choose your time below")
+            opts.append(("Book my entry test", {"t": "p_book", "v": "test"}, ""))
+        else:
+            exam_lines.append("Entry test: you can book it once your fee is confirmed")
+    if P.needs_interview(su, pid):
+        test_done = not P.needs_test(su, pid) or (app.test_score is not None and not app.test_absent)
+        if app.interview_slot in slots:
+            res = {"PASS": "passed ✓", "FAIL": "not passed", "ABSENT": "absent"}.get(app.interview_result, "result not out yet")
+            exam_lines.append(f"Interview: {P.slot_label(slots[app.interview_slot])} ({res})")
+        elif fee_ok and test_done and app.status not in ("WITHDRAWN", "NOT_ADMITTED"):
+            exam_lines.append("Interview: choose your time below")
+            opts.append(("Book my interview", {"t": "p_book", "v": "interview"}, ""))
+        else:
+            exam_lines.append("Interview: after your entry test result")
+    if exam_lines:
+        lines[4:4] = exam_lines
+    if app.roll_no:
+        lines.insert(4, f"Roll number: {app.roll_no}")
+        opts.append(("Download my roll number slip (PDF)", {"t": "link"}, slip_url(app)))
+    got = await merit.current_offer(db, app)
+    if got:
+        o, ml = got
+        on = "open merit" if not o.quota else f"{o.quota} quota"
+        if o.status == "OFFERED":
+            lines[4:4] = [f"🎉 You're on merit list {ml.number} ({on}, position {o.position}). Please accept your seat by "
+                          f"{ml.accept_by.strftime('%d %B %Y')}.", ""]
+            opts[0:0] = [("Accept my seat", {"t": "offer", "v": "accept"}, ""), ("Decline the seat", {"t": "offer", "v": "decline"}, "")]
+        elif o.status == "ACCEPTED":
+            lines.insert(4, f"Seat accepted on merit list {ml.number} ✓")
+        elif o.status == "EXPIRED":
+            lines.insert(4, f"Your seat offer on merit list {ml.number} ended on {ml.accept_by.strftime('%d %B %Y')}.")
     if need:
         opts.append(("Upload documents", {"t": "p_docs"}, ""))
     if app.fee_due and app.payment_status in ("DUE", "REJECTED"):
         opts.append(("Pay the processing fee", {"t": "p_pay"}, ""))
     opts.append(("Download my application receipt (PDF)", {"t": "link"}, receipt_url(app)))
     return "\n".join(lines), opts, need
+
+
+async def program_id(db: AsyncSession, label: str) -> str | None:
+    from app.admission_bot import service
+
+    s = await service.get_settings(db)
+    for p in await service.program_rows(db, s):
+        if service._program_label(p) == label:
+            return str(p.id)
+    return None
+
+
+def slip_url(app: BotApplication, *, absolute: bool = False) -> str:
+    path = f"/api/v1/admission-bot/slip/{app.ref}.pdf?k={receipt_key(app.id)}"
+    if absolute:
+        from app.core.config import settings
+
+        return (settings.public_url or "").rstrip("/") + path
+    return path
+
+
+async def book_slot(db: AsyncSession, app: BotApplication, su: dict, slot_id: str) -> str:
+    """Give the applicant this test or interview slot (if still free and theirs to take) and a roll number. Returns what to say."""
+    slots = {x["id"]: x for x in (su.get("tests") or {}).get("slots") or []}
+    x = slots.get(slot_id)
+    if x is None:
+        return "That time isn't available any more. Please choose another."
+    pid = await program_id(db, app.program)
+    if x.get("programs") and str(pid) not in [str(p) for p in x["programs"]]:
+        return "That time isn't for your program. Please choose another."
+    if app.fee_due and app.payment_status != "PAID":
+        return "You can book once your processing fee is confirmed."
+    kind = x.get("kind", "test")
+    col = BotApplication.test_slot if kind == "test" else BotApplication.interview_slot
+    taken = (await db.execute(select(func.count()).select_from(BotApplication).where(col == slot_id))).scalar() or 0
+    if taken >= int(x.get("capacity") or 0):
+        return "Sorry, that time just filled up. Please choose another."
+    if kind == "test":
+        if app.test_slot:
+            return "Your entry test is already booked."
+        app.test_slot = slot_id
+    else:
+        if app.interview_slot:
+            return "Your interview is already booked."
+        app.interview_slot = slot_id
+    if not app.roll_no:
+        app.roll_no = await next_roll(db, su)
+    await db.flush()
+    what = "entry test" if kind == "test" else "interview"
+    await email_queue(db, app.email, f"Your {what}: {P.slot_label(x)}",
+                      f"Dear {_first(app.name)},\n\nYour {what} for {app.program} is booked:\n\n{P.slot_label(x)}\nRoll number: {app.roll_no}\n\n"
+                      f"Download your roll number slip: {slip_url(app, absolute=True)}\n\nPlease bring the slip and your original CNIC / B-form, "
+                      "and arrive 30 minutes early.")
+    return (f"Booked ✓ Your {what}: {P.slot_label(x)}.\nRoll number: {app.roll_no}\n\nPlease bring your roll number slip and your original "
+            "CNIC / B-form, and arrive 30 minutes early. We've emailed you the slip too.")
+
+
+async def next_roll(db: AsyncSession, su: dict) -> str:
+    from app.core.clock import institute_now
+
+    prefix = ((su.get("tests") or {}).get("roll_prefix") or f"T{institute_now().strftime('%y')}-").upper()[:10]
+    n = (await db.execute(select(func.count()).select_from(BotApplication).where(BotApplication.roll_no.like(prefix + "%")))).scalar() or 0
+    while True:
+        n += 1
+        roll = f"{prefix}{n:04d}"
+        if not (await db.execute(select(BotApplication.id).where(BotApplication.roll_no == roll))).first():
+            return roll
+
+
+async def mail_result(db: AsyncSession, app: BotApplication, kind: str) -> None:
+    if kind == "test":
+        res = "You were marked absent." if app.test_absent else f"Your score: {P.pct(app.test_score)}."
+        title = "Entry test result"
+    else:
+        res = {"PASS": "You passed the interview. ✓", "FAIL": "Unfortunately you did not pass the interview.",
+               "ABSENT": "You were marked absent from the interview."}.get(app.interview_result, "")
+        title = "Interview result"
+    nxt = ""
+    if kind == "test" and not app.test_absent:
+        nxt = "\n\nIf your program has an interview, book it now: open the admissions chat, choose “Check my application” and type your reference number."
+    await email_queue(db, app.email, f"{title}: {app.ref}", f"Dear {_first(app.name)},\n\n{title} for {app.program}: {res}{nxt}")
 
 
 async def save_upload(db: AsyncSession, conv: BotConversation, kind: str, content: bytes, filename: str, content_type: str) -> dict:
