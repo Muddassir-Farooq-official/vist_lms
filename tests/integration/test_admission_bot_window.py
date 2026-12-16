@@ -80,3 +80,58 @@ async def test_the_admin_sees_where_the_bot_shows_and_which_answers_have_blanks(
     await app_client.put("/api/v1/admission-bot/admin/settings", json={"office_phone": "0992-383838"})
     titles = {b["title"]: b["blanks"] for b in (await app_client.get("/api/v1/admission-bot/admin/settings")).json()["blanks"]}
     assert titles["Contact and location"] == ["[map link]"]                            # the phone fills [phone]
+
+
+async def test_whatsapp_style_is_first_with_a_call_button_and_the_admin_can_choose_classic(app_client, db_session, admin_user):
+    from tests.integration.test_fees import _login_admin
+
+    await _live(db_session, show_on_signin=True, office_phone="0992-383838")
+    page = (await app_client.get("/")).text
+    assert 'data-view="whatsapp"' in page and "abc-view-whatsapp" in page
+    assert 'href="tel:0992383838"' in page and 'class="abc-file"' in page and 'capture="environment"' in page
+    assert 'aria-disabled="true"' in page and "abc-sheet" in page                      # attach and camera start locked
+    cfg = (await app_client.get("/api/v1/admission-bot/config")).json()
+    assert cfg["view"] == "whatsapp" and cfg["office_tel"] == "0992383838"
+    await _login_admin(app_client)
+    r = await app_client.put("/api/v1/admission-bot/admin/settings", json={"view": "classic"})
+    assert r.status_code == 200 and r.json()["view"] == "classic"
+    assert (await app_client.put("/api/v1/admission-bot/admin/settings", json={"view": "neon"})).status_code == 422
+    app_client.cookies.clear()
+    page = (await app_client.get("/")).text
+    assert 'data-view="classic"' in page
+
+
+async def test_no_office_phone_means_no_call_button(app_client, db_session):
+    await _live(db_session, show_on_signin=True, office_phone="")
+    assert "abc-call" not in (await app_client.get("/")).text
+
+
+async def test_the_whole_form_sent_from_the_sheet_saves_an_application(app_client, db_session):
+    from sqlalchemy import select
+
+    from app.admission_bot import service
+    from app.admission_bot.models import BotApplication, BotFormField
+
+    await _live(db_session)
+    await service.ensure_starters(db_session)
+    for f in (await db_session.execute(select(BotFormField))).scalars():       # just the name and phone
+        f.rule = "required" if f.key in ("name", "phone") else "off"
+    await db_session.flush()
+    sid = (await _say(app_client, None, forms=True))["session"]
+    r = await _say(app_client, sid, text="apply", forms=True)
+    form = r["messages"][-1]["form"]
+    assert form and [f["key"] for f in form["fields"]] == ["name", "phone"] and form["fields"][1]["type"] == "phone"
+    r = await _say(app_client, sid, form={"name": "Bilal", "phone": "123"}, forms=True)
+    bad = {f["key"]: f["error"] for f in r["messages"][-1]["form"]["fields"]}
+    assert bad["phone"] and not bad["name"]
+    r = await _say(app_client, sid, form={"name": "bilal ahmed", "phone": "03001234567"}, forms=True)
+    assert "Phone" in r["messages"][-1]["text"] and r["messages"][-1]["options"][0] == "Yes, submit my application"
+    r = await _say(app_client, sid, choice=1, forms=True)
+    a = (await db_session.execute(select(BotApplication))).scalar_one()
+    assert (a.name, a.phone) == ("Bilal Ahmed", "0300-1234567") and a.ref in r["messages"][0]["text"]
+
+
+async def test_a_form_too_big_is_refused(app_client, db_session):
+    await _live(db_session)
+    r = await app_client.post(CHAT, json={"form": {str(i): "x" for i in range(60)}})
+    assert r.status_code == 422

@@ -1,10 +1,12 @@
 {#- The admission bot's chat window. mode "launcher": a button in the corner of the sign-in page that opens it;
-    mode "page": the public link, the chat fills the page. bot = service.public_config(...). Script: /static/js/admission-chat.js -#}
+    mode "page": the public link, the chat fills the page. bot = service.public_config(...). Script: /static/js/admission-chat.js
+    Two styles: "whatsapp" (bubbles, reply buttons, the form opens as a sheet) and "classic" (the theme's colours). The admin
+    picks the first one (bot.view); visitors switch from the ⋮ menu and the choice stays on their device. -#}
 {% macro admission_chat(bot, mode, embed=False) -%}
 {%- set look = bot.look or {} -%}
 {%- set name = bot.bot_name or "Admissions assistant" -%}
-<div id="abc" class="abc abc-mode-{{ mode }} abc-theme-{{ bot.theme if bot.theme in ('classic', 'whatsapp', 'minimal', 'dark') else 'classic' }}"
-     data-mode="{{ mode }}" data-channel="{{ 'link' if mode == 'page' else 'web' }}" data-accent="{{ look.accent or '' }}"{% if embed %} data-embed="1"{% endif %}>
+<div id="abc" class="abc abc-mode-{{ mode }} abc-theme-{{ bot.theme if bot.theme in ('classic', 'whatsapp', 'minimal', 'dark') else 'classic' }} abc-view-{{ bot.view or 'whatsapp' }}"
+     data-mode="{{ mode }}" data-channel="{{ 'link' if mode == 'page' else 'web' }}" data-accent="{{ look.accent or '' }}" data-view="{{ bot.view or 'whatsapp' }}"{% if embed %} data-embed="1"{% endif %}>
   {% if mode == "launcher" %}
   <button type="button" class="abc-launcher" aria-expanded="false" aria-controls="abc-panel">
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>
@@ -14,10 +16,24 @@
   <section id="abc-panel" class="abc-panel" aria-label="{{ name }}"{% if mode == "launcher" %} role="dialog" hidden{% endif %}>
     <header class="abc-head">
       <span class="abc-avatar{% if brand.has_logo %} has-logo{% endif %}" aria-hidden="true">{% if brand.has_logo %}<img src="{{ brand.logo_url }}" alt="" />{% else %}{{ brand.initials }}{% endif %}</span>
-      <span class="abc-who"><strong>{{ name }}</strong><small><i class="abc-dot" aria-hidden="true"></i> {{ brand.short_name }} &middot; replies instantly</small></span>
-      <button type="button" class="abc-icon abc-restart" title="Start again" aria-label="Start again">
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-      </button>
+      <span class="abc-who"><strong>{{ name }}</strong><small><i class="abc-dot" aria-hidden="true"></i> <span class="abc-status">{{ brand.short_name }} &middot; replies instantly</span></small></span>
+      {% if bot.office_tel %}
+      <a class="abc-icon abc-call" href="tel:{{ bot.office_tel }}" title="Call the admissions office ({{ bot.office_phone }})" aria-label="Call the admissions office, {{ bot.office_phone }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>
+      </a>
+      {% endif %}
+      <div class="abc-menu-wrap">
+        <button type="button" class="abc-icon abc-menu-btn" title="More" aria-label="More options" aria-haspopup="menu" aria-expanded="false" aria-controls="abc-menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+        </button>
+        <div class="abc-menu" id="abc-menu" role="menu" hidden>
+          <p class="abc-menu-h">Chat style</p>
+          <button type="button" role="menuitemradio" class="abc-menu-item" data-view="whatsapp" aria-checked="false">WhatsApp style</button>
+          <button type="button" role="menuitemradio" class="abc-menu-item" data-view="classic" aria-checked="false">Classic style</button>
+          <hr />
+          <button type="button" role="menuitem" class="abc-menu-item abc-restart">Start again</button>
+        </div>
+      </div>
       {% if mode == "launcher" or embed %}
       <button type="button" class="abc-icon abc-close" title="Close" aria-label="Close chat">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -26,13 +42,46 @@
     </header>
     <div class="abc-log" role="log" aria-live="polite" aria-relevant="additions"></div>
     <input type="file" class="abc-file" accept="image/jpeg,image/png,application/pdf" hidden aria-hidden="true" tabindex="-1" />
+    <input type="file" class="abc-cam" accept="image/*" capture="environment" hidden aria-hidden="true" tabindex="-1" />
     <form class="abc-form" autocomplete="off">
-      <input class="abc-input" name="q" maxlength="500" placeholder="Type a question, or tap an option" aria-label="Your message" enterkeyhint="send" />
+      <div class="abc-box">
+        <input class="abc-input" name="q" maxlength="500" placeholder="Type a question, or tap an option" aria-label="Your message" enterkeyhint="send" />
+        <button type="button" class="abc-tool abc-attach" aria-disabled="true" title="Attach a file (opens when the bot asks for a document)" aria-label="Attach a photo or PDF">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-8.6 8.6a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L16 7"/></svg>
+          <i class="abc-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></i>
+        </button>
+        <button type="button" class="abc-tool abc-camera" aria-disabled="true" title="Take a photo (opens when the bot asks for a document)" aria-label="Take a photo">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.8"/></svg>
+          <i class="abc-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></i>
+        </button>
+      </div>
       <button type="submit" class="abc-send" aria-label="Send">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6l.1 6.5L15 12l-11.5 1.9z"/></svg>
       </button>
     </form>
     <p class="abc-foot">Never share a password or bank PIN in this chat. The admissions office will never ask for one.</p>
+
+    <div class="abc-sheet-wrap" hidden>
+      <div class="abc-scrim"></div>
+      <div class="abc-sheet" role="dialog" aria-modal="true" aria-labelledby="abc-sheet-title">
+        <span class="abc-grip" aria-hidden="true"></span>
+        <div class="abc-sheet-head">
+          <button type="button" class="abc-icon abc-sheet-back" aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          </button>
+          <button type="button" class="abc-icon abc-sheet-close" aria-label="Close the form (your answers are kept)">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+          <h2 id="abc-sheet-title" class="abc-sheet-title">Admission form</h2>
+          <span class="abc-sheet-step"></span>
+        </div>
+        <div class="abc-sheet-body"></div>
+        <div class="abc-sheet-foot">
+          <button type="button" class="abc-sheet-go">Continue</button>
+          <small>Sent only to the {{ brand.short_name }} admissions office</small>
+        </div>
+      </div>
+    </div>
   </section>
 </div>
 {%- endmacro %}

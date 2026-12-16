@@ -43,12 +43,18 @@
   <div class="form-grid two-col">
     <div class="form-field"><label for="ab-name">Bot's name</label><input id="ab-name" class="text-input" maxlength="60" placeholder="e.g. Admissions assistant" /></div>
     <div class="form-field"><label for="ab-phone">Admissions office phone</label><input id="ab-phone" class="text-input" maxlength="40" placeholder="e.g. 0992-123456" />
-      <small class="cc-meta">Given when the bot can't answer.</small></div>
+      <small class="cc-meta">Given when the bot can't answer, and dialled by the call button in the WhatsApp-style chat.</small></div>
     <div class="form-field two-span"><label for="ab-greeting">Welcome message</label><textarea id="ab-greeting" class="text-input" rows="2" maxlength="600"></textarea>
       <small class="cc-meta">Shown above the menu. Leave it empty for the standard one.</small></div>
     <div class="form-field two-span"><label for="ab-after">After an application is sent</label><textarea id="ab-after" class="text-input" rows="2" maxlength="600" placeholder="e.g. The admissions office will call you within 2 working days."></textarea></div>
   </div>
   <h3 class="dash-sub-h">Look</h3>
+  <div class="form-field"><label for="ab-view">Chat style visitors see first</label>
+    <select id="ab-view" class="text-input">
+      <option value="whatsapp">WhatsApp style: bubbles, reply buttons, the form opens as a sheet</option>
+      <option value="classic">Classic: the colours below</option>
+    </select>
+    <small class="cc-meta">Visitors can switch style from the chat's ⋮ menu; their choice is remembered on their phone.</small></div>
   <div class="ab-themes" id="ab-themes" role="radiogroup" aria-label="Look of the chat"></div>
   <div class="form-grid two-col">
     <div class="form-field"><label for="ab-accent">Main colour</label><input id="ab-accent" type="color" class="ab-color" value="#1d4ed8" /></div>

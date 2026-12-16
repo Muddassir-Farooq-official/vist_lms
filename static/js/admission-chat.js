@@ -1,6 +1,8 @@
 /* The admission bot's chat window: the corner button on the sign-in page, or the full page at /admissions-chat.
    Markup: templates/_admission_chat.html. Talks to POST /api/v1/admission-bot/chat; the server keeps the chat's
-   state, this page keeps only the chat's id (so a reload carries on). Bot text is shown with textContent only. */
+   state, this page keeps only the chat's id (so a reload carries on). Bot text is shown with textContent only.
+   Two styles share the same markup: "whatsapp" (bubbles with tails, reply buttons under the message, the application
+   form opens as a sheet from the bottom) and "classic". The ⋮ menu switches; the choice is kept on this device. */
 (function () {
   "use strict";
   const root = document.getElementById("abc");
@@ -14,8 +16,14 @@
   const sendBtn = root.querySelector(".abc-send");
   const launcher = root.querySelector(".abc-launcher");
   const fileIn = root.querySelector(".abc-file");
+  const camIn = root.querySelector(".abc-cam");
+  const attachBtn = root.querySelector(".abc-attach");
+  const camBtn = root.querySelector(".abc-camera");
+  const statusEl = root.querySelector(".abc-status");
+  const statusIdle = statusEl ? statusEl.textContent : "";
   const embed = root.getAttribute("data-embed") === "1";
   const KEY = "va-admission-chat:" + channel;
+  const VIEW_KEY = "va-admission-chat:view";
   const SRC = (function () {                     // campaign (?src=facebook) or "website" when shown on the institute's own site
     try { const v = new URLSearchParams(window.location.search).get("src"); return v ? v.slice(0, 40) : embed ? "website" : null; } catch (e) { return null; }
   })();
@@ -23,14 +31,28 @@
   const accent = root.getAttribute("data-accent") || "";
   if (/^#[0-9a-fA-F]{6}$/.test(accent)) root.style.setProperty("--abc-accent", accent);
 
-  function load() { try { return window.localStorage.getItem(KEY) || null; } catch (e) { return null; } }
-  function save(v) { try { if (v) window.localStorage.setItem(KEY, v); else window.localStorage.removeItem(KEY); } catch (e) { /* private mode */ } }
+  function load(k) { try { return window.localStorage.getItem(k) || null; } catch (e) { return null; } }
+  function save(k, v) { try { if (v) window.localStorage.setItem(k, v); else window.localStorage.removeItem(k); } catch (e) { /* private mode */ } }
 
-  let session = load();
+  let session = load(KEY);
   let started = false;
   let busy = false;
   let expect = "";                               // what the last question wants: phone, cnic, email, code, marks
+  let pendingUpload = null;                      // {kind, label, accept} while the bot is waiting for a file
   let liveAfter = 0, liveTimer = null, liveOn = false;
+  let view = "whatsapp";
+
+  // ---------------------------------------------------------------- style: whatsapp or classic
+  function setView(v, remember) {
+    view = v === "classic" ? "classic" : "whatsapp";
+    root.classList.remove("abc-view-whatsapp", "abc-view-classic");
+    root.classList.add("abc-view-" + view);
+    root.querySelectorAll(".abc-menu-item[data-view]").forEach(function (b) {
+      b.setAttribute("aria-checked", b.getAttribute("data-view") === view ? "true" : "false");
+    });
+    if (remember) save(VIEW_KEY, view);
+  }
+  setView(load(VIEW_KEY) || root.getAttribute("data-view") || "whatsapp", false);
 
   // ---------------------------------------------------------------- drawing
   function el(tag, cls, text) {
@@ -39,6 +61,27 @@
     if (text != null) n.textContent = text;
     return n;
   }
+  const SVG = "http://www.w3.org/2000/svg";
+  function icon(paths, opts) {                    // a small inline icon: paths are "d" strings, drawn with the text colour
+    const s = document.createElementNS(SVG, "svg");
+    s.setAttribute("viewBox", (opts && opts.box) || "0 0 24 24");
+    s.setAttribute("aria-hidden", "true");
+    s.setAttribute("fill", "none");
+    s.setAttribute("stroke", "currentColor");
+    s.setAttribute("stroke-width", (opts && opts.w) || "2");
+    s.setAttribute("stroke-linecap", "round");
+    s.setAttribute("stroke-linejoin", "round");
+    paths.forEach(function (d) { const p = document.createElementNS(SVG, "path"); p.setAttribute("d", d); s.appendChild(p); });
+    return s;
+  }
+  const IC = {
+    reply: ["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"],
+    form: ["M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M8 8h8M8 12h8M8 16h5"],
+    link: ["M14 3h7v7", "M10 14 21 3", "M18 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"],
+    clip: ["m21 11-8.6 8.6a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L16 7"],
+    ticks: ["m1 6 3 3 6-7", "M6 9l1 1 6-8"],
+    chev: ["m9 6 6 6-6 6"]
+  };
   function scrollDown() { log.scrollTop = log.scrollHeight; }
 
   // links and phone numbers in the bot's text become tappable; everything else stays plain text
@@ -61,11 +104,27 @@
   function time() {
     try { return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; }
   }
-  function bubble(who, text) {
+  function lastRowWho() {
+    for (let n = log.lastElementChild; n; n = n.previousElementSibling) {
+      if (n.classList.contains("abc-options")) return "";             // reply buttons end a group
+      if (n.classList.contains("abc-row") && !n.classList.contains("abc-typing")) {
+        return n.classList.contains("abc-me") ? "me" : n.classList.contains("abc-staff") ? "staff" : "bot";
+      }
+      if (n.classList.contains("abc-note")) return "";
+    }
+    return "";
+  }
+  function bubble(who, text, card) {
     const row = el("div", "abc-row abc-" + who);
+    if (lastRowWho() !== who) row.classList.add("abc-first");      // the first of a group gets the tail
     const b = el("div", "abc-bubble");
-    if (who === "bot") fill(b, text); else b.textContent = text;
-    b.appendChild(el("span", "abc-time", time()));
+    if (card) b.appendChild(card);
+    const body = el("span", "abc-text");
+    if (who === "me") body.textContent = text; else fill(body, text);
+    b.appendChild(body);
+    const t = el("span", "abc-time", time());
+    if (who === "me") { const k = icon(IC.ticks, { box: "0 0 16 11", w: "1.6" }); k.setAttribute("class", "abc-ticks"); t.appendChild(k); }
+    b.appendChild(t);
     row.appendChild(b);
     log.appendChild(row);
     return row;
@@ -73,36 +132,40 @@
   function retireOptions() {
     log.querySelectorAll(".abc-options").forEach(function (o) { o.remove(); });
   }
-  function options(labels, urls, upload) {
-    if ((!labels || !labels.length) && !upload) return;
+  function optionButton(label, kind, onClick) {
+    const b = el("button", "abc-option" + (kind ? " abc-" + kind : ""));
+    b.type = "button";
+    b.appendChild(icon(kind === "formbtn" ? IC.form : kind === "upload" ? IC.clip : IC.reply));
+    b.appendChild(el("span", null, label));
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  function options(labels, urls, upload, frm) {
+    if ((!labels || !labels.length) && !upload && !frm) return;
     const wrap = el("div", "abc-options");
     wrap.setAttribute("role", "group");
     wrap.setAttribute("aria-label", "Choose an option");
-    if (upload) {
-      const u = el("button", "abc-option abc-upload", "📎 Upload " + upload.label);
-      u.type = "button";
-      u.addEventListener("click", function () { fileIn.setAttribute("accept", upload.accept || "image/jpeg,image/png,application/pdf"); fileIn.click(); });
-      wrap.appendChild(u);
-    }
+    if (frm) wrap.appendChild(optionButton(frm.button || "Fill the form", "formbtn", function () { openSheet(0); }));
+    if (upload) wrap.appendChild(optionButton("Upload " + upload.label, "upload", function () { pick(fileIn); }));
     (labels || []).forEach(function (label, i) {
       const url = urls && urls[i];
       if (url) {
-        const a = el("a", "abc-option abc-link", label);
+        const a = el("a", "abc-option abc-link");
         a.href = url; a.target = "_blank"; a.rel = "noopener";
+        a.appendChild(icon(IC.link));
+        a.appendChild(el("span", null, label));
         wrap.appendChild(a);
         return;
       }
-      const b = el("button", "abc-option", label);
-      b.type = "button";
-      b.addEventListener("click", function () { choose(i + 1, label); });
-      wrap.appendChild(b);
+      wrap.appendChild(optionButton(label, "", function () { choose(i + 1, label); }));
     });
     log.appendChild(wrap);
   }
   function typing(on) {
     const t = log.querySelector(".abc-typing");
+    if (statusEl) statusEl.textContent = on ? "typing…" : statusIdle;
     if (on && !t) {
-      const row = el("div", "abc-row abc-bot abc-typing");
+      const row = el("div", "abc-row abc-bot abc-typing abc-first");
       row.setAttribute("aria-label", "Typing");
       const b = el("div", "abc-bubble");
       for (let i = 0; i < 3; i++) b.appendChild(el("i"));
@@ -125,22 +188,43 @@
     input.setAttribute("inputmode", c ? c.mode : "text");
     input.setAttribute("autocomplete", expect === "email" ? "email" : expect === "phone" ? "tel" : expect === "code" ? "one-time-code" : "off");
     input.setAttribute("type", expect === "email" ? "email" : "text");
-    input.placeholder = c && c.hint ? c.hint : liveOn ? "Type your message to the officer" : "Type a question, or tap an option";
+    input.placeholder = c && c.hint ? c.hint : liveOn ? "Type your message to the officer" : view === "whatsapp" ? "Message" : "Type a question, or tap an option";
     input.maxLength = c ? c.max : 500;
   }
-  function shape(v) {
+  function shape(v, kind) {
     const d = v.replace(/\D/g, "");
-    if (expect === "cnic") return d.length > 12 ? d.slice(0, 5) + "-" + d.slice(5, 12) + "-" + d.slice(12, 13) : d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d;
-    if (expect === "phone" && /^03/.test(d) && !/^\+/.test(v)) return d.length > 4 ? d.slice(0, 4) + "-" + d.slice(4, 11) : d;
-    if (expect === "code") return d.slice(0, 6);
+    if (kind === "cnic") return d.length > 12 ? d.slice(0, 5) + "-" + d.slice(5, 12) + "-" + d.slice(12, 13) : d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d;
+    if (kind === "phone" && /^03/.test(d) && !/^\+/.test(v)) return d.length > 4 ? d.slice(0, 4) + "-" + d.slice(4, 11) : d;
+    if (kind === "code") return d.slice(0, 6);
     return v;
   }
   input.addEventListener("input", function () {
     if (expect !== "cnic" && expect !== "phone" && expect !== "code") return;
-    const v = shape(input.value);
+    const v = shape(input.value, expect);
     if (v !== input.value) input.value = v;
   });
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // ---------------------------------------------------------------- attach and camera: open only when the bot asks for a file
+  function setUpload(u) {
+    pendingUpload = u || null;
+    [attachBtn, camBtn].forEach(function (b) {
+      if (!b) return;
+      b.setAttribute("aria-disabled", pendingUpload ? "false" : "true");
+      b.classList.toggle("is-locked", !pendingUpload);
+    });
+  }
+  function pick(inp) {
+    if (!pendingUpload) {
+      note("You can send photos and files when the bot asks for a document.");
+      return;
+    }
+    if (inp === fileIn) inp.setAttribute("accept", pendingUpload.accept || "image/jpeg,image/png,application/pdf");
+    inp.click();
+  }
+  if (attachBtn) attachBtn.addEventListener("click", function () { pick(fileIn); });
+  if (camBtn) camBtn.addEventListener("click", function () { pick(camIn); });
+  setUpload(null);
 
   // ---------------------------------------------------------------- talking
   async function post(body) {
@@ -158,8 +242,9 @@
     busy = true;
     sendBtn.disabled = true;
     retireOptions();
+    setUpload(null);
     typing(true);
-    const body = Object.assign({ session: session, channel: channel }, extra);
+    const body = Object.assign({ session: session, channel: channel, forms: view === "whatsapp" }, extra);
     if (!session && SRC) body.src = SRC;
     const [res] = await Promise.all([post(body), wait(450)]);
     typing(false);
@@ -174,17 +259,25 @@
     show(res.body || {});
   }
 
+  let currentForm = null;                         // the application form sent last, while it can still be filled
   async function show(d) {
     if (d.live === false) { note("The admissions chat isn't available right now. Please contact the admissions office."); return; }
-    if (d.session && d.session !== session) { session = d.session; save(session); }
+    if (d.session && d.session !== session) { session = d.session; save(KEY, session); }
     const msgs = d.messages || [];
+    currentForm = null;
     for (let i = 0; i < msgs.length; i++) {
       if (i > 0) { typing(true); await wait(350); typing(false); }
       bubble("bot", msgs[i].text || "");
-      if (i === msgs.length - 1) { options(msgs[i].options, msgs[i].urls, msgs[i].upload); setExpect(msgs[i].input); }
+      if (i === msgs.length - 1) {
+        currentForm = msgs[i].form || null;
+        options(msgs[i].options, msgs[i].urls, msgs[i].upload, currentForm);
+        setExpect(msgs[i].input);
+        setUpload(msgs[i].upload);
+      }
       scrollDown();
     }
     live((d.chat || {}).mode === "live");
+    if (currentForm && currentForm.fields.some(function (f) { return f.error; })) openSheet(-1);
   }
 
   // ---------------------------------------------------------------- live chat: the officer's replies arrive by themselves
@@ -213,16 +306,20 @@
   }
 
   // ---------------------------------------------------------------- uploads (documents, the payment screenshot)
-  fileIn.addEventListener("change", async function () {
-    const f = fileIn.files && fileIn.files[0];
-    fileIn.value = "";
+  async function sendFile(inp) {
+    const f = inp.files && inp.files[0];
+    inp.value = "";
     if (!f || busy) return;
     if (["image/jpeg", "image/png", "application/pdf"].indexOf(f.type) < 0) { note("Please choose a JPG, PNG or PDF file."); return; }
     if (f.size > 5 * 1024 * 1024) { note("That file is bigger than 5 MB. Please send a smaller photo or PDF."); return; }
-    bubble("me", "📎 " + f.name);
+    const card = el("span", "abc-filecard");
+    card.appendChild(icon(IC.clip));
+    card.appendChild(el("b", null, (pendingUpload && pendingUpload.label) || "File"));
+    bubble("me", f.name, card);
     scrollDown();
     busy = true; sendBtn.disabled = true;
     retireOptions();
+    setUpload(null);
     typing(true);
     const fd = new FormData();
     fd.append("session", session || ""); fd.append("channel", channel); fd.append("file", f, f.name);
@@ -239,7 +336,9 @@
       return;
     }
     show(res.body);
-  });
+  }
+  fileIn.addEventListener("change", function () { sendFile(fileIn); });
+  if (camIn) camIn.addEventListener("change", function () { sendFile(camIn); });
 
   function choose(n, label) {
     if (busy) return;
@@ -259,10 +358,226 @@
     turn({ text: text });
   });
 
+  // ---------------------------------------------------------------- the application form, as a sheet from the bottom
+  const wrap = root.querySelector(".abc-sheet-wrap");
+  const sheet = root.querySelector(".abc-sheet");
+  const sBody = root.querySelector(".abc-sheet-body");
+  const sTitle = root.querySelector(".abc-sheet-title");
+  const sStep = root.querySelector(".abc-sheet-step");
+  const sGo = root.querySelector(".abc-sheet-go");
+  const sBack = root.querySelector(".abc-sheet-back");
+  const sClose = root.querySelector(".abc-sheet-close");
+  let pages = [], pageAt = 0, values = {}, errors = {}, tried = {}, opener = null;
+
+  function check(f, raw) {                         // the server checks again; this only saves a round trip
+    const v = String(raw || "").trim();
+    const d = v.replace(/\D/g, "");
+    if (!v) return f.required ? "This is needed." : "";
+    if (f.choices && f.choices.length && f.type !== "choice" && f.choices.indexOf(v) < 0) return "Please pick one of the options.";
+    if (f.type === "phone" && (d.length < 10 || d.length > 13)) return "Please write a phone number like 0300-1234567.";
+    if (f.type === "cnic" && d.length !== 13) return "A CNIC or B-form number has 13 digits, like 35202-1234567-1.";
+    if (f.type === "email" && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(v)) return v.indexOf("@") < 0 ? "An email has an @ sign, like name@gmail.com." : "Please check the email's spelling.";
+    if (f.type === "marks" && !/\d/.test(v)) return "Please write your marks like 870/1100 or 79%.";
+    if (f.type === "number" && !/^\d+(\.\d+)?$/.test(v)) return "Please write a number.";
+    if (v.length < 2) return "That seems a little short.";
+    return "";
+  }
+  function buildPages(fields) {                     // a long list of choices gets its own page; other questions three to a page
+    const out = [];
+    let cur = null;
+    fields.forEach(function (f) {
+      if (f.choices && f.choices.length > 4) { out.push({ title: f.label, fields: [f] }); cur = null; return; }
+      if (!cur || cur.fields.length >= 3) { cur = { title: out.length ? "More details" : "Your details", fields: [] }; out.push(cur); }
+      cur.fields.push(f);
+    });
+    out.push({ title: "Check and send", review: true, fields: [] });
+    return out;
+  }
+  function openSheet(at) {
+    if (!currentForm) return;
+    pages = buildPages(currentForm.fields);
+    values = {}; errors = {}; tried = {};
+    currentForm.fields.forEach(function (f) { values[f.key] = f.value || ""; if (f.error) { errors[f.key] = f.error; tried[f.key] = true; } });
+    if (at < 0) {                                   // the server found something to fix: open where it is
+      at = pages.findIndex(function (p) { return p.fields.some(function (f) { return errors[f.key]; }); });
+      if (at < 0) at = 0;
+    }
+    opener = document.activeElement;
+    wrap.hidden = false;
+    root.classList.add("abc-sheet-open");
+    draw(at);
+  }
+  function closeSheet() {
+    wrap.hidden = true;
+    root.classList.remove("abc-sheet-open");
+    if (opener && opener.focus && document.contains(opener)) opener.focus();
+  }
+  function field(f) {
+    const box = el("div", "abc-f");
+    const id = "abc-f-" + f.key;
+    if (f.choices && f.choices.length) {
+      if (f.choices.length <= 4) box.appendChild(el("span", "abc-f-label abc-f-qlabel", f.label + (f.required ? "" : " (optional)")));
+      const list = el("div", "abc-radios");
+      list.setAttribute("role", "radiogroup");
+      list.setAttribute("aria-label", f.label);
+      f.choices.forEach(function (c) {
+        const b = el("button", "abc-radio");
+        b.type = "button";
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-checked", values[f.key] === c ? "true" : "false");
+        b.appendChild(el("span", null, c));
+        b.appendChild(el("i"));
+        b.addEventListener("click", function () {
+          values[f.key] = c; errors[f.key] = "";
+          list.querySelectorAll(".abc-radio").forEach(function (r) { r.setAttribute("aria-checked", r === b ? "true" : "false"); });
+          box.querySelector(".abc-f-err").textContent = "";
+        });
+        list.appendChild(b);
+      });
+      box.appendChild(list);
+    } else {
+      const wrapIn = el("label", "abc-f-box");
+      wrapIn.setAttribute("for", id);
+      wrapIn.appendChild(el("span", "abc-f-label", f.label + (f.required ? "" : " (optional)")));
+      const inp = el("input", "abc-f-in");
+      inp.id = id;
+      inp.value = values[f.key] || "";
+      const c = INPUTS[f.type];
+      inp.setAttribute("inputmode", c ? c.mode : "text");
+      inp.setAttribute("type", f.type === "email" ? "email" : f.type === "phone" ? "tel" : "text");
+      inp.setAttribute("autocomplete", f.type === "email" ? "email" : f.type === "phone" ? "tel" : f.key === "name" ? "name" : "off");
+      inp.placeholder = c && c.hint ? c.hint : "";
+      inp.maxLength = c ? c.max : 200;
+      inp.addEventListener("input", function () {
+        const v = shape(inp.value, f.type);
+        if (v !== inp.value) inp.value = v;
+        values[f.key] = inp.value;
+        if (tried[f.key]) paint(box, f);
+        box.classList.toggle("is-filled", !!inp.value);
+      });
+      inp.addEventListener("blur", function () { if (inp.value) { tried[f.key] = true; paint(box, f); } });
+      inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } });
+      wrapIn.appendChild(inp);
+      box.appendChild(wrapIn);
+      box.classList.toggle("is-filled", !!inp.value);
+    }
+    const err = el("span", "abc-f-err");
+    err.id = id + "-err";
+    err.setAttribute("aria-live", "polite");
+    box.appendChild(err);
+    paint(box, f);
+    return box;
+  }
+  function paint(box, f) {
+    const e = tried[f.key] ? (check(f, values[f.key]) || errors[f.key] && values[f.key] === (f.value || "") && errors[f.key] || "") : "";
+    box.classList.toggle("is-bad", !!e);
+    box.querySelector(".abc-f-err").textContent = e;
+    const inp = box.querySelector("input");
+    if (inp) { inp.setAttribute("aria-invalid", e ? "true" : "false"); if (e) inp.setAttribute("aria-describedby", "abc-f-" + f.key + "-err"); else inp.removeAttribute("aria-describedby"); }
+  }
+  function draw(at) {
+    pageAt = Math.max(0, Math.min(at, pages.length - 1));
+    const p = pages[pageAt];
+    sTitle.textContent = p.title;
+    sStep.textContent = (pageAt + 1) + " of " + pages.length;
+    sBack.hidden = pageAt === 0;
+    sClose.hidden = pageAt !== 0;
+    sGo.textContent = p.review ? "Send" : "Continue";
+    sBody.textContent = "";
+    if (pageAt === 0) sBody.appendChild(el("p", "abc-sheet-intro", "Please fill in the student's details. Green means it's right; red tells you what to fix."));
+    if (p.review) {
+      sBody.appendChild(el("p", "abc-sheet-intro", "Please check. Tap a line to change it."));
+      currentForm.fields.forEach(function (f) {
+        const b = el("button", "abc-review");
+        b.type = "button";
+        const t = el("span");
+        t.appendChild(el("small", null, f.label));
+        t.appendChild(el("b", null, values[f.key] || "—"));
+        b.appendChild(t);
+        b.appendChild(icon(IC.chev));
+        b.addEventListener("click", function () { draw(pages.findIndex(function (pg) { return pg.fields.indexOf(f) >= 0; })); });
+        sBody.appendChild(b);
+      });
+    } else {
+      p.fields.forEach(function (f) { sBody.appendChild(field(f)); });
+    }
+    sBody.scrollTop = 0;
+    const first = sBody.querySelector(".is-bad input, .is-bad .abc-radio, input, .abc-radio, .abc-review");
+    if (first) first.focus({ preventScroll: true });
+  }
+  function go() {
+    const p = pages[pageAt];
+    if (p.review) return submitForm();
+    let bad = false;
+    p.fields.forEach(function (f) { tried[f.key] = true; if (check(f, values[f.key])) bad = true; });
+    if (bad) { draw(pageAt); return; }
+    draw(pageAt + 1);
+  }
+  function submitForm() {
+    for (let i = 0; i < pages.length; i++) {
+      const bad = pages[i].fields.find(function (f) { return check(f, values[f.key]); });
+      if (bad) { pages[i].fields.forEach(function (f) { tried[f.key] = true; }); draw(i); return; }
+    }
+    const out = {};
+    currentForm.fields.forEach(function (f) { out[f.key] = String(values[f.key] || "").trim(); });
+    const card = el("span", "abc-formcard");
+    card.appendChild(icon(IC.form));
+    const t = el("span");
+    t.appendChild(el("b", null, currentForm.title || "Admission form"));
+    t.appendChild(el("small", null, "Sent"));
+    card.appendChild(t);
+    const named = currentForm.fields.filter(function (f) { return out[f.key] && (f.key === "name" || f.type === "program"); })
+      .map(function (f) { return out[f.key]; });
+    closeSheet();
+    bubble("me", named.join("\n") || "My answers", card);
+    scrollDown();
+    turn({ form: out });
+  }
+  sGo.addEventListener("click", go);
+  sBack.addEventListener("click", function () { draw(pageAt - 1); });
+  sClose.addEventListener("click", closeSheet);
+  root.querySelector(".abc-scrim").addEventListener("click", closeSheet);
+  sheet.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.stopPropagation(); closeSheet(); return; }
+    if (e.key !== "Tab") return;                     // keep the keyboard inside the sheet while it is open
+    const f = Array.prototype.filter.call(sheet.querySelectorAll("button, input"), function (n) { return !n.hidden && n.offsetParent !== null; });
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  });
+
+  // ---------------------------------------------------------------- the ⋮ menu: chat style, start again
+  const menuBtn = root.querySelector(".abc-menu-btn");
+  const menu = root.querySelector(".abc-menu");
+  function menuOpen(on) {
+    menu.hidden = !on;
+    menuBtn.setAttribute("aria-expanded", on ? "true" : "false");
+    if (on) { const c = menu.querySelector("[aria-checked=true]") || menu.querySelector(".abc-menu-item"); if (c) c.focus(); }
+  }
+  menuBtn.addEventListener("click", function (e) { e.stopPropagation(); menuOpen(menu.hidden); });
+  menu.addEventListener("keydown", function (e) {
+    const items = Array.prototype.slice.call(menu.querySelectorAll(".abc-menu-item"));
+    const i = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.stopPropagation(); menuOpen(false); menuBtn.focus(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  });
+  document.addEventListener("click", function (e) { if (!menu.hidden && !menu.contains(e.target)) menuOpen(false); });
+  menu.querySelectorAll(".abc-menu-item[data-view]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      setView(b.getAttribute("data-view"), true);
+      setExpect(expect);
+      menuOpen(false);
+      menuBtn.focus();
+    });
+  });
+
   root.querySelector(".abc-restart").addEventListener("click", function () {
+    menuOpen(false);
     if (busy) return;
+    closeSheet();
     session = null;
-    save(null);
+    save(KEY, null);
     log.textContent = "";
     turn({});
   });
@@ -293,7 +608,7 @@
   } else {
     launcher.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
     root.querySelector(".abc-close").addEventListener("click", close);
-    panel.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+    panel.addEventListener("keydown", function (e) { if (e.key === "Escape" && wrap.hidden && menu.hidden) close(); });
     if (/[?&]chat=1\b/.test(window.location.search)) open();
   }
 })();

@@ -160,3 +160,74 @@ def test_no_fees_to_show_points_to_the_office():
     k = e.Knowledge(**{**K.__dict__, "fee_programs": ()})
     t = talk("3", k=k)
     assert "contact the admissions office at 042-111" in t.messages[0].text and "Apply for admission" in labels(t)
+
+
+# ------------------------------------------------------------------ the application form as one sheet (WhatsApp style)
+def _form_start(k=K, **extra):
+    st = {**e.start(k).state, "forms": True, **extra}
+    return e.respond(k, st, choice=5)            # "Apply for admission"
+
+
+def test_a_window_that_shows_sheets_gets_the_whole_form_at_once():
+    t = _form_start()
+    m = t.messages[-1]
+    assert m.form and m.form["button"] == "Fill admission form"
+    assert [f["key"] for f in m.form["fields"]] == ["name", "program", "phone", "email"]          # "off" fields are left out
+    prog = m.form["fields"][1]
+    assert prog["type"] == "program" and prog["choices"] == list(K.programs) and prog["required"]
+    assert m.form["fields"][3]["required"] is False
+    assert labels(t) == ["Answer one by one instead", "Stop and go to menu"]
+    assert t.state["mode"] == "apply_form"
+
+
+def test_without_sheets_the_form_is_still_asked_one_question_at_a_time():
+    t = talk(5)
+    assert t.messages[-1].form is None and t.state["mode"] == "apply"
+
+
+def test_answer_one_by_one_instead_goes_back_to_single_questions():
+    t = _form_start()
+    t2 = e.respond(K, t.state, choice=1)
+    assert t2.messages[-1].form is None and t2.state["mode"] == "apply" and "Your full name?" in t2.messages[-1].text
+
+
+def test_sent_form_is_tidied_and_goes_to_the_usual_check_and_submit():
+    t = _form_start()
+    t2 = e.respond(K, t.state, form={"name": "ali khan", "program": "bs nursing (4 years)", "phone": "03001234567", "email": ""})
+    assert t2.state["mode"] == "confirm"
+    assert t2.state["draft"] == {"name": "Ali Khan", "program": "BS Nursing (4 years)", "phone": "0300-1234567"}
+    assert "Phone: 0300-1234567" in t2.messages[-1].text
+    t3 = e.respond(K, t2.state, choice=1)        # "Yes, submit my application"
+    assert [x.kind for x in t3.effects] == ["application"] and t3.effects[0].data["phone"] == "0300-1234567"
+
+
+def test_a_form_with_mistakes_comes_back_with_each_problem_and_the_answers_kept():
+    t = _form_start()
+    t2 = e.respond(K, t.state, form={"name": "Ali", "program": "Medicine", "phone": "12", "email": "ali.gmail.com"})
+    m = t2.messages[-1]
+    assert t2.state["mode"] == "apply_form" and m.form
+    errs = {f["key"]: f["error"] for f in m.form["fields"]}
+    assert errs["program"] == "Please pick one of the options." and "0300-1234567" in errs["phone"] and errs["email"]
+    assert errs["name"] == ""
+    assert {f["key"]: f["value"] for f in m.form["fields"]}["phone"] == "12"
+    assert "Please fix these 3" in m.text and not t2.effects
+
+
+def test_a_missing_required_answer_is_reported_and_the_draft_reopens_the_form():
+    t = _form_start()
+    t2 = e.respond(K, t.state, form={"name": "Ali Khan"})
+    errs = {f["key"]: f["error"] for f in t2.messages[-1].form["fields"]}
+    assert errs["program"] == "This is needed." and errs["phone"] == "This is needed." and errs["email"] == ""
+    st = e.start(K, {"draft": t2.state["draft"], "forms": True}).state
+    resumed = e.respond(K, st, choice=1)          # "Continue my application"
+    vals = {f["key"]: f["value"] for f in resumed.messages[-1].form["fields"]}
+    assert vals["name"] == "Ali Khan" and "Welcome back" in resumed.messages[-1].text
+
+
+def test_change_something_reopens_the_form_filled_in():
+    t = _form_start()
+    t2 = e.respond(K, t.state, form={"name": "Ali Khan", "program": "BS Nursing (4 years)", "phone": "0300-1234567"})
+    assert labels(t2)[1] == "Change something"
+    t3 = e.respond(K, t2.state, choice=2)          # "Change something"
+    vals = {f["key"]: f["value"] for f in t3.messages[-1].form["fields"]}
+    assert vals == {"name": "Ali Khan", "program": "BS Nursing (4 years)", "phone": "0300-1234567", "email": ""}
