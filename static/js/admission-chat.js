@@ -589,9 +589,27 @@
   }
 
   // ---------------------------------------------------------------- opening and closing (sign-in page)
+  // the round button's red "1" goes once the chat has been opened; the greeting bubble comes once per visit, after a few seconds
+  const greet = root.querySelector(".abc-greet");
+  const SEEN_KEY = "va-admission-chat:seen";
+  function seen() { if (launcher) launcher.classList.add("is-seen"); save(SEEN_KEY, "1"); if (greet) greet.hidden = true; }
+  if (launcher && load(SEEN_KEY)) launcher.classList.add("is-seen");
+  if (greet) {
+    let quiet = false;
+    try { quiet = window.sessionStorage.getItem("va-admission-chat:greet") === "off"; } catch (e) { /* private mode */ }
+    if (!quiet && !load(SEEN_KEY)) setTimeout(function () { if (panel.hidden) greet.hidden = false; }, 3000);
+    greet.querySelector(".abc-greet-open").addEventListener("click", function () { open(); });
+    greet.querySelector(".abc-greet-x").addEventListener("click", function () {
+      greet.hidden = true;
+      try { window.sessionStorage.setItem("va-admission-chat:greet", "off"); } catch (e) { /* private mode */ }
+      if (launcher) launcher.focus();
+    });
+  }
+
   function open() {
     panel.hidden = false;
     root.classList.add("is-open");
+    seen();
     if (launcher) launcher.setAttribute("aria-expanded", "true");
     start();
     if (!window.matchMedia("(max-width: 600px)").matches) input.focus();

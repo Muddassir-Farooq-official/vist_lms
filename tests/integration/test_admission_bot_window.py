@@ -135,3 +135,10 @@ async def test_a_form_too_big_is_refused(app_client, db_session):
     await _live(db_session)
     r = await app_client.post(CHAT, json={"form": {str(i): "x" for i in range(60)}})
     assert r.status_code == 422
+
+
+async def test_the_chat_button_is_a_round_icon_with_a_greeting(app_client, db_session):
+    await _live(db_session, show_on_signin=True)
+    page = (await app_client.get("/")).text
+    assert 'class="abc-launcher"' in page and 'class="abc-badge"' in page and 'class="abc-greet" hidden' in page
+    assert "Open the admissions chat" in page                     # the round button still has a name for screen readers
