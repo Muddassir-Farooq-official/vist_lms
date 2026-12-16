@@ -49,8 +49,7 @@
     const s = d.summary;
     $("wl-summary").innerHTML =
       '<div class="pt-chip"><span class="pt-bad">' + s.over + " over</span> · " + s.ok + ' within range · <span class="wl-under-t">' + s.under + " under</span> · " + s.teachers + " teachers</div>" +
-      '<div class="pt-chip">' + d.unassigned.length + " section(s) without a teacher (" + d.unassigned_credit_hours + " credit hrs) · " + s.capacity_left + " credit hrs of room left</div>" +
-      (d.school_mode ? '<div class="pt-chip">School mode: the most is not enforced.</div>' : "");
+      '<div class="pt-chip">' + d.unassigned.length + " section(s) without a teacher (" + d.unassigned_credit_hours + " credit hrs) · " + s.capacity_left + " credit hrs of room left</div>";
     $("wl-tbody").innerHTML = d.teachers.map(function (row) {
       const st = row.status === "OVER" ? '<span class="status-pill dropped">Over</span>' : row.status === "UNDER" ? '<span class="status-pill pending">Under</span>' : '<span class="status-pill active">OK</span>';
       return '<tr data-id="' + esc(row.id) + '"><td><strong>' + esc(row.name) + '</strong> <span class="sd-dim">' + esc(row.code) + "</span>" + (row.department ? "<small>" + esc(row.department) + "</small>" : "") + "</td>" +

@@ -201,7 +201,6 @@ class Settings(BaseSettings):
     # (i.e. final). An ADMIN can override one sheet with a written reason.
     purchase_over_estimate_percent: float = 10.0    # goods costing more than this % over the approved estimate need the price approved before payment
     fee_late_fee_cap: float = 0.0                   # most late fee one instalment can build up (Rs.); 0 = no cap
-    school_mode: int = 0                            # 1 = this copy runs a school (app/school): classes, sections, school wording
     fee_late_fee_grace_days: int = 0                # no late fee for this many days after an instalment's due date
     fee_late_fee_auto_post: int = 1                 # 1 = when a late instalment is paid, its late fee becomes a Fine to collect
     fee_late_fee_double_every_days: int = 0         # the daily late fee doubles after every this many late days (0 = never, flat rate)
@@ -288,22 +287,7 @@ class Settings(BaseSettings):
     activity_remind_after_days: int = 3     # activity records: remind the coordinators this many days after an activity if evidence is missing (0 = never)
     activity_escalate_after_days: int = 7   # ... and tell whoever verifies activities this many days after, if still missing (0 = never)
     activity_approval_reminder_days: int = 2   # remind approvers this many days before a proposed activity not yet decided (0 = never)
-    sms_on_school_absence: int = 1           # School mode: a child marked absent or late in the morning roll call (to the guardian)
-    sms_on_homework: int = 1                 # School mode: the evening homework message (to the guardian)
     sms_on_reg_no_reminder: int = 1          # a student's university Reg No is missing before the batch's deadline (to the student)
-    sms_on_ptm: int = 1                      # School mode: a parent-teacher meeting day is set (to the guardian)
-    school_weight_first_term: float = 20         # School mode: share of the 1st Term exam in the year's result (%)
-    school_weight_mid_term: float = 30           # ... of the Mid-Term
-    school_weight_final: float = 50              # ... of the Final
-    school_pass_percent: float = 33              # pass: at least this % overall ...
-    school_fee_due_day: int = 10                 # School mode: monthly vouchers are due on this day of the month (1-28)
-    school_late_fine: float = 200                # ... and a voucher paid after it gets this fine, once (Rs.; 0 = none)
-    school_sibling_discount_second: float = 10   # % off the tuition of the 2nd child (same guardian CNIC)
-    school_sibling_discount_third: float = 20    # % off the tuition of the 3rd and later children
-    school_admission_due_days: int = 7           # an admission voucher (or a month's voucher made late) is due this many days later
-    sms_on_school_fee: int = 1                   # School mode: tell the guardian when a fee voucher is ready
-    school_subject_pass_percent: float = 33      # ... and at least this % in every subject
-    homework_digest_hour: int = 18           # School mode: when families get the day's homework (institute time, 24-hour)
     sms_on_exam_duty: int = 1                # tell a teacher by SMS / WhatsApp when they are put on (or taken off) exam duty
     sms_on_warning: int = 0                  # tell the guardian when a student is warned (app/discipline); off unless switched on
     sms_on_fee_paid: int = 1                 # a message (receipt on WhatsApp) for each fee payment

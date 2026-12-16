@@ -1,7 +1,7 @@
 """Fetch related rows for a whole list in ONE query each, instead of one query per row.
 
 Building a list of 150 course offerings used to run ~450 tiny queries (course, teacher and
-enrolled-count for every row). Loading them together keeps a page snappy as the school grows.
+enrolled-count for every row). Loading them together keeps a page snappy as the institute grows.
 """
 from __future__ import annotations
 

@@ -63,7 +63,7 @@ class OnboardingService:
         staff = await count(Employee, Employee.status != EmployeeStatus.TERMINATED)
         A = "/dashboard/admin"
         steps = [
-            ("institute", "Institute details", "Name, logo, address and the kind of institute (degree-awarding, affiliated college or school).",
+            ("institute", "Institute details", "Name, logo, address and colour.",
              await self._branding_set(), f"{A}/settings", "Settings"),
             ("programs", "Programs", "BS Nursing, BS Anesthesia... with their years and semesters.", await count(Program) > 0, f"{A}/programs", "Programs"),
             ("terms", "Academic terms", "One term per batch (e.g. Fall 2026 BSN 1st) with start and end dates, grouped into a session.",

@@ -2,11 +2,11 @@
 {% block allowed_roles %}ADMIN{% endblock %}
 {% block title %}Welcome{% endblock %}
 {% block page_title %}Welcome to your LMS{% endblock %}
-{% block page_subtitle %}<div class="content-subtitle">Three quick questions before you start. Everything here can be changed later in Settings.</div>{% endblock %}
+{% block page_subtitle %}<div class="content-subtitle">Two quick questions before you start. Everything here can be changed later in Settings.</div>{% endblock %}
 
 {% block content %}
 <section class="sh-card wz-card" id="wz">
-  <ol class="wz-dots" aria-label="Steps"><li data-dot="1">Your institute</li><li data-dot="2">Logo &amp; colour</li><li data-dot="3">Kind of institute</li><li data-dot="4">Done</li></ol>
+  <ol class="wz-dots" aria-label="Steps"><li data-dot="1">Your institute</li><li data-dot="2">Logo &amp; colour</li><li data-dot="3">Done</li></ol>
 
   <div class="wz-step" data-step="1">
     <h2 class="panel-title">Your institute</h2>
@@ -34,15 +34,6 @@
   </div>
 
   <div class="wz-step" data-step="3" hidden>
-    <h2 class="panel-title">What kind of institute is it?</h2>
-    <fieldset class="form-field wz-kind"><legend class="sr-only">Kind of institute</legend>
-      <label><input type="radio" name="wz-kind" value="university" /> <strong>University / degree-awarding institute</strong> <small>Programs, semesters and credit hours; you award your own degrees.</small></label>
-      <label><input type="radio" name="wz-kind" value="college" /> <strong>Affiliated college</strong> <small>Programs and semesters like a university. When you add each program you say which university it is affiliated with, so a college can have programs under different universities.</small></label>
-      <label><input type="radio" name="wz-kind" value="school" /> <strong>School</strong> <small>Classes (Playgroup to Class 12, O / A Levels), sections and class teachers, with school words in the menus.</small></label>
-    </fieldset>
-  </div>
-
-  <div class="wz-step" data-step="4" hidden>
     <h2 class="panel-title">You're ready to start</h2>
     <p>Your institute's name and look are saved. The dashboard now shows <strong>Set up your LMS</strong>: the steps to get going, in order (academic term, programs, staff, students, courses, timetable). Each step has a <em>Show me how</em> tour.</p>
   </div>

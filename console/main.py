@@ -35,16 +35,6 @@ class InstituteIn(BaseModel):
     price: str | None = Field(default=None, max_length=120)
     billing_notes: str | None = Field(default=None, max_length=1000)
     notes: str | None = Field(default=None, max_length=2000)
-    edition: str | None = Field(default=None, pattern="^(university|school)$")      # set at once when given
-
-class EditionIn(BaseModel):
-    kind: str = Field(pattern="^(university|school)$")
-
-
-class ProductsIn(BaseModel):
-    university: str = Field(default="", max_length=60)
-    school: str = Field(default="", max_length=60)
-
 
 class BroadcastIn(BaseModel):
     who: str = Field(pattern="^(ALL|PLANS|CHOSEN)$")
@@ -562,11 +552,6 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
                          body.contact_phone, body.contact_email, body.price, body.billing_notes, body.notes, t, t)
         service.import_licence(db, inst_id, status.get("licence") or {})
         db.log("institute.added", f"{body.name} ({body.slug}) at {body.url}", inst_id)
-        if body.edition:
-            try:
-                await control.set_edition(db, inst_or_404(inst_id), body.edition)
-            except service.InstituteError:
-                pass                                       # shown as "not chosen" on its page; set it there
         await service.refresh(db, inst_or_404(inst_id))
         return {"id": inst_id}
 
@@ -923,39 +908,6 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
     @app.put("/api/institutes/{inst_id}/admission-bot")
     async def inst_set_admission_bot(inst_id: int, body: BotIn) -> dict:
         return await via(control.set_admission_bot, db, inst_or_404(inst_id), body.enabled)
-
-    def edition_of(inst_id: int) -> str:
-        snap = service.snapshot(db, inst_id)
-        return (((snap or {}).get("data") or {}).get("edition") or {}).get("kind") or ""
-
-    @app.get("/api/institutes/{inst_id}/edition")
-    async def inst_edition(inst_id: int) -> dict:
-        return await via(control.edition, inst_or_404(inst_id))
-
-    @app.put("/api/institutes/{inst_id}/edition")
-    async def inst_set_edition(inst_id: int, body: EditionIn) -> dict:
-        return await via(control.set_edition, db, inst_or_404(inst_id), body.kind)
-
-    @app.get("/api/products")
-    async def products() -> dict:
-        return {"names": control.product_names(db), "editions": control.EDITIONS}
-
-    @app.put("/api/products")
-    async def set_products(body: ProductsIn) -> dict:
-        """Name each edition; every institute of that edition gets the new name at once (those that can't be reached, at their next change)."""
-        before = control.product_names(db)
-        db.put("product_names", {"university": body.university.strip(), "school": body.school.strip()})
-        db.log("products.named", f"University: {body.university.strip() or '—'}; School & College: {body.school.strip() or '—'}")
-        sent, failed = 0, []
-        for inst in db.all("SELECT * FROM institutes ORDER BY name"):
-            kind = edition_of(inst["id"])
-            if kind and control.product_names(db)[kind] != before[kind]:
-                try:
-                    await service.call(inst, "PUT", "/internal/console/edition", {"kind": kind, "product": control.product_names(db)[kind]})
-                    sent += 1
-                except service.InstituteError:
-                    failed.append(inst["name"])
-        return {"names": control.product_names(db), "sent": sent, "failed": failed}
 
     @app.get("/api/institutes/{inst_id}/designs")
     async def inst_designs(inst_id: int) -> dict:

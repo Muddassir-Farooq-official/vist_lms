@@ -214,17 +214,6 @@ async def ask_server(payload: JobIn, db=Depends(get_db)) -> dict:
     return {"id": job.id, "status": job.status, "already": False}
 
 
-async def _edition_now(db) -> dict:
-    from app import edition
-    from app.core.config import settings
-
-    try:
-        e = await edition.get(db, fresh=True)
-    except Exception:  # noqa: BLE001 - the status must always answer
-        return {"kind": ""}
-    return {**e, "school_mode": int(getattr(settings, "school_mode", 0) or 0)}
-
-
 async def _closure_now(db) -> dict:
     """Whether the owner closed the portal with a message (the console's billing page shows it); never the message itself."""
     from app import closure
@@ -283,7 +272,6 @@ async def status(db=Depends(get_db)) -> dict:
                  for j in jobs],
         "licence": _licence_out(lic),
         "closure": await _closure_now(db),
-        "edition": await _edition_now(db),
         "setup": await _setup(db),
     }
 

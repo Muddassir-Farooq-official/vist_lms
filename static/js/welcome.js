@@ -1,6 +1,6 @@
-// First run of a new institute (/dashboard/admin/welcome): its name and contact details, logo and colour, and kind
-// (university, affiliated college or school), then the dashboard's "Set up your LMS". Saved through the same APIs as
-// Settings -> Institute (/api/v1/institute/profile, /images/logo) and Settings -> Rules (/api/v1/policy, school_mode).
+// First run of a new institute (/dashboard/admin/welcome): its name and contact details, logo and colour,
+// then the dashboard's "Set up your LMS". Saved through the same APIs as
+// Settings -> Institute (/api/v1/institute/profile, /images/logo).
 (function () {
   "use strict";
   const VA = window.VistAdmin;
@@ -21,9 +21,9 @@
       const d = Number(el.getAttribute("data-dot"));
       el.className = d < n ? "done" : (d === n ? "now" : "");
     });
-    $("wz-back").hidden = n === 1 || n === 4;
-    $("wz-skip").hidden = n === 4;
-    $("wz-next").textContent = n === 4 ? "Go to the dashboard" : (n === 3 ? "Finish" : "Next");
+    $("wz-back").hidden = n === 1 || n === 3;
+    $("wz-skip").hidden = n === 3;
+    $("wz-next").textContent = n === 3 ? "Go to the dashboard" : (n === 2 ? "Finish" : "Next");
     error("");
     const first = document.querySelector('.wz-step[data-step="' + n + '"] input:not([type=file])');
     if (first) first.focus();
@@ -56,13 +56,6 @@
       const c = $("wz-color").value.trim();
       if (c && !/^#[0-9a-fA-F]{6}$/.test(c)) { error("The colour should look like #1d4ed8, or pick one above."); return; }
       if (await saveProfile()) show(3);
-    } else if (step === 3) {
-      const pick = document.querySelector('input[name="wz-kind"]:checked');
-      if (!pick) { error("Choose the kind of institute."); return; }
-      const r = await VA.fetchJson("/api/v1/policy", { method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ values: { school_mode: pick.value === "school" ? 1 : 0 } }) });
-      if (!r.ok) { error(msg(r, "Could not save the kind of institute.")); return; }
-      show(4);
     } else {
       location.href = "/dashboard/admin";
     }
@@ -104,9 +97,6 @@
       $("wz-logo-img").src = "/branding/logo.png?v=" + (profile.version || 0);
       mark();
     }
-    const p = await VA.fetchJson("/api/v1/policy", { quiet: true });
-    const sm = p.ok && Array.isArray(p.body) ? p.body.filter(function (x) { return x.key === "school_mode"; })[0] : null;
-    if (sm && Number(sm.value) === 1) document.querySelector('input[name="wz-kind"][value="school"]').checked = true;
     $("wz-next").addEventListener("click", next);
     $("wz-back").addEventListener("click", function () { show(Math.max(1, step - 1)); });
     $("wz-skip").addEventListener("click", function () {

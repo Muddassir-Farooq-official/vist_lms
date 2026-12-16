@@ -91,34 +91,8 @@ POLICY: tuple[Policy, ...] = (
            "7 days and 3 days before a challan is due, and on the due date; only while it is unpaid. The app message is always sent."),
     Policy("sms_on_parent_weekly", "SMS parents on Monday when a child needs attention (1 = yes, 0 = no)", "SMS", int, 0, 1,
            "Only when something changed since the last note: attendance below 75%, low marks so far, or missed assignments."),
-    Policy("sms_on_school_absence", "School: message the guardian when a child is absent or late (1 = yes, 0 = no)", "SMS", int, 0, 1,
-           "Sent as soon as the morning roll call is saved; a correction to Present is sent too."),
-    Policy("sms_on_homework", "School: send the guardian the day's homework in the evening (1 = yes, 0 = no)", "SMS", int, 0, 1,
-           "One message per child with every subject's homework of the day."),
-    Policy("sms_on_ptm", "School: tell the guardian when a parent-teacher meeting day is set (1 = yes, 0 = no)", "SMS", int, 0, 1,
-           "Parents then book a time in the parent portal."),
     Policy("sms_on_reg_no_reminder", "SMS a student whose university Reg No is missing before the batch's deadline (1 = yes, 0 = no)", "SMS", int, 0, 1,
            "Once a week, at most every 3 days in the last week. Affiliated programs only."),
-    Policy("school_weight_first_term", "School: weight of the 1st Term exam in the year's result (%)", "Exams", float, 0, 100,
-           "The three weights are shared out among the exams actually held, so they need not add up to 100."),
-    Policy("school_weight_mid_term", "School: weight of the Mid-Term exam in the year's result (%)", "Exams", float, 0, 100, "See the 1st Term weight."),
-    Policy("school_weight_final", "School: weight of the Final exam in the year's result (%)", "Exams", float, 0, 100, "See the 1st Term weight."),
-    Policy("school_pass_percent", "School: pass marks overall (%)", "Exams", float, 0, 100, "A student passes with at least this % overall ..."),
-    Policy("school_subject_pass_percent", "School: pass marks in each subject (%)", "Exams", float, 0, 100, "... and at least this % in every subject."),
-    Policy("school_fee_due_day", "School: monthly fee vouchers are due on this day of the month (1-28)", "Fees", int, 1, 28,
-           "Vouchers are made on the 1st; a voucher paid after this day gets the late fine."),
-    Policy("school_late_fine", "School: late fine on a monthly voucher paid after its due date (Rs., once)", "Fees", float, 0, 100000,
-           "Charged once, not per day. 0 = no late fine. Counts for vouchers not yet paid."),
-    Policy("school_sibling_discount_second", "School: sibling discount for the 2nd child (% off tuition)", "Fees", float, 0, 100,
-           "Brothers and sisters are matched by the guardian's CNIC; the eldest pays in full."),
-    Policy("school_sibling_discount_third", "School: sibling discount for the 3rd and later children (% off tuition)", "Fees", float, 0, 100,
-           "See the 2nd child."),
-    Policy("school_admission_due_days", "School: days to pay an admission voucher", "Fees", int, 1, 60,
-           "Also for a month's voucher made after its due date (a student who joined late in the month)."),
-    Policy("sms_on_school_fee", "School: message the guardian when a fee voucher is ready (1 = yes, 0 = no)", "SMS", int, 0, 1,
-           "Once a month, and for an admission voucher. Reminders before the due date are sent as for every fee."),
-    Policy("homework_digest_hour", "School: hour of the evening homework message (0-23)", "Institute", int, 0, 23,
-           "Families get one message with all of the day's homework from this hour."),
     Policy("sms_on_exam_duty", "Message a teacher when they are put on or taken off exam duty (1 = yes, 0 = no)", "SMS", int, 0, 1,
            "To the teacher's own mobile. By WhatsApp when it is set up."),
     Policy("sms_on_warning", "Message the guardian when a student is given a warning (1 = yes, 0 = no)", "SMS", int, 0, 1,
@@ -185,8 +159,6 @@ POLICY: tuple[Policy, ...] = (
            "The goods are received, but cannot be paid until an administrator approves the higher price."),
     Policy("fee_late_fee_cap", "Late fee: most one instalment can build up (Rs., 0 = no cap)", "Fees", float, 0, 1_000_000,
            "Stops a forgotten instalment from growing a late fee without limit."),
-    Policy("school_mode", "Institute type: 0 = college / university, 1 = school", "Institute", int, 0, 1,
-           "A school gets classes (Playgroup to Class 12, O / A Levels), sections and class teachers, and school words in the menus."),
     Policy("fee_late_fee_grace_days", "Late fee: grace days after the due date", "Fees", int, 0, 60,
            "No late fee is charged for this many days after an instalment falls due; after that it counts from the end of the grace days. "
            "It never runs while a student is suspended or after they leave."),
@@ -283,18 +255,11 @@ def _default(key: str):
 def current() -> list[dict]:
     from app.policy.ui import UI, ui_for
 
-    from app import edition
-
     order = {k: i for i, k in enumerate(UI)}
-    ed = edition.cached()
     out = sorted([{"key": p.key, "label": p.label, "group": p.group, "type": p.kind.__name__, "min": p.minimum, "max": p.maximum,
                    "help": p.help, "value": getattr(settings, p.key), "default": _default(p.key), "overridden": p.key in _applied,
                    "ui": ui_for(p.key, p.group, p.label, p.minimum, p.maximum)}
                   for p in POLICY], key=lambda r: order.get(r["key"], len(order)))      # in the order Settings shows them
-    if ed["locked"]:                                 # the owner console chose the edition: the type is fixed here
-        for r in out:
-            if r["key"] == "school_mode":
-                r["ui"] = {**r["ui"], "locked": f"Set by your portal provider: this is the {ed['label']} edition."}
     return out
 
 
@@ -353,13 +318,6 @@ async def apply_from_db(session: AsyncSession) -> None:
             await apply_branding(session)
     except Exception:  # noqa: BLE001 - before its migration the table does not exist; keep the current values
         pass
-    try:                                      # the product (edition) name the pages show, read with the rest
-        from app import edition
-
-        async with session.begin_nested():
-            await edition.get(session, fresh=True)
-    except Exception:  # noqa: BLE001
-        pass
     _last_refresh = time.monotonic()
 
 
@@ -382,12 +340,6 @@ async def update(session: AsyncSession, changes: dict, *, actor_id: uuid.UUID) -
     unknown = [k for k in changes if k not in BY_KEY]
     if unknown:
         raise ValidationAppError(f"Unknown setting(s): {', '.join(unknown)}.")
-    if "school_mode" in changes:
-        from app import edition
-
-        e = await edition.get(session, fresh=True)
-        if e["locked"] and changes["school_mode"] is not None and int(float(changes["school_mode"])) != (1 if e["kind"] == "school" else 0):
-            raise ValidationAppError(f"This portal is the {e['label']} edition. Only your portal provider can change the institute type.")
     await apply_from_db(session)
     new = {p.key: getattr(settings, p.key) for p in POLICY}
     reset = [k for k, v in changes.items() if v is None]

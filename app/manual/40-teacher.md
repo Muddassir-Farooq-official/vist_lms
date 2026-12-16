@@ -19,8 +19,6 @@
 - **Exam duties**: the papers you are on duty for, with the exam roll to mark, and the papers of the courses you teach.
 - **Library**: your loans, the catalogue and research resources.
 
-School mode only: **My class** (morning roll call and parent-teacher meetings), **Homework diary** and **Exam marks & report cards**.
-
 ## My Timetable
 
 Your week at a glance; download it as a PDF.

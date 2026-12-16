@@ -24,7 +24,7 @@ The administrator sets the institute up and oversees everything. Your menu is gr
   - **Leaving / has left**: each running course gets a new teacher, or "no teacher yet" to decide later. The timetable goes with the course, and classes already held stay in the old teacher's name. Tick *Record that they have left* to terminate them in the same step. Choose how they left and their last working day:
     - **Resigned**: also enter the day they gave notice. With fewer than 30 days between notice and the last day, the salary for the days worked in their last month is not paid, and the payslip says why. Earlier months and their security deposit are not touched.
     - **Terminated by the institute** or **Contract ended**: they are paid for the days worked in their last month.
-  - **Both cases**: covers they were going to take are given back. Upcoming exam duties, school class-teacher roles and mentees go to whoever you choose.
+  - **Both cases**: covers they were going to take are given back. Upcoming exam duties and mentees go to whoever you choose.
   - **Also when they leave**: committee seats end and clinical supervision stops. While away they keep their committee seat, shown as *away*.
   - Everything is in the activity log, and nothing already held or recorded changes.
 - **Hostel**: rooms and beds, who lives where, each resident's mess fee (**Mess**), the night roll call, the month's hostel and mess draft for the accounts office, and the history of stays. The default mess fee for new residents is on Settings (Fees & fines → Hostel).
@@ -43,8 +43,8 @@ The administrator sets the institute up and oversees everything. Your menu is gr
 
 A student is **suspended** or **expelled** from the student's record (change status) or by a decision on a final warning (Discipline). While suspended:
 
-- **Attendance**: the student stays on every attendance sheet (class, substitute, cover and school roll call), greyed and marked **Suspended**. Nobody can mark them, and those classes do not count for or against their attendance.
-- **Exams**: no admit card; left out of seating plans; marks entry is locked; their result is held when the class result is published, and the result card and report card cannot be printed.
+- **Attendance**: the student stays on every attendance sheet (class, substitute and cover), greyed and marked **Suspended**. Nobody can mark them, and those classes do not count for or against their attendance.
+- **Exams**: no admit card; left out of seating plans; marks entry is locked; their result is held when the class result is published, and the result card cannot be printed.
 - **Other**: no certificates or letters; no new library books, hostel room or transport seat; no assignment submissions; the student cannot sign in. The parent portal stays open to view records and fees, with a notice saying the child is suspended.
 
 When the suspension is lifted (status back to Active, or *Lift suspension* on the warning), every lock goes at once: nothing was deleted. Held results are worked out straight away if all the marks are in; a mark that is still missing is entered by the exam office as a correction.
@@ -71,7 +71,7 @@ From a student's or employee's record (or many at once from the list) print **ID
 
 ## Teaching & exams
 
-- **Programs**: each program with its students and curriculum. (A school has **Classes & sections** here instead: classes, sections, class teachers and who teaches which subject.)
+- **Programs**: each program with its students and curriculum.
 - **Courses**: the course catalogue, curriculum placement, term offerings and materials. Academic terms are on the Academic terms tab.
 - **Timetable**: a step-by-step wizard that makes the weekly timetable of one or more batch terms (batches, periods & rooms, teachers, classes & labs, free times, make & publish), with a guided tour and a safe **Start again** that clears a timetable from a date. The tabs on the right show any timetable: weekly view (with PDF download), batches side by side, what is free, and all classes. Once rooms are listed, the timetable only accepts listed rooms big enough for the class. See *Timetable wizard* below. The exam department has the same Timetable page.
 - **Attendance**: classes nobody marked, teachers' correction requests, marking a register yourself, locking a course at the end of term, and holidays or approved leave. Students below the attendance minimum are barred from the final exam. A correction request marked **Late** was sent more than the set number of days after the class: approving it takes the late penalty from the teacher's next payslip.
@@ -165,8 +165,6 @@ Press **Publish…**, choose the date the new timetable starts (next Monday by d
 **Ending leave early**: on Staff attendance → Leave, approved leave that has not ended has **End early…**. Choose the first day back and say why: from that day they are expected at work, their proposed substitutes are withdrawn, and the leave counts only the days before (from the first day, it is cancelled). They are told.
 
 **What is free** (a tab on the Timetable): tick the term(s) and press **Show**. Each period shows how many rooms and teachers are free. Click it to see which rooms (with seats) and which teachers (least busy first; teachers who marked that period unavailable are left out) are free, e.g. to find a cover teacher or a room for an extra class. Choose **a class's free periods** to see one class's free periods in the week.
-
-Not used in School mode: a school's subjects are not counted in credit hours.
 
 ### Make-up and extra classes
 

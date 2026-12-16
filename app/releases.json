@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.4.5",
+    "date": "2026-12-16",
+    "title": "School & College removed: this portal is for universities and colleges",
+    "summary": "Everything built only for schools has been taken out. Schools and Inter colleges will get their own separate system.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Removed the school features: Classes & sections, the morning roll call, homework diary, parent-teacher meetings, exam marks and report cards, promotions, monthly school fee vouchers with sibling discounts and transport. Settings no longer has Institute type or the school rules, and the first-run wizard no longer asks what kind of institute it is."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "The sign-in page and menu no longer show a product name next to the version."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Programs, courses, attendance, grading, fees, parents, SMS and the admissions chat work exactly as before."
+      }
+    ]
+  },
+  {
     "version": "2.4.4",
     "date": "2026-12-16",
     "title": "Admissions chat: a round chat button",
