@@ -7,7 +7,7 @@
 {%- set look = bot.look or {} -%}
 {%- set name = bot.bot_name or "Admissions assistant" -%}
 <div id="abc" class="abc abc-mode-{{ mode }} abc-theme-{{ bot.theme if bot.theme in ('classic', 'whatsapp', 'minimal', 'dark') else 'classic' }} abc-view-{{ bot.view or 'whatsapp' }}"
-     data-mode="{{ mode }}" data-channel="{{ 'link' if mode == 'page' else 'web' }}" data-accent="{{ look.accent or '' }}" data-view="{{ bot.view or 'whatsapp' }}"{% if embed %} data-embed="1"{% endif %}>
+     data-mode="{{ mode }}" data-channel="{{ 'link' if mode == 'page' else 'web' }}" data-accent="{{ look.accent or '' }}" data-view="{{ bot.view or 'whatsapp' }}" data-wa="{{ bot.whatsapp or '' }}"{% if embed %} data-embed="1"{% endif %}>
   {% if mode == "launcher" %}
   <div class="abc-greet" hidden>
     <button type="button" class="abc-greet-open">
@@ -43,6 +43,7 @@
           <button type="button" role="menuitemradio" class="abc-menu-item" data-view="easy" data-t="v_easy" aria-checked="false">Easy mode (big buttons)</button>
           <button type="button" role="menuitemradio" class="abc-menu-item" data-view="classic" data-t="v_classic" aria-checked="false">Classic style</button>
           <hr />
+          {% if bot.whatsapp %}<button type="button" role="menuitem" class="abc-menu-item abc-wa-item" data-t="wa">Continue on WhatsApp</button>{% endif %}
           <button type="button" role="menuitem" class="abc-menu-item abc-restart" data-t="restart">Start again</button>
         </div>
       </div>

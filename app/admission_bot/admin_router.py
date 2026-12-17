@@ -48,6 +48,7 @@ class SettingsIn(BaseModel):
     accent: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     launcher_text: str | None = Field(default=None, max_length=40)
     office_phone: str | None = Field(default=None, max_length=40)
+    whatsapp: str | None = Field(default=None, max_length=30)      # "Continue on WhatsApp" opens this number; "" = no button
     after_submit: str | None = Field(default=None, max_length=600)
     public_program_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
     public_fee_structure_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
@@ -73,6 +74,7 @@ async def _settings_out(db) -> dict:
         "accent": look.get("accent") or "#1d4ed8", "launcher_text": look.get("launcher_text") or "Questions about admission?",
         "office_phone": s.office_phone, "after_submit": s.after_submit,
         "view": look.get("view") if look.get("view") in service.VIEWS else "whatsapp",
+        "whatsapp": service.whatsapp_shown(look.get("whatsapp") or ""),
         "programs": [{"id": str(p.id), "name": p.name, "years": p.duration_years, "public": str(p.id) in pub_p} for p in progs],
         "fee_structures": [{"id": str(f.id), "name": f.name, "term": f.term_label, "amount": float(f.total_amount),
                             "instalments": f.installment_count, "public": str(f.id) in pub_f, "shown": str(f.id) in shown_fees} for f in fees],
@@ -102,6 +104,11 @@ async def put_settings(body: SettingsIn, db=Depends(get_db), user: CurrentUser =
     if "public_fee_structure_ids" in changed:
         s.public_fee_structure_ids = [str(x) for x in body.public_fee_structure_ids or []]
     look = dict(s.look or {})
+    if "whatsapp" in changed:
+        wa = service.whatsapp_digits(changed["whatsapp"])
+        if changed["whatsapp"].strip() and not wa:
+            raise ValidationAppError("Please write the WhatsApp number like 0300-1234567 or +92 300 1234567.")
+        look["whatsapp"] = wa
     for k in ("accent", "launcher_text", "programs_mode", "fees_mode", "view"):
         if k in changed:
             look[k] = changed[k].strip()

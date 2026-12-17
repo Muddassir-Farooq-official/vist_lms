@@ -67,7 +67,10 @@
       h_phone: "Type your mobile number, like 0300-1234567, then press Send.", h_cnic: "Type the 13 digits of the CNIC or B-form, then press Send.",
       h_email: "Type your email, like ali@gmail.com, then press Send.", h_code: "Type the 6-digit code we emailed you, then press Send.",
       h_marks: "Type your marks, like 870/1100, then press Send.", h_number: "Type the number, then press Send.",
-      h_text: "Tap a button, or type your answer and press Send.", locked: "You can send photos and files when the bot asks for a document." },
+      h_text: "Tap a button, or type your answer and press Send.", locked: "You can send photos and files when the bot asks for a document.",
+      wa: "Continue on WhatsApp", track: "Where your application is",
+      dark: "This photo looks too dark. The office may not be able to read it.", blurry: "This photo looks blurry. The office may not be able to read it.",
+      retake: "Take it again", anyway: "Send anyway" },
     ur: { style: "چیٹ کا انداز", v_whatsapp: "واٹس ایپ جیسا", v_easy: "آسان (بڑے بٹن)", v_classic: "سادہ", restart: "دوبارہ شروع کریں",
       foot: "اس چیٹ میں کبھی پاس ورڈ یا بینک PIN نہ بتائیں۔ داخلہ دفتر کبھی نہیں پوچھے گا۔",
       more: "مزید آپشن", more_title: "ایک آپشن چنیں", clear: "صاف", listen: "سنیں", langBtn: "English",
@@ -75,7 +78,10 @@
       h_phone: "اپنا موبائل نمبر لکھیں، جیسے 0300-1234567، پھر بھیجیں دبائیں۔", h_cnic: "شناختی کارڈ یا ب فارم کے 13 ہندسے لکھیں، پھر بھیجیں دبائیں۔",
       h_email: "اپنا ای میل لکھیں، جیسے ali@gmail.com، پھر بھیجیں دبائیں۔", h_code: "ای میل میں آیا 6 ہندسوں کا کوڈ لکھیں، پھر بھیجیں دبائیں۔",
       h_marks: "اپنے نمبر لکھیں، جیسے 870/1100، پھر بھیجیں دبائیں۔", h_number: "نمبر لکھیں، پھر بھیجیں دبائیں۔",
-      h_text: "کوئی بٹن دبائیں، یا اپنا جواب لکھ کر بھیجیں دبائیں۔", locked: "جب بوٹ کوئی دستاویز مانگے تب تصویر یا فائل بھیج سکتے ہیں۔" }
+      h_text: "کوئی بٹن دبائیں، یا اپنا جواب لکھ کر بھیجیں دبائیں۔", locked: "جب بوٹ کوئی دستاویز مانگے تب تصویر یا فائل بھیج سکتے ہیں۔",
+      wa: "واٹس ایپ پر بات کریں", track: "آپ کی درخواست کہاں تک پہنچی",
+      dark: "یہ تصویر بہت اندھیری ہے۔ دفتر شاید اسے پڑھ نہ سکے۔", blurry: "یہ تصویر دھندلی ہے۔ دفتر شاید اسے پڑھ نہ سکے۔",
+      retake: "دوبارہ تصویر لیں", anyway: "پھر بھی بھیجیں" }
   };
   function tx(key) { return T[lang][key] || T.en[key] || ""; }
   const langBtn = root.querySelector(".abc-lang");
@@ -228,6 +234,35 @@
     }
     log.appendChild(wrap);
   }
+  // "Continue on WhatsApp": the institute's WhatsApp, with the applicant's reference already typed when we know it
+  const WA = /^923\d{9}$/.test(root.getAttribute("data-wa") || "") ? root.getAttribute("data-wa") : "";
+  let waText = "";
+  function waLink() {
+    return "https://wa.me/" + WA + "?text=" + encodeURIComponent(waText || "Assalam o Alaikum. I have a question about admission.");
+  }
+  // where an application is up to: a small timeline (done, now, still to come, needs attention)
+  function trackCard(steps) {
+    const box = el("div", "abc-track");
+    box.appendChild(el("b", "abc-track-h", tx("track")));
+    const ol = el("ol");
+    steps.forEach(function (s) {
+      const li = el("li", "is-" + (["done", "now", "todo", "fail"].indexOf(s.state) >= 0 ? s.state : "todo"));
+      const mark = el("i");
+      mark.setAttribute("aria-hidden", "true");
+      if (s.state === "done") mark.appendChild(icon(["M20 6 9 17l-5-5"], { w: "3" }));
+      else if (s.state === "fail") mark.textContent = "!";
+      li.appendChild(mark);
+      const txt = el("span");
+      txt.appendChild(el("span", "abc-track-l", s.label));
+      if (s.note) txt.appendChild(el("small", null, s.note));
+      li.appendChild(txt);
+      li.setAttribute("aria-label", s.label + ": " + ({ done: "done", now: "now", todo: "still to come", fail: "needs attention" }[s.state] || "") + (s.note ? ", " + s.note : ""));
+      ol.appendChild(li);
+    });
+    box.appendChild(ol);
+    return box;
+  }
+
   function typing(on) {
     const t = log.querySelector(".abc-typing");
     if (statusEl) statusEl.textContent = on ? "typing…" : statusIdle;
@@ -357,7 +392,18 @@
     currentForm = null;
     for (let i = 0; i < msgs.length; i++) {
       if (i > 0) { typing(true); await wait(350); typing(false); }
-      bubble("bot", msgs[i].text || "");
+      const row = bubble("bot", msgs[i].text || "");
+      if (msgs[i].track) row.querySelector(".abc-bubble").insertBefore(trackCard(msgs[i].track), row.querySelector(".abc-say"));
+      if (msgs[i].wa_text) {
+        waText = msgs[i].wa_text;
+        if (WA) {                                      // inside the message, so it stays when the buttons below go
+          const a = el("a", "abc-wa-link");
+          a.href = waLink(); a.target = "_blank"; a.rel = "noopener";
+          a.appendChild(icon(["M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z", "M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1a3.5 3.5 0 0 1-2-2l1-1-1-2z"]));
+          a.appendChild(el("span", null, tx("wa")));
+          row.querySelector(".abc-bubble").insertBefore(a, row.querySelector(".abc-say"));
+        }
+      }
       if (i === msgs.length - 1) {
         currentForm = msgs[i].form || null;
         options(msgs[i].options, msgs[i].urls, msgs[i].upload, currentForm, msgs[i].more || 0);
@@ -402,6 +448,63 @@
     if (!f || busy) return;
     if (["image/jpeg", "image/png", "application/pdf"].indexOf(f.type) < 0) { note("Please choose a JPG, PNG or PDF file."); return; }
     if (f.size > 5 * 1024 * 1024) { note("That file is bigger than 5 MB. Please send a smaller photo or PDF."); return; }
+    if (f.type !== "application/pdf") {
+      const q = await photoQuality(f);
+      if (q) { askRetake(inp, f, q); return; }
+    }
+    await upload(f);
+  }
+  // A quick look at a photo before it is sent: too dark, or blurry (little sharp detail). Never blocks: it asks.
+  function photoQuality(f) {
+    return new Promise(function (resolve) {
+      let url;
+      try { url = URL.createObjectURL(f); } catch (e) { resolve(""); return; }
+      const img = new Image();
+      img.onload = function () {
+        try {
+          const W = 320, H = Math.max(1, Math.round(img.height * W / img.width));
+          const c = document.createElement("canvas");
+          c.width = W; c.height = H;
+          const g = c.getContext("2d");
+          g.drawImage(img, 0, 0, W, H);
+          const d = g.getImageData(0, 0, W, H).data;
+          const y = new Float32Array(W * H);
+          let sum = 0;
+          for (let i = 0, p = 0; i < d.length; i += 4, p++) { y[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; sum += y[p]; }
+          const mean = sum / (W * H);
+          // how crisp the sharpest edges are: the 99.5th percentile of the Laplacian (low = blurry). It suits both a page
+          // of text and a smooth passport photo, which a plain average would call blurry.
+          const hist = new Uint32Array(1024);
+          let n = 0;
+          for (let r = 1; r < H - 1; r++) {
+            for (let x = 1; x < W - 1; x++) {
+              const p = r * W + x;
+              hist[Math.min(1023, Math.round(Math.abs(y[p - W] + y[p + W] + y[p - 1] + y[p + 1] - 4 * y[p])))]++;
+              n++;
+            }
+          }
+          let left = n * 0.005, sharp = 1023;
+          while (sharp > 0 && left > 0) { left -= hist[sharp]; if (left > 0) sharp--; }
+          resolve(mean < 55 ? "dark" : sharp < BLUR_LIMIT ? "blurry" : "");
+        } catch (e) { resolve(""); }
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(""); };
+      img.src = url;
+    });
+  }
+  const BLUR_LIMIT = 40;               // calibrated: sharp pages 160+, a sharp portrait ~70, blurred ones under 40
+  function askRetake(inp, f, why) {
+    retireOptions();
+    note(tx(why));
+    const wrap = el("div", "abc-options");
+    wrap.setAttribute("role", "group");
+    wrap.appendChild(optionButton(tx("retake"), "upload", function () { wrap.remove(); pick(inp); }));
+    wrap.appendChild(optionButton(tx("anyway"), "", function () { wrap.remove(); upload(f); }));
+    log.appendChild(wrap);
+    scrollDown();
+  }
+  async function upload(f) {
     const card = el("span", "abc-filecard");
     card.appendChild(icon(IC.clip));
     card.appendChild(el("b", null, (pendingUpload && pendingUpload.label) || "File"));
@@ -694,6 +797,9 @@
       menuBtn.focus();
     });
   });
+
+  const waItem = root.querySelector(".abc-wa-item");
+  if (waItem && WA) waItem.addEventListener("click", function () { menuOpen(false); window.open(waLink(), "_blank", "noopener"); });
 
   root.querySelector(".abc-restart").addEventListener("click", function () {
     menuOpen(false);

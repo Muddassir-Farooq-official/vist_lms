@@ -277,6 +277,20 @@ def blanks(answer: str) -> list[str]:
     return sorted(set(BLANK.findall(answer or "")))
 
 
+def whatsapp_digits(v: str) -> str:
+    """A Pakistani mobile number as WhatsApp links want it (923001234567), or "" when it isn't one."""
+    d = re.sub(r"\D", "", v or "")
+    if d.startswith("0092"):
+        d = d[2:]
+    if d.startswith("03") and len(d) == 11:
+        d = "92" + d[1:]
+    return d if re.fullmatch(r"923\d{9}", d) else ""
+
+
+def whatsapp_shown(d: str) -> str:
+    return f"0{d[2:5]}-{d[5:]}" if re.fullmatch(r"923\d{9}", d or "") else ""
+
+
 VIEWS = ("whatsapp", "easy", "classic")      # how the chat window looks first; visitors can switch from its menu
 
 
@@ -287,7 +301,7 @@ def public_config(s: BotSettings | None) -> dict:
     return {"live": live, "bot_name": s.bot_name if s else "", "theme": s.theme if s else "classic",
             "look": look, "show_on_signin": live and bool(s and s.show_on_signin),
             "public_link": live and bool(s and s.public_link), "view": look.get("view") if look.get("view") in VIEWS else "whatsapp",
-            "office_phone": (s.office_phone or "") if s else "", "office_tel": re.sub(r"[^\d+]", "", (s.office_phone or "") if s else "")[:20]}
+            "office_phone": (s.office_phone or "") if s else "", "whatsapp": whatsapp_digits(look.get("whatsapp") or ""), "office_tel": re.sub(r"[^\d+]", "", (s.office_phone or "") if s else "")[:20]}
 
 
 def _token_hash(channel: str, token: str) -> str:
@@ -365,6 +379,7 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
     msgs = list(turn.messages)
     ref = None
     app: BotApplication | None = None
+    track_app: BotApplication | None = None          # an application to show as a timeline under the last message
     alerts: list[tuple[str, dict]] = []
     for e in turn.effects:
         if e.kind == "application":
@@ -378,6 +393,7 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
                                  matric_pct=_pct((d.get("answers") or {}).get("matric")), inter_pct=_pct((d.get("answers") or {}).get("inter")))
             db.add(app)
             await db.flush()
+            track_app = app
             if app.email:
                 st["app"] = {**(st.get("app") or {}), "id": str(app.id), "ref": ref, "fee": fee, "prog": app.program}
                 await applicant.mail_received(db, app)
@@ -421,6 +437,7 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
                 msgs = [engine._menu(k, st)]
             else:
                 body, opts, need = await applicant.status_card(db, found, applicant.setup_of(s))
+                track_app = found
                 st["app"] = {"id": str(found.id), "ref": found.ref, "fee": found.fee_due, "prog": found.program}
                 st["need"] = need
                 st["vc"] = {}
@@ -466,6 +483,9 @@ async def chat(db: AsyncSession, *, channel: str, token: str | None, text: str |
         urls = [(applicant.receipt_url(app) if (o.url == "{receipt}" and app) else o.url) for o in m.options]
         out.append({"text": body, "options": [o.label for o in m.options], "urls": urls, "upload": m.upload, "input": m.input, "form": m.form, "more": m.more})
         db.add(BotMessage(conversation_id=conv.id, from_bot=True, text=body, created_at=now))
+    if track_app is not None and out:
+        out[-1]["track"] = await applicant.tracker(db, track_app, applicant.setup_of(s))
+        out[-1]["wa_text"] = f"Assalam o Alaikum. My admission application reference is {track_app.ref} ({track_app.name})."
     shown = msgs[-1].options if msgs else []
     if msgs:
         st["options"] = [o.action for o in shown]

@@ -159,3 +159,70 @@ async def test_easy_mode_can_be_the_first_style_and_the_menu_is_shorter(app_clie
     assert len(m["options"]) > 4 and m["more"] == 3                                   # first 3, the rest under "More options"
     last = await _say(app_client, first["session"], choice=len(m["options"]))            # a choice from the list still works
     assert last["messages"]
+
+
+async def test_whatsapp_number_setting_tracker_and_button(app_client, db_session, admin_user):
+    from sqlalchemy import select
+
+    from app.admission_bot import service
+    from app.admission_bot.models import BotFormField
+    from tests.integration.test_fees import _login_admin
+
+    await _live(db_session, show_on_signin=True)
+    await _login_admin(app_client)
+    API = "/api/v1/admission-bot/admin/settings"
+    assert (await app_client.put(API, json={"whatsapp": "12345"})).status_code == 422
+    r = await app_client.put(API, json={"whatsapp": "0300-1112233"})
+    assert r.status_code == 200 and r.json()["whatsapp"] == "0300-1112233"
+    app_client.cookies.clear()
+    page = (await app_client.get("/")).text
+    assert 'data-wa="923001112233"' in page and "abc-wa-item" in page
+    assert (await app_client.get("/api/v1/admission-bot/config")).json()["whatsapp"] == "923001112233"
+    # a submitted application comes with where it is up to, and the text for WhatsApp
+    await service.ensure_starters(db_session)
+    for f in (await db_session.execute(select(BotFormField))).scalars():
+        f.rule = "required" if f.key in ("name", "phone") else "off"
+    await db_session.flush()
+    sid = (await _say(app_client, None, forms=True))["session"]
+    await _say(app_client, sid, text="apply", forms=True)
+    await _say(app_client, sid, form={"name": "Sara Khan", "phone": "03001234567"}, forms=True)
+    r = await _say(app_client, sid, choice=1, forms=True)
+    last = r["messages"][-1]
+    assert last["track"][0] == {"label": "Application sent", "state": "done", "note": last["track"][0]["note"]}
+    assert last["track"][-1]["label"] == "Admitted" and [s["state"] for s in last["track"]].count("now") == 1
+    assert "Sara Khan" in last["wa_text"] and "ADM-" in last["wa_text"]
+
+
+async def test_no_whatsapp_number_no_button(app_client, db_session):
+    await _live(db_session, show_on_signin=True)
+    page = (await app_client.get("/")).text
+    assert 'data-wa=""' in page and "abc-wa-item" not in page
+
+
+def test_whatsapp_numbers_are_turned_into_link_form():
+    from app.admission_bot.service import whatsapp_digits, whatsapp_shown
+
+    assert whatsapp_digits("0300-1112233") == whatsapp_digits("+92 300 1112233") == whatsapp_digits("0092 300 1112233") == "923001112233"
+    assert whatsapp_digits("0992-383838") == "" and whatsapp_digits("") == ""
+    assert whatsapp_shown("923001112233") == "0300-1112233"
+
+
+async def test_the_tracker_follows_fee_and_decisions(db_session):
+    from app.admission_bot import applicant
+    from app.admission_bot.models import BotApplication
+
+    await _live(db_session)
+    a = BotApplication(ref="ADM-T-1", name="Ali", phone="0300-1234567", program="X", answers={}, channel="web", status="NEW", notes="",
+                       fee_due=1500, payment_status="SUBMITTED")
+    db_session.add(a)
+    await db_session.flush()
+    steps = {s["label"]: s for s in await applicant.tracker(db_session, a, {})}
+    assert steps["Processing fee"]["state"] == "now" and steps["Processing fee"]["note"] == "being checked"
+    a.payment_status = "REJECTED"
+    steps = {s["label"]: s for s in await applicant.tracker(db_session, a, {})}
+    assert steps["Processing fee"]["state"] == "fail"
+    a.payment_status, a.status = "PAID", "NOT_ADMITTED"
+    steps = await applicant.tracker(db_session, a, {})
+    assert [s["state"] for s in steps] == ["done", "done", "todo", "fail"] and "not admitted" in steps[-1]["note"]
+    a.status = "ADMITTED"
+    assert (await applicant.tracker(db_session, a, {}))[-1]["state"] == "done"

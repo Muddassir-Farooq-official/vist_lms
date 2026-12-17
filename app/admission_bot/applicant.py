@@ -312,6 +312,57 @@ async def status_card(db: AsyncSession, app: BotApplication, su: dict) -> tuple[
     return "\n".join(lines), opts, need
 
 
+async def tracker(db: AsyncSession, app: BotApplication, su: dict) -> list[dict]:
+    """Where an application is up to, as steps for the chat's timeline: [{label, state, note}], state one of
+    done / now / todo / fail. Steps the institute doesn't use (documents, fee, test, interview) are left out."""
+    from app.admission_bot import merit
+
+    closed = app.status in ("WITHDRAWN", "NOT_ADMITTED")
+    sent = app.__dict__.get("created_at") or datetime.now(timezone.utc)       # not loaded yet just after it was saved
+    steps = [{"label": "Application sent", "state": "done", "note": sent.strftime("%d %b %Y")}]
+    if su.get("documents"):
+        docs = (await db.execute(select(BotDocument).where(BotDocument.application_id == app.id).order_by(BotDocument.created_at))).scalars().all()
+        latest = {d.kind: d for d in docs}
+        req = [d for d in su["documents"] if d.get("required")]
+        bad = [d for d in req if latest.get(d["key"]) is not None and latest[d["key"]].status == "REJECTED"]
+        missing = [d for d in req if d["key"] not in latest]
+        ok = all(latest.get(d["key"]) is not None and latest[d["key"]].status == "ACCEPTED" for d in req)
+        steps.append({"label": "Documents", "state": "done" if ok else "fail" if bad else "now",
+                      "note": "accepted" if ok else f"{len(bad)} to send again" if bad else f"{len(missing)} still to send" if missing else "being checked"})
+    if app.fee_due:
+        ps = app.payment_status
+        steps.append({"label": "Processing fee", "state": "done" if ps == "PAID" else "fail" if ps == "REJECTED" else "now",
+                      "note": {"PAID": "confirmed", "SUBMITTED": "being checked", "REJECTED": "not confirmed: send again"}.get(ps, "not paid yet")})
+    pid = await program_id(db, app.program)
+    if P.needs_test(su, pid):
+        done = app.test_score is not None or app.test_absent
+        steps.append({"label": "Entry test", "state": ("fail" if app.test_absent else "done") if done else "now" if app.test_slot else "todo",
+                      "note": "absent" if app.test_absent else P.pct(app.test_score) if app.test_score is not None else "booked" if app.test_slot else ""})
+    if P.needs_interview(su, pid):
+        r = app.interview_result
+        steps.append({"label": "Interview", "state": "done" if r == "PASS" else "fail" if r in ("FAIL", "ABSENT") else "now" if app.interview_slot else "todo",
+                      "note": {"PASS": "passed", "FAIL": "not passed", "ABSENT": "absent"}.get(r or "", "booked" if app.interview_slot else "")})
+    got = await merit.current_offer(db, app)
+    o = got[0] if got else None
+    seat = app.status == "ADMITTED" or (o is not None and o.status == "ACCEPTED")
+    steps.append({"label": "Merit list", "state": "done" if seat else "now" if o is not None and o.status == "OFFERED" else "fail" if o is not None and o.status == "EXPIRED" else "todo",
+                  "note": f"list {got[1].number}: accept your seat" if o is not None and o.status == "OFFERED" else f"list {got[1].number}" if seat and got else ""})
+    steps.append({"label": "Admitted", "state": "done" if app.status == "ADMITTED" else "fail" if closed else "todo",
+                  "note": "" if not closed else STATUS_WORDS.get(app.status, "").lower()})
+    if closed:                                          # nothing is still going on: the open steps just stop
+        for s_ in steps:
+            if s_["state"] == "now":
+                s_["state"] = "todo"
+    else:                                               # only the first unfinished step is "now"
+        first = next((s_ for s_ in steps if s_["state"] in ("now", "todo", "fail")), None)
+        for s_ in steps:
+            if s_["state"] == "now" and s_ is not first:
+                s_["state"] = "todo"
+        if first is not None and first["state"] == "todo":
+            first["state"] = "now"
+    return steps
+
+
 async def program_id(db: AsyncSession, label: str) -> str | None:
     from app.admission_bot import service
 
