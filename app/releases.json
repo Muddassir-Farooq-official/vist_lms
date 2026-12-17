@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.4.10",
+    "date": "2026-12-17",
+    "title": "Fix: rights given on Access control now show on the fee pages",
+    "summary": "Giving the Accounts Officer (or anyone) the right to set up fees on Access control now shows the Fee types and Fee structures tabs. Before, only administrators saw them, even though the right itself worked.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Fees: the Fee types and Fee structures tabs now appear for anyone with “Fee structures and challans” (Access control), not only for administrators."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Student fee accounts: Undo on a paid challan (“Reverse payments”), ending a scholarship and Remove all discounts (“Manage scholarships”), and cancelling previous dues (“Fee structures and challans”) now appear for whoever has that right, not only for administrators."
+      }
+    ]
+  },
+  {
     "version": "2.4.9",
     "date": "2026-12-17",
     "title": "Admissions chat: pay the processing fee with a bank challan",

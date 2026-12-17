@@ -18,7 +18,9 @@
   const today = new Date().toISOString().slice(0, 10);
   const PILL = { PAID: ["active", "Paid"], PARTIAL: ["pending", "Partly paid"], OVERDUE: ["dropped", "Overdue"], UPCOMING: ["", "Not yet due"] };
   const CHALLAN = { PENDING: ["pending", "Payable"], PAID: ["active", "Paid"], CANCELLED: ["", "Not needed"], EXPIRED: ["", "Expired"] };
-  let isAdmin = false, current = null;
+  let current = null;
+  // What this person may do, from their rights (Access control can give them to anyone), never from the role name.
+  const can = { reverse: false, scholarships: false, feeSetup: false };
 
   // ------------------------------------------------------------------ a student picker (name or roll number)
   function studentPicker(input, list, onPick) {
@@ -94,7 +96,7 @@
             const b = document.createElement("button"); b.type = "button"; b.className = "role-btn small-btn"; b.textContent = "Mark paid…";
             b.addEventListener("click", function () { openChallanPaid(c, f, row); }); cell.appendChild(b);
           }
-          if (c.status === "PAID" && isAdmin) {
+          if (c.status === "PAID" && can.reverse) {
             const u = document.createElement("button"); u.type = "button"; u.className = "role-btn small-btn danger-btn"; u.textContent = "Undo…";
             u.addEventListener("click", async function () {
               const why = await VA.ask({ title: "Mark this challan unpaid?", danger: true, ok: "Mark unpaid",
@@ -403,8 +405,8 @@
         (s.kind === "PERCENT" ? s.value + "%" : money(s.value)) + "<br><small>" + esc(appliesTo(s)) + "</small>" + "</td><td>" + esc(day(s.valid_from)) + (s.valid_until ? " – " + esc(day(s.valid_until)) : " onwards") +
         '</td><td class="num">' + money(s.given_so_far) + '</td><td><span class="status-pill ' + (running ? "active" : "") + '">' + (running ? "Running" : "Ended") + "</span></td><td class=\"row-actions\">" +
         (running && canProposeSc ? '<button type="button" class="row-action" data-edit="' + s.id + '">Edit…</button> ' : "") +
-        (isAdmin && running ? '<button type="button" class="row-action" data-end="' + s.id + '">End…</button>' : "") +
-        (isAdmin && !running ? '<button type="button" class="row-action" data-end="' + s.id + '" title="For a scholarship ended before ending removed the discount from later installments">Finish ending…</button>' : "") + "</td></tr>";
+        (can.scholarships && running ? '<button type="button" class="row-action" data-end="' + s.id + '">End…</button>' : "") +
+        (can.scholarships && !running ? '<button type="button" class="row-action" data-end="' + s.id + '" title="For a scholarship ended before ending removed the discount from later installments">Finish ending…</button>' : "") + "</td></tr>";
     }).join("");
     $("sc-empty").hidden = r.body.length > 0;
     $("sc-body").querySelectorAll("[data-end]").forEach(function (b) { b.addEventListener("click", function () { openEnd(scRows[b.getAttribute("data-end")]); }); });
@@ -590,7 +592,7 @@
     $("pd-body").innerHTML = r.body.map(function (x) {
       return "<tr><td><strong>" + esc(x.student_name) + "</strong><br><small>" + esc(x.roll_number || "") + "</small></td><td>" + esc(x.note || "") + (x.cancelled ? "<br><small>" + money(x.cancelled) + " cancelled</small>" : "") +
         "</td><td>" + esc(day(x.due_date)) + '</td><td class="num">' + money(x.amount) + '</td><td class="num">' + money(x.paid) + '</td><td class="num"><b>' + money(x.remaining) + "</b></td><td>" +
-        (isAdmin && x.remaining > 0.005 ? '<button type="button" class="row-action" data-cancel="' + x.ledger_entry_id + '">Cancel…</button>' : "") + "</td></tr>";
+        (can.feeSetup && x.remaining > 0.005 ? '<button type="button" class="row-action" data-cancel="' + x.ledger_entry_id + '">Cancel…</button>' : "") + "</td></tr>";
     }).join("");
     $("pd-empty").hidden = r.body.length > 0;
     $("pd-body").querySelectorAll("[data-cancel]").forEach(function (b) {
@@ -606,11 +608,12 @@
   }
 
   document.addEventListener("vistadmin:ready", function (event) {
-    const roles = (event.detail && event.detail.me && event.detail.me.roles) || [];
-    isAdmin = roles.indexOf("ADMIN") !== -1;
-    document.querySelectorAll(".admin-only").forEach(function (el) { el.hidden = !isAdmin; });
-    // The accounts office proposes scholarships and discounts; an administrator approves them (Approvals page).
     const perms = (event.detail && event.detail.me && event.detail.me.permissions) || [];
+    can.reverse = perms.indexOf("payment.reverse") !== -1;
+    can.scholarships = perms.indexOf("scholarship.manage") !== -1;
+    can.feeSetup = perms.indexOf("fee.manage") !== -1;
+    document.querySelectorAll(".needs-scholarship-manage").forEach(function (el) { el.hidden = !can.scholarships; });   // "Remove all discounts"
+    // The accounts office proposes scholarships and discounts; an administrator approves them (Approvals page).
     const canPropose = perms.indexOf("scholarship.manage") !== -1 || perms.indexOf("scholarship.propose") !== -1;
     document.querySelectorAll(".can-propose").forEach(function (el) { el.hidden = !canPropose; });
     canProposeSc = canPropose;

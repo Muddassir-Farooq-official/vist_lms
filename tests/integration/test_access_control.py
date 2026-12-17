@@ -291,3 +291,36 @@ async def test_end_date_reminder_once_and_who_can_and_giving_a_role_to_many(app_
     teacher = await _role_id(app_client, "TEACHER")
     res = (await app_client.post(f"{A}/roles/{teacher}/members", json={"add": [], "remove": [a["emp"]]})).json()
     assert res["failed"] == 1 and "job title" in res["results"][0]["message"]
+
+
+async def test_fee_setup_given_to_the_accounts_role_works_and_its_pages_follow_the_right(app_client, admin_user, db_session, monkeypatch):
+    """Giving the Accounts Officer role "Fee structures and challans" (fee.manage) on Access control must let them create
+    fee types and structures; the fee pages show those tabs by the right, never by the role name (bug fixed in 2.4.10:
+    the tabs stayed hidden for anyone but an Administrator)."""
+    from pathlib import Path
+
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "two_factor_required_for_admins", 0)     # a money right asks for two-step sign-in; not tested here
+    acc = await _person(app_client, db_session, "TCX", "ACCOUNTS_OFFICER", "35202-8100031-1")
+    await _login(app_client, acc["username"], acc["pw"])
+    assert (await app_client.post("/api/v1/fees/types", json={"code": "LAB", "name": "Lab fee"})).status_code == 403
+    await _login_admin(app_client)
+    rid = await _role_id(app_client, "ACCOUNTS_OFFICER")
+    role = next(r for r in (await app_client.get(A)).json()["roles"] if r["id"] == rid)
+    r = await app_client.put(f"{A}/roles/{rid}/rights", json={"rights": sorted(set(role["rights"]) | {"fee.manage"}),
+                                                              "conflict_reason": "The accounts office sets up fees"})
+    assert r.status_code == 200, r.text
+    await _login(app_client, acc["username"], acc["pw"])
+    assert "fee.manage" in (await app_client.get("/api/v1/auth/me")).json()["permissions"]
+    assert (await app_client.post("/api/v1/fees/types", json={"code": "LAB", "name": "Lab fee"})).status_code == 201
+    for url in ("/api/v1/fees/types", "/api/v1/fees/structures", "/api/v1/programs", "/api/v1/academics/courses"):   # what the form loads
+        assert (await app_client.get(url)).status_code == 200, url
+    # the pages decide by the right, not by "is an administrator"
+    for name in ("fees.js", "fee-accounts.js"):
+        js = Path("static/js", name).read_text()
+        assert 'indexOf("ADMIN")' not in js, name
+    js = Path("static/js/fees.js").read_text()
+    assert 'perms.indexOf("fee.manage")' in js
+    js = Path("static/js/fee-accounts.js").read_text()
+    assert 'perms.indexOf("payment.reverse")' in js and 'perms.indexOf("scholarship.manage")' in js and 'perms.indexOf("fee.manage")' in js

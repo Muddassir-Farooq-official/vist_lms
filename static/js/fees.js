@@ -921,11 +921,13 @@
   document.addEventListener("fees:open-assignment", function (event) { openAssignmentModal(event.detail.id); });
 
   document.addEventListener("vistadmin:ready", function (event) {
-    const roles = (event.detail && event.detail.me && event.detail.me.roles) || [];
-    const isAdmin = roles.indexOf("ADMIN") !== -1;
-    canViewPrograms = ((event.detail && event.detail.me && event.detail.me.permissions) || []).indexOf("program.view") !== -1;
+    // Fee types and fee structures follow the right, not the role: an accounts officer given "Fee structures and
+    // challans" on Access control sees and uses them like an administrator.
+    const perms = (event.detail && event.detail.me && event.detail.me.permissions) || [];
+    const canSetUp = perms.indexOf("fee.manage") !== -1;
+    canViewPrograms = perms.indexOf("program.view") !== -1;
 
-    if (!isAdmin) {
+    if (!canSetUp) {
       // Hide the tab BUTTONS themselves, not just the inner sections —
       // now that these live inside tab panels, hiding only the section
       // would leave an accounts officer able to click a "Fee Types" tab
