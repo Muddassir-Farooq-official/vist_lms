@@ -126,7 +126,7 @@
     $("pt-vis-on").checked = !!p.visits.on; days("pt-vis-days", p.visits.days || []); $("pt-vis-times").value = (p.visits.times || []).join(", ");
     $("pt-vis-per").value = p.visits.per_slot; $("pt-vis-ahead").value = p.visits.ahead;
     $("cp-embed").value = data.embed;
-    $("pt-tests-on").checked = !!(p.tests && p.tests.on); $("pt-roll").value = (p.tests && p.tests.roll_prefix) || ""; $("pt-offer-days").value = p.offer_days || 3;
+    $("pt-tests-on").checked = !!(p.tests && p.tests.on); $("pt-roll").value = (p.tests && p.tests.roll_prefix) || ""; $("pt-offer-days").value = p.offer_days || 3; $("pt-ch-days").value = p.challan_days || 7;
     $("pt-slots").innerHTML = ((p.tests && p.tests.slots) || []).map(slotRow).join("");
     drawCampaignStats();
   }
@@ -155,7 +155,7 @@
       live: { on: $("pt-live-on").checked, days: daysOf("pt-live-days"), from: $("pt-live-from").value || "09:00", to: $("pt-live-to").value || "16:00" },
       visits: { on: $("pt-vis-on").checked, days: daysOf("pt-vis-days"), times: times, per_slot: num("pt-vis-per") || 1, ahead: num("pt-vis-ahead") || 14 },
       campaigns: (data && data.portal.campaigns) || [],
-      tests: { on: $("pt-tests-on").checked, roll_prefix: $("pt-roll").value.trim(), slots: readSlots() }, offer_days: num("pt-offer-days") || 3
+      tests: { on: $("pt-tests-on").checked, roll_prefix: $("pt-roll").value.trim(), slots: readSlots() }, offer_days: num("pt-offer-days") || 3, challan_days: num("pt-ch-days") || 7
     }, extra || {});
   }
   async function savePortal(extra, okText) {

@@ -27,7 +27,7 @@ STATUS_WORDS = {"NEW": "Received, under review", "CALLED": "The office has conta
                 "INTERVIEW": "Interview / entry test", "ADMITTED": "Admitted 🎉", "NOT_ADMITTED": "Not admitted", "WITHDRAWN": "Withdrawn"}
 PAY_WORDS = {"NONE": "No fee", "DUE": "Not paid yet", "SUBMITTED": "Payment received, being checked", "PAID": "Paid ✓",
              "REJECTED": "Payment not confirmed: please check and send it again"}
-ACCOUNT_LABELS = {"JAZZCASH": "JazzCash", "EASYPAISA": "Easypaisa", "BANK": "Bank transfer"}
+ACCOUNT_LABELS = {"JAZZCASH": "JazzCash", "EASYPAISA": "Easypaisa", "BANK": "Bank transfer", "CHALLAN": "Bank challan"}
 
 
 def setup_of(s: BotSettings) -> dict:
@@ -36,6 +36,12 @@ def setup_of(s: BotSettings) -> dict:
 
 def is_on(s: BotSettings) -> bool:
     return bool(setup_of(s).get("on"))
+
+
+def _challan_on(su: dict) -> bool:
+    from app.admission_bot import receipt
+
+    return bool(receipt.challan_bank(su))
 
 
 def _accounts(su: dict) -> tuple[tuple[str, str, str], ...]:
@@ -92,7 +98,7 @@ async def build(db: AsyncSession, s: BotSettings, progs: list, fee_programs: tup
                          "left": max(0, int(x.get("capacity") or 0) - used.get(x["id"], 0))})
     return flows.Portal(rules=tuple(rules), default_fee=P.fee_for(su, None),
                         docs=tuple((d["key"], d["label"], bool(d.get("required"))) for d in su.get("documents") or [] if d.get("key")),
-                        accounts=_accounts(su), scholarships=su.get("scholarships") or {}, fee_items=fee_items, deadline=dl, days_left=left,
+                        accounts=_accounts(su), challan=_challan_on(su), scholarships=su.get("scholarships") or {}, fee_items=fee_items, deadline=dl, days_left=left,
                         slots=tuple(P.visit_slots(su.get("visits") or {}, today, booked, now=now)),
                         live_on=bool((su.get("live") or {}).get("on")), live_open=P.live_open(su.get("live") or {}, now),
                         hours=P.hours_text(su.get("live") or {}), now=time.time(), exam_slots=tuple(exam))
@@ -158,12 +164,20 @@ def _first(name: str) -> str:
     return (name or "").split(" ")[0] or "there"
 
 
+async def _settings(db: AsyncSession) -> BotSettings:
+    from app.admission_bot.service import get_settings
+
+    return await get_settings(db)
+
+
 async def mail_received(db: AsyncSession, app: BotApplication) -> None:
     fee = f"\n\nProcessing fee: {P.rs(app.fee_due)}." if app.fee_due else ""
+    challan = (f"To pay at a bank, print your fee challan and pay at any branch: {challan_url(app, absolute=True)}\n\n"
+               if app.fee_due and _challan_on(setup_of(await _settings(db))) else "")
     await email_queue(db, app.email, f"Application received: {app.ref}",
                       f"Dear {_first(app.name)},\n\nThank you for applying to {_institute()} for {app.program or 'admission'}.\n\n"
                       f"Reference number: {app.ref}{fee}\n\nDownload your application receipt: {receipt_url(app, absolute=True)}\n\n"
-                      "To upload documents, pay the fee or check your application, open the admissions chat and choose “Check my application”.")
+                      f"{challan}To upload documents, pay the fee or check your application, open the admissions chat and choose “Check my application”.")
 
 
 async def mail_payment(db: AsyncSession, app: BotApplication, pay: BotPayment, state: str) -> None:
@@ -371,6 +385,15 @@ async def program_id(db: AsyncSession, label: str) -> str | None:
         if service._program_label(p) == label:
             return str(p.id)
     return None
+
+
+def challan_url(app: BotApplication, *, absolute: bool = False) -> str:
+    path = f"/api/v1/admission-bot/challan/{app.ref}.pdf?k={receipt_key(app.id)}"
+    if absolute:
+        from app.core.config import settings
+
+        return (settings.public_url or "").rstrip("/") + path
+    return path
 
 
 def slip_url(app: BotApplication, *, absolute: bool = False) -> str:

@@ -376,3 +376,80 @@ async def test_codes_are_limited_so_nobody_floods_an_inbox(app_client, db_sessio
     assert len(CODES) == 5
     r = await say(app_client, sid, choice=pick(r, "Send the code again"))
     assert len(CODES) == 5 and "Too many codes" in r["messages"][0]["text"]
+
+
+async def test_bank_challan_in_the_portals_format_and_paid_at_the_bank(app_client, db_session):
+    import io
+
+    from pypdf import PdfReader
+
+    bsn, bba = await _programs(db_session)
+    await _portal(db_session, bsn, bba, challan_days=5)
+    from app.admission_bot.models import BotFormField
+
+    for f in (await db_session.execute(select(BotFormField))).scalars():
+        f.rule = "required" if f.key in ("name", "program", "phone", "email") else "off"
+    await db_session.flush()
+    r = await say(app_client, None)
+    sid = r["session"]
+    r = await say(app_client, sid, text="apply")
+    r = await say(app_client, sid, text="sana ali")
+    r = await say(app_client, sid, choice=pick(r, "Business Administration"))
+    r = await say(app_client, sid, text="0301-7654321")
+    r = await say(app_client, sid, text="sana.ali@gmail.com")
+    r = await say(app_client, sid, text=CODES[-1][1])
+    for _ in range(3):                                              # marks the merit list needs
+        if r["messages"][-1].get("input") != "marks":
+            break
+        r = await say(app_client, sid, text="800/1100")
+    r = await say(app_client, sid, choice=pick(r, "submit"))
+    app = (await db_session.execute(select(BotApplication))).scalar_one()
+    mail = (await db_session.execute(select(EmailOutbox).where(EmailOutbox.to_email == "sana.ali@gmail.com", EmailOutbox.subject.like("Application received%")))).scalar_one()
+    assert f"/api/v1/admission-bot/challan/{app.ref}.pdf?k=" in mail.body_text            # the challan link in the email
+    while r["messages"][-1].get("upload"):                          # skip the documents for now
+        r = await say(app_client, sid, choice=pick(r, "Upload later"))
+    m = r["messages"][-1]
+    assert "Bank challan: download it below" in m["text"]
+    i = m["options"].index("Download fee challan (PDF)")
+    url = m["urls"][i]
+    assert url.startswith(f"/api/v1/admission-bot/challan/{app.ref}.pdf?k=")
+    pdf = await app_client.get(url)
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    text = PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
+    for want in ("FEE CHALLAN", "BANK COPY", "INSTITUTE COPY", "STUDENT COPY", app.ref, "Sana Ali", "Admission processing fee", "Rs. 1,500.00",
+                 "Meezan Bank", "Account no.: 0101-123", "IBAN: PK00MEZN0001", (date.today() + timedelta(days=5)).strftime("%d %b %Y"),
+                 "Then send a photo of your stamped copy in the admissions chat."):
+        assert want in text, want
+    assert "1LINK" not in text                                     # it is not payable by consumer number through 1Bill
+    assert (await app_client.get(url[:-4] + "0000")).status_code == 404
+    r = await say(app_client, sid, choice=pick(r, "I paid the challan at the bank"))
+    assert "stamped or wrote on your copy" in r["messages"][0]["text"]
+    r = await say(app_client, sid, text="DS-0042-7781")
+    assert r["messages"][0]["upload"] == {"kind": "payment", "label": "Stamped challan", "accept": "image/jpeg,image/png,application/pdf"}
+    up = await app_client.post(CHAT + "/upload", data={"session": sid}, files={"file": ("challan.png", PNG, "image/png")})
+    assert up.status_code == 200, up.text
+    pay = (await db_session.execute(select(BotPayment))).scalar_one()
+    assert (pay.method, pay.txn_id, pay.amount) == ("CHALLAN", "DS-0042-7781", 1500) and pay.screenshot_key
+
+
+async def test_no_bank_account_means_no_challan(app_client, db_session):
+    from app.admission_bot import receipt
+    from app.core.config import settings
+
+    bsn, bba = await _programs(db_session)
+    s = await _portal(db_session, bsn, bba)
+    s.admission = {**s.admission, "accounts": {"jazzcash": {"number": "0300-1112223", "title": "Vertex"}}}
+    await db_session.flush()
+    old = settings.bank_account_no, settings.bank_name
+    settings.bank_account_no, settings.bank_name = "", ""
+    try:
+        from app.admission_bot import applicant
+
+        assert receipt.challan_bank(applicant.setup_of(s)) == []
+        a = BotApplication(ref="ADM-NB-1", name="X", phone="0300-1234567", program="BBA", answers={}, channel="web", status="NEW", notes="", fee_due=1500)
+        db_session.add(a)
+        await db_session.flush()
+        r = await app_client.get(f"/api/v1/admission-bot/challan/{a.ref}.pdf?k={applicant.receipt_key(a.id)}")
+        assert r.status_code == 404
+    finally:
+        settings.bank_account_no, settings.bank_name = old

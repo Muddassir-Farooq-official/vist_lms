@@ -40,6 +40,7 @@ DEFAULTS: dict = {
     # entry tests and interviews: slots applicants pick in the chat once their fee is confirmed
     "tests": {"on": False, "roll_prefix": "", "slots": []},     # slot: {id, kind: test|interview, day, time, venue, capacity, programs: [ids] or []}
     "offer_days": 3,                                           # days to accept a seat from a merit list
+    "challan_days": 7,                                         # the bank challan is due this many days after applying
 }
 RULE_DEFAULT = {"min_matric": 0, "min_inter": 0, "w_matric": 0, "w_inter": 100, "w_test": 0, "subjects": "", "fee": None,
                 "seats": 0, "quotas": []}                      # quota: {key, name, seats}; open merit = seats - every quota

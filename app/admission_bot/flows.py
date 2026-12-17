@@ -34,6 +34,7 @@ class Portal:
     default_fee: int = 0
     docs: tuple[tuple[str, str, bool], ...] = ()              # (key, label, required)
     accounts: tuple[tuple[str, str, str], ...] = ()           # (JAZZCASH | EASYPAISA | BANK, "JazzCash", details)
+    challan: bool = False                                     # a bank account is set: the fee can be paid with a printed challan
     scholarships: dict = field(default_factory=dict)
     fee_items: tuple[tuple[str, tuple[tuple[str, int], ...]], ...] = ()     # (program, ((fee label, rupees), ...)) first semester
     deadline: str = ""
@@ -297,12 +298,17 @@ def pay_start(k: Knowledge, st: dict, lead: str = "") -> tuple[list[Message], di
     p = portal(k)
     app = st.get("app") or {}
     fee = int(app.get("fee") or 0)
-    if fee <= 0 or not p.accounts:
+    if fee <= 0 or not (p.accounts or p.challan):
         return finish(k, st, lead)
     ways = "\n".join(f"• {label}: {details}" for _, label, details in p.accounts)
-    text = (f"{lead}Last step: the application processing fee of {P.rs(fee)}.\n\nPay it to any of these:\n{ways}\n\n"
+    if p.challan:
+        ways += ("\n" if ways else "") + "• Bank challan: download it below, print it and pay at any branch of the bank on it"
+    text = (f"{lead}Last step: the application processing fee of {P.rs(fee)}.\n\nPay it in any of these ways:\n{ways}\n\n"
             f"Please write your reference number {app.get('ref') or '{ref}'} in the payment note if you can. How did you pay?")
-    opts = [Option(f"I paid by {label}", {"t": "pay_method", "v": code}) for code, label, _ in p.accounts]
+    opts = [Option("Download fee challan (PDF)", {"t": "link"}, url="{challan}")] if p.challan else []
+    opts += [Option(f"I paid by {label}", {"t": "pay_method", "v": code}) for code, label, _ in p.accounts]
+    if p.challan:
+        opts.append(Option("I paid the challan at the bank", {"t": "pay_method", "v": "CHALLAN"}))
     opts += [Option("I'll pay later", {"t": "pay_later"}), _stop()]
     return [Message(text, opts)], {"mode": "pay_method"}
 
@@ -436,6 +442,10 @@ def handle(k: Knowledge, st: dict, action: dict | None, t: str) -> tuple[list[Me
     if at == "pay_later":
         m, upd = finish(k, st, "No problem. You can pay later and send the transaction ID from “Check my application”.\n\n")
         return m, upd, []
+    if at == "pay_method" and a.get("v") == "CHALLAN":
+        return [Message("Thanks! Please type the number the bank stamped or wrote on your copy of the challan "
+                        "(the transaction or deposit slip number).", [Option("Back", {"t": "p_pay"}), _stop()])], \
+            {"mode": "pay_txn", "pay": {"method": "CHALLAN"}}, []
     if at == "pay_method":
         label = next((lab for code, lab, _ in p.accounts if code == a.get("v")), "the account")
         return [Message(f"Thanks! Please type the transaction ID (TID) from your {label} message or bank receipt.",
@@ -445,9 +455,12 @@ def handle(k: Knowledge, st: dict, action: dict | None, t: str) -> tuple[list[Me
         if not re.fullmatch(r"[A-Z0-9-]{6,30}", tid):
             return [Message("A transaction ID is 6 to 30 letters or digits, like 1234567890 or FT23456ABC. Please check and type it again.",
                             [Option("Back", {"t": "p_pay"}), _stop()])], {}, []
-        return [Message(f"Transaction ID {tid}. Now please upload a screenshot of the payment (or a photo of the bank receipt).",
-                        [Option("I don't have a screenshot", {"t": "pay_noshot"}), _stop()],
-                        upload={"kind": "payment", "label": "Payment screenshot", "accept": "image/jpeg,image/png,application/pdf"})], \
+        challan = (st.get("pay") or {}).get("method") == "CHALLAN"
+        return [Message(f"Transaction ID {tid}. Now please upload " + ("a photo of your stamped copy of the challan." if challan else
+                                                                         "a screenshot of the payment (or a photo of the bank receipt)."),
+                        [Option("I don't have a photo" if challan else "I don't have a screenshot", {"t": "pay_noshot"}), _stop()],
+                        upload={"kind": "payment", "label": "Stamped challan" if challan else "Payment screenshot",
+                                "accept": "image/jpeg,image/png,application/pdf"})], \
             {"mode": "pay_shot", "pay": {**(st.get("pay") or {}), "txn": tid}}, []
     if mode == "pay_shot" and (at in ("uploaded", "pay_noshot")):
         pay = {**(st.get("pay") or {}), "amount": int((st.get("app") or {}).get("fee") or 0)}

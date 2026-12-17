@@ -134,6 +134,24 @@ async def receipt(ref: str, k: str = Query(..., max_length=64), db=Depends(get_d
 
 
 
+@public_router.get("/challan/{ref}.pdf")
+async def fee_challan(ref: str, k: str = Query(..., max_length=64), db=Depends(get_db)) -> Response:
+    """The applicant's processing fee challan, to pay at a bank counter (same key as the receipt)."""
+    import hmac as _hmac
+
+    from app.admission_bot import applicant, receipt as receipt_pdf
+    from app.admission_bot.service import get_settings
+    from app.core.exceptions import ResourceNotFoundError
+
+    app = await applicant.find(db, ref.upper()[:30])
+    if app is None or not app.fee_due or not _hmac.compare_digest(applicant.receipt_key(app.id), k) \
+            or not receipt_pdf.challan_bank(applicant.setup_of(await get_settings(db))):
+        raise ResourceNotFoundError("Challan not found.")
+    pdf = await receipt_pdf.build_challan(db, app)
+    return Response(content=pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="challan-{app.ref}.pdf"',
+                                                                        "Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+
+
 @public_router.get("/slip/{ref}.pdf")
 async def roll_slip(ref: str, k: str = Query(..., max_length=64), db=Depends(get_db)) -> Response:
     """The applicant's roll number slip (same key as the receipt)."""

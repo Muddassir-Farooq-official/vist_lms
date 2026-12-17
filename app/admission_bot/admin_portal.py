@@ -129,6 +129,7 @@ class PortalIn(BaseModel):
     campaigns: list[CampaignIn] = Field(default_factory=list, max_length=30)
     tests: TestsIn = TestsIn()
     offer_days: int = Field(default=3, ge=1, le=30)
+    challan_days: int = Field(default=7, ge=1, le=60)            # the bank challan is due this many days after applying
 
 
 def _public(path: str) -> str:
