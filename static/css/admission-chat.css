@@ -540,3 +540,49 @@ a.abc-icon { text-decoration: none; }
 .abc-wa-link:hover, .abc-wa-link:focus-visible { background: #005c4b; }
 .abc-wa-link:focus-visible { outline: 3px solid #7ad7c0; outline-offset: 2px; }
 .abc-view-easy .abc-wa-link { min-height: 56px; font-size: 17.5px; border-radius: 14px; }
+
+/* ------------------------------------------------------------ Form cards: quickest for students */
+.abc-progress { display: none; }
+.abc-view-cards {
+  --abc-head-bg: #9a3412; --abc-head-fg: #fff; --abc-bg: #fff7ed;
+  --abc-bot-bg: #fff; --abc-bot-fg: #1c1917; --abc-me-bg: #ffedd5; --abc-me-fg: #1c1917;
+  --abc-opt-bg: #fff; --abc-opt-fg: #9a3412; --abc-input-bg: #fff; --abc-input-fg: #1c1917;
+  --abc-line: #d6d3d1; --abc-muted: #57534e; --abc-send: #9a3412; --abc-accent: #9a3412;
+}
+.abc-view-cards .abc-panel, .abc-view-cards .abc-log, .abc-view-cards .abc-form, .abc-view-cards .abc-foot { background: #fff7ed; }
+.abc-view-cards .abc-bubble { border-radius: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.abc-view-cards .abc-options { flex-direction: column; flex-wrap: nowrap; width: 100%; gap: 8px; }
+.abc-view-cards .abc-option {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; box-sizing: border-box; padding: 10px 14px;
+  border: 1.5px solid #fed7aa; border-radius: 14px; background: #fff; color: #9a3412; font-weight: 700; text-align: left;
+}
+.abc-view-cards .abc-option svg { display: block; width: 20px; height: 20px; flex: none; }
+.abc-view-cards .abc-option:hover, .abc-view-cards .abc-option:focus-visible { background: #fff7ed; }
+.abc-view-cards .abc-option.abc-formbtn { background: #9a3412; color: #fff; border-color: #9a3412; }
+/* the form fills the window as a card, with a step bar on top */
+.abc-view-cards .abc-scrim { background: rgba(28, 25, 23, .15); }
+.abc-view-cards .abc-sheet { max-height: 100%; min-height: 100%; border-radius: 0; box-shadow: none; animation: abc-fade .2s ease-out; background: #fff7ed; }
+.abc-view-cards .abc-grip { display: none; }
+.abc-view-cards .abc-progress { display: flex; gap: 6px; padding: 12px 18px 0; }
+.abc-view-cards .abc-progress i { flex: 1; height: 6px; border-radius: 99px; background: #fed7aa; }
+.abc-view-cards .abc-progress i.is-on { background: #9a3412; }
+.abc-view-cards .abc-sheet-head { border-bottom: 0; }
+.abc-view-cards .abc-sheet-close { width: auto; padding: 0 12px; border-radius: 999px; border: 1.5px solid #9a3412; color: #9a3412; font: inherit; font-size: 13px; font-weight: 700; }
+.abc-view-cards .abc-sheet-body { margin: 0 12px; padding: 16px; background: #fff; border-radius: 18px; box-shadow: 0 2px 8px rgba(0, 0, 0, .06); }
+.abc-view-cards .abc-sheet-foot { border-top: 0; background: #fff7ed; }
+.abc-view-cards .abc-sheet-go { background: #9a3412; border-radius: 14px; }
+.abc-view-cards .abc-sheet-go:hover { background: #7c2d12; }
+.abc-view-cards .abc-f.is-filled .abc-f-box, .abc-view-cards .abc-f-box:focus-within { border-color: #16a34a; }
+.abc-view-cards .abc-f.is-filled .abc-f-label, .abc-view-cards .abc-f-box:focus-within .abc-f-label { color: #15803d; }
+.abc-view-cards .abc-radio[aria-checked=true] i { border-color: #9a3412; background: radial-gradient(#9a3412 0 4.5px, transparent 5px); }
+/* a document asked for: a card with "Take photo" and "Choose file" */
+.abc-upcard { width: 100%; box-sizing: border-box; padding: 14px; border: 2px dashed #fdba74; border-radius: 16px; background: #fff; }
+.abc-upcard b { display: block; margin-bottom: 10px; font-size: 16px; color: #1c1917; }
+.abc-upcard-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.abc-upcard-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 84px;
+  border: 0; border-radius: 14px; background: #ffedd5; color: #9a3412; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.abc-upcard-btn svg { width: 28px; height: 28px; }
+.abc-upcard-btn:hover, .abc-upcard-btn:focus-visible { background: #fed7aa; }
+.abc-upcard-btn:focus-visible { outline: 3px solid #9a3412; outline-offset: 2px; }

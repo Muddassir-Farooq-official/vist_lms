@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.4.8",
+    "date": "2026-12-16",
+    "title": "Admissions chat: drop-off report and a Form cards look",
+    "summary": "A new Report shows where people stop in the admissions chat, and a Form cards look gives students the quickest way to apply.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Admission bot → Report: for the chats started between two dates, how many opened the chat, asked something, started the application form, answered every question, sent it, sent every required document, paid and had the fee confirmed. The biggest drop is marked in red, a table shows at which question people stopped in the form, and Download Excel gives the same figures."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "Form cards, a fourth chat style (⋮ menu, or the first style in Set-up & look): the application form opens by itself as full cards with a step bar and Continue later, and each document asked for gets a big card with Take photo and Choose file."
+      }
+    ]
+  },
+  {
     "version": "2.4.7",
     "date": "2026-12-16",
     "title": "Admissions chat: application tracker, WhatsApp button and a photo check",

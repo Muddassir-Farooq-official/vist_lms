@@ -43,7 +43,7 @@
   let view = "whatsapp";
 
   // ---------------------------------------------------------------- style: whatsapp, easy or classic
-  const VIEWS = ["whatsapp", "easy", "classic"];
+  const VIEWS = ["whatsapp", "easy", "cards", "classic"];
   function setView(v, remember) {
     view = VIEWS.indexOf(v) >= 0 ? v : "whatsapp";
     root.classList.remove("abc-view-whatsapp", "abc-view-easy", "abc-view-classic");
@@ -68,7 +68,8 @@
       h_email: "Type your email, like ali@gmail.com, then press Send.", h_code: "Type the 6-digit code we emailed you, then press Send.",
       h_marks: "Type your marks, like 870/1100, then press Send.", h_number: "Type the number, then press Send.",
       h_text: "Tap a button, or type your answer and press Send.", locked: "You can send photos and files when the bot asks for a document.",
-      wa: "Continue on WhatsApp", track: "Where your application is",
+      wa: "Continue on WhatsApp", track: "Where your application is", v_cards: "Form cards", later: "Continue later",
+      photo: "Take photo", file: "Choose file",
       dark: "This photo looks too dark. The office may not be able to read it.", blurry: "This photo looks blurry. The office may not be able to read it.",
       retake: "Take it again", anyway: "Send anyway" },
     ur: { style: "چیٹ کا انداز", v_whatsapp: "واٹس ایپ جیسا", v_easy: "آسان (بڑے بٹن)", v_classic: "سادہ", restart: "دوبارہ شروع کریں",
@@ -79,7 +80,8 @@
       h_email: "اپنا ای میل لکھیں، جیسے ali@gmail.com، پھر بھیجیں دبائیں۔", h_code: "ای میل میں آیا 6 ہندسوں کا کوڈ لکھیں، پھر بھیجیں دبائیں۔",
       h_marks: "اپنے نمبر لکھیں، جیسے 870/1100، پھر بھیجیں دبائیں۔", h_number: "نمبر لکھیں، پھر بھیجیں دبائیں۔",
       h_text: "کوئی بٹن دبائیں، یا اپنا جواب لکھ کر بھیجیں دبائیں۔", locked: "جب بوٹ کوئی دستاویز مانگے تب تصویر یا فائل بھیج سکتے ہیں۔",
-      wa: "واٹس ایپ پر بات کریں", track: "آپ کی درخواست کہاں تک پہنچی",
+      wa: "واٹس ایپ پر بات کریں", track: "آپ کی درخواست کہاں تک پہنچی", v_cards: "فارم کارڈ", later: "بعد میں جاری رکھیں",
+      photo: "تصویر لیں", file: "فائل چنیں",
       dark: "یہ تصویر بہت اندھیری ہے۔ دفتر شاید اسے پڑھ نہ سکے۔", blurry: "یہ تصویر دھندلی ہے۔ دفتر شاید اسے پڑھ نہ سکے۔",
       retake: "دوبارہ تصویر لیں", anyway: "پھر بھی بھیجیں" }
   };
@@ -211,7 +213,22 @@
     wrap.setAttribute("role", "group");
     wrap.setAttribute("aria-label", "Choose an option");
     if (frm) wrap.appendChild(optionButton(frm.button || "Fill the form", "formbtn", function () { openSheet(0); }));
-    if (upload) wrap.appendChild(optionButton("Upload " + upload.label, "upload", function () { pick(fileIn); }));
+    if (upload && view === "cards") {                  // Form cards: a big card with the two ways to send it
+      const card = el("div", "abc-upcard");
+      card.appendChild(el("b", null, upload.label));
+      const two = el("div", "abc-upcard-two");
+      const cam = el("button", "abc-upcard-btn"); cam.type = "button";
+      cam.appendChild(icon(["M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"]));
+      cam.appendChild(el("span", null, tx("photo")));
+      cam.addEventListener("click", function () { pick(camIn); });
+      const file = el("button", "abc-upcard-btn"); file.type = "button";
+      file.appendChild(icon(IC.clip));
+      file.appendChild(el("span", null, tx("file")));
+      file.addEventListener("click", function () { pick(fileIn); });
+      two.appendChild(cam); two.appendChild(file);
+      card.appendChild(two);
+      wrap.appendChild(card);
+    } else if (upload) wrap.appendChild(optionButton("Upload " + upload.label, "upload", function () { pick(fileIn); }));
     (labels || []).forEach(function (label, i) {
       const url = urls && urls[i];
       if (url) {
@@ -290,7 +307,7 @@
     input.setAttribute("inputmode", c ? c.mode : "text");
     input.setAttribute("autocomplete", expect === "email" ? "email" : expect === "phone" ? "tel" : expect === "code" ? "one-time-code" : "off");
     input.setAttribute("type", expect === "email" ? "email" : "text");
-    input.placeholder = c && c.hint ? c.hint : liveOn ? tx("officer") : view === "whatsapp" ? "Message" : view === "easy" ? tx("type") : "Type a question, or tap an option";
+    input.placeholder = c && c.hint ? c.hint : liveOn ? tx("officer") : view === "whatsapp" ? "Message" : view === "easy" ? tx("type") : view === "cards" ? "Type a question" : "Type a question, or tap an option";
     input.maxLength = c ? c.max : 500;
     // Easy mode: a line saying what to type, and the big number pad for numbers (the phone's keyboard stays away)
     const padOn = view === "easy" && PAD_KINDS.indexOf(expect) >= 0;
@@ -369,7 +386,7 @@
     retireOptions();
     setUpload(null);
     typing(true);
-    const body = Object.assign({ session: session, channel: channel, forms: view === "whatsapp" }, extra);
+    const body = Object.assign({ session: session, channel: channel, forms: view === "whatsapp" || view === "cards" }, extra);
     if (!session && SRC) body.src = SRC;
     const [res] = await Promise.all([post(body), wait(450)]);
     typing(false);
@@ -414,6 +431,7 @@
     }
     live((d.chat || {}).mode === "live");
     if (currentForm && currentForm.fields.some(function (f) { return f.error; })) openSheet(-1);
+    else if (currentForm && view === "cards") openSheet(0);     // Form cards: the form opens by itself
   }
 
   // ---------------------------------------------------------------- live chat: the officer's replies arrive by themselves
@@ -706,6 +724,13 @@
     const p = pages[pageAt];
     sTitle.textContent = p.title;
     sStep.textContent = (pageAt + 1) + " of " + pages.length;
+    const bar = sheet.querySelector(".abc-progress");
+    bar.textContent = "";
+    pages.forEach(function (_, i) { bar.appendChild(el("i", i <= pageAt ? "is-on" : "")); });
+    sClose.setAttribute("aria-label", view === "cards" ? tx("later") : "Close the form (your answers are kept)");
+    sClose.textContent = "";
+    if (view === "cards") sClose.appendChild(el("span", null, tx("later")));
+    else sClose.appendChild(icon(["M6 6l12 12M18 6 6 18"]));
     sBack.hidden = pageAt === 0;
     sClose.hidden = pageAt !== 0;
     sGo.textContent = p.review ? "Send" : "Continue";

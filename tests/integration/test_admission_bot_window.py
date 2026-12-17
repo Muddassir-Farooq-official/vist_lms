@@ -226,3 +226,50 @@ async def test_the_tracker_follows_fee_and_decisions(db_session):
     assert [s["state"] for s in steps] == ["done", "done", "todo", "fail"] and "not admitted" in steps[-1]["note"]
     a.status = "ADMITTED"
     assert (await applicant.tracker(db_session, a, {}))[-1]["state"] == "done"
+
+
+async def test_drop_off_report_counts_each_step_and_where_the_form_stopped(app_client, db_session, admin_user):
+    from datetime import datetime, timezone
+
+    from app.admission_bot import service
+    from app.admission_bot.models import BotApplication, BotConversation
+    from tests.integration.test_fees import _login_admin
+
+    await _live(db_session)
+    await service.ensure_starters(db_session)
+    now = datetime.now(timezone.utc)
+
+    def conv(i, turns, state):
+        return BotConversation(token=f"t{i}", channel="web", state=state, last_at=now, turns=turns)
+    rows = [conv(1, 1, {}), conv(2, 3, {"mode": None}), conv(3, 4, {"mode": "apply", "step": 0, "draft": {}}),
+            conv(4, 5, {"mode": "apply_form", "draft": {}}), conv(5, 9, {"mode": "confirm", "draft": {"name": "A"}}), conv(6, 12, {})]
+    db_session.add_all(rows)
+    await db_session.flush()
+    db_session.add(BotApplication(ref="ADM-R-1", name="Done", phone="0300-1234567", program="X", answers={}, channel="web", status="NEW",
+                                  notes="", conversation_id=rows[5].id))
+    await db_session.flush()
+    await _login_admin(app_client)
+    r = await app_client.get("/api/v1/admission-bot/admin/report")
+    assert r.status_code == 200
+    d = r.json()
+    counts = {s["label"]: s["count"] for s in d["steps"]}
+    assert counts["Opened the chat"] == 6 and counts["Asked or tapped something"] == 5
+    assert counts["Started the application form"] == 4 and counts["Answered every question"] == 2 and counts["Sent the application"] == 1
+    assert d["steps"][d["biggest"]]["label"] == "Answered every question"         # 4 -> 2, the biggest loss
+    stopped = {x["label"]: x["count"] for x in d["stopped_at"]}
+    assert stopped["The form sheet (opened, not sent)"] == 1 and sum(stopped.values()) == 2
+    x = await app_client.get("/api/v1/admission-bot/admin/report/export.xlsx")
+    assert x.status_code == 200 and x.content[:2] == b"PK"
+    assert (await app_client.get("/api/v1/admission-bot/admin/report?from=2026-12-20&to=2026-12-01")).status_code == 422
+    assert (await app_client.get("/api/v1/admission-bot/admin/report?from=2024-01-01&to=2026-12-01")).status_code == 422
+
+
+async def test_form_cards_style_can_be_chosen(app_client, db_session, admin_user):
+    from tests.integration.test_fees import _login_admin
+
+    await _live(db_session, show_on_signin=True)
+    await _login_admin(app_client)
+    assert (await app_client.put("/api/v1/admission-bot/admin/settings", json={"view": "cards"})).json()["view"] == "cards"
+    app_client.cookies.clear()
+    page = (await app_client.get("/")).text
+    assert "abc-view-cards" in page and 'data-view="cards"' in page and 'class="abc-progress"' in page

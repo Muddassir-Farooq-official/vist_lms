@@ -1,7 +1,8 @@
 {#- The admission bot's chat window. mode "launcher": a button in the corner of the sign-in page that opens it;
     mode "page": the public link, the chat fills the page. bot = service.public_config(...). Script: /static/js/admission-chat.js
-    Three styles: "whatsapp" (bubbles, reply buttons, the form opens as a sheet), "easy" (very big buttons, a number pad,
-    read aloud, Urdu labels: for parents) and "classic" (the theme's colours). The admin picks the first one (bot.view);
+    Four styles: "whatsapp" (bubbles, reply buttons, the form opens as a sheet), "easy" (very big buttons, a number pad,
+    read aloud, Urdu labels: for parents), "cards" (the form as full cards with a step bar: quickest for students) and
+    "classic" (the theme's colours). The admin picks the first one (bot.view);
     visitors switch from the ⋮ menu and the choice stays on their device. -#}
 {% macro admission_chat(bot, mode, embed=False) -%}
 {%- set look = bot.look or {} -%}
@@ -41,6 +42,7 @@
           <p class="abc-menu-h" data-t="style">Chat style</p>
           <button type="button" role="menuitemradio" class="abc-menu-item" data-view="whatsapp" data-t="v_whatsapp" aria-checked="false">WhatsApp style</button>
           <button type="button" role="menuitemradio" class="abc-menu-item" data-view="easy" data-t="v_easy" aria-checked="false">Easy mode (big buttons)</button>
+          <button type="button" role="menuitemradio" class="abc-menu-item" data-view="cards" data-t="v_cards" aria-checked="false">Form cards</button>
           <button type="button" role="menuitemradio" class="abc-menu-item" data-view="classic" data-t="v_classic" aria-checked="false">Classic style</button>
           <hr />
           {% if bot.whatsapp %}<button type="button" role="menuitem" class="abc-menu-item abc-wa-item" data-t="wa">Continue on WhatsApp</button>{% endif %}
@@ -83,6 +85,7 @@
       <div class="abc-scrim"></div>
       <div class="abc-sheet" role="dialog" aria-modal="true" aria-labelledby="abc-sheet-title">
         <span class="abc-grip" aria-hidden="true"></span>
+        <div class="abc-progress" aria-hidden="true"></div>
         <div class="abc-sheet-head">
           <button type="button" class="abc-icon abc-sheet-back" aria-label="Back">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
