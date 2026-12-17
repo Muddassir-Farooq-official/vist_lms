@@ -42,7 +42,14 @@ def amount_in_words(amount: float) -> str:
     return text.strip() + " Only"
 
 
-def render_challan_pdf(d: dict, *, institute_name: str | None = None) -> bytes:
+HOW_TO_PAY = ("Pay with this consumer number at any bank branch,", "ATM or banking app (1LINK / 1Bill). Keep your copy.",
+              "A payment is shown on your account after the bank confirms it.")
+
+
+def render_challan_pdf(d: dict, *, institute_name: str | None = None, bank: list[str] | None = None,
+                       how_to_pay: tuple[str, ...] = HOW_TO_PAY) -> bytes:
+    """`bank`: the account lines under the barcode (default: Settings -> Institute); `how_to_pay`: the three lines above
+    them. The admission processing fee (app/admission_bot/receipt.py) uses both; fee challans keep the defaults."""
     from app.core import brand
 
     institute_name = institute_name or brand.name()
@@ -74,11 +81,11 @@ def render_challan_pdf(d: dict, *, institute_name: str | None = None) -> bytes:
             c.drawString(x, y - 3.6 * mm, text)
             y -= 8.6 * mm
 
-        row("Consumer number", d["consumer_number"], bold=True, size=11)
+        row(d.get("number_label") or "Consumer number", d["consumer_number"], bold=True, size=11)
         row("Student / payer", d["payer"]["name"], bold=True)
         if d["payer"].get("guardian_name"):
             rel = d["payer"].get("guardian_relation") or "Guardian"
-            row("Father's name" if rel == "Father" else f"Guardian ({rel})", d["payer"]["guardian_name"])
+            row(d["payer"].get("guardian_heading") or ("Father's name" if rel == "Father" else f"Guardian ({rel})"), d["payer"]["guardian_name"])
         row("Roll no. / code", d["payer"]["identifier"] or "\u2014")
         if d["payer"].get("group"):
             row("Class" if d.get("items") else "Program", d["payer"]["group"])
@@ -123,9 +130,10 @@ def render_challan_pdf(d: dict, *, institute_name: str | None = None) -> bytes:
         c.setFillColor(MUTED); c.setFont("Helvetica", 7); c.drawCentredString(x0 + col_w / 2, y, d["consumer_number"])
         y -= 5 * mm
         c.setFont("Helvetica", 6.9)
-        for line in ("Pay with this consumer number at any bank branch,", "ATM or banking app (1LINK / 1Bill). Keep your copy.", "A payment is shown on your account after the bank confirms it."):
+        for line in how_to_pay:
             c.drawCentredString(x0 + col_w / 2, y, line); y -= 3.2 * mm
-        bank = brand.bank_lines()
+        if bank is None:
+            bank = brand.bank_lines()
         if bank:
             y -= 1 * mm
             c.setFillColor(INK); c.setFont("Helvetica-Bold", 6.9)
@@ -144,7 +152,8 @@ def render_challan_pdf(d: dict, *, institute_name: str | None = None) -> bytes:
             c.saveState(); c.translate(x0 + col_w / 2, h / 2 - 8 * mm); c.rotate(24); c.setFillColor(colors.HexColor("#c62828")); c.setFont("Helvetica-Bold", 20)
             c.drawCentredString(0, 0, "NOT VALID" if d["status"] == "CANCELLED" else "EXPIRED"); c.restoreState()
     c.setFillColor(MUTED); c.setFont("Helvetica", 6.8)
-    c.drawString(10 * mm, 5 * mm, brand.fit_text(c, f"Computer-generated on {d['generated_on'].strftime('%d %b %Y')}. The amount above is what is payable now; if a scholarship is given later, the new amount appears on a new copy."
+    note = d.get("footer_note") or "The amount above is what is payable now; if a scholarship is given later, the new amount appears on a new copy."
+    c.drawString(10 * mm, 5 * mm, brand.fit_text(c, f"Computer-generated on {d['generated_on'].strftime('%d %b %Y')}. {note}"
                                                   + (f"  \u00b7  {brand.settings.document_footer}" if brand.settings.document_footer else ""), "Helvetica", 6.8, w - 20 * mm))
     c.showPage(); c.save()
     return buf.getvalue()

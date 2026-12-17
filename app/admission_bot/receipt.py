@@ -4,6 +4,7 @@ the documents with their status, the processing fee, the application status, and
 from __future__ import annotations
 
 import io
+from datetime import date, datetime, timedelta, timezone
 
 from reportlab.graphics import renderPDF
 from reportlab.graphics.barcode.qr import QrCodeWidget
@@ -266,3 +267,64 @@ async def build_slip(db: AsyncSession, app: BotApplication) -> bytes:
     c.showPage()
     c.save()
     return buf.getvalue()
+
+
+# ------------------------------------------------------------------ the processing fee challan (paid at a bank counter)
+CHALLAN_DAYS = 7                                         # due this many days after applying, unless the setup says otherwise
+
+
+def challan_bank(su: dict) -> list[str]:
+    """The account the challan is paid into: the admission bank account in the bot's setup, else the institute's
+    (Settings -> Institute). Empty: no challan can be offered."""
+    from app.core import brand
+
+    b = (su.get("accounts") or {}).get("bank") or {}
+    if (b.get("account") or b.get("iban") or "").strip():
+        out = [x for x in ((b.get("bank") or "").strip(),
+                           f"Account title: {b['title'].strip()}" if (b.get("title") or "").strip() else "",
+                           f"Account no.: {b['account'].strip()}" if (b.get("account") or "").strip() else "",
+                           f"IBAN: {b['iban'].strip()}" if (b.get("iban") or "").strip() else "") if x]
+        return out
+    return brand.bank_lines()
+
+
+def challan_due(app: BotApplication, su: dict) -> date:
+    days = su.get("challan_days")
+    try:
+        days = max(1, min(60, int(days))) if days not in (None, "") else CHALLAN_DAYS
+    except (TypeError, ValueError):
+        days = CHALLAN_DAYS
+    from app.core.clock import _tz
+
+    made = app.__dict__.get("created_at") or datetime.now(timezone.utc)
+    return (made.astimezone(_tz()) if made.tzinfo else made).date() + timedelta(days=days)
+
+
+async def build_challan(db: AsyncSession, app: BotApplication) -> bytes:
+    """The application processing fee on the portal's usual fee challan (three copies: bank, institute, applicant), so
+    any bank branch accepts it. The applicant's reference is the number on it; staff confirm the payment from the
+    stamped copy the applicant sends in the chat, as for JazzCash and Easypaisa."""
+    from app.admission_bot.service import get_settings
+    from app.core.clock import institute_today
+    from app.fees.challan_pdf import render_challan_pdf
+
+    su = applicant.setup_of(await get_settings(db))
+    answers = app.answers or {}
+    guardian = next((str(v) for k, v in answers.items() if k in ("guardian", "father", "father_name") and v), "")
+    paid = app.payment_status == "PAID"
+    paid_on = None
+    if paid:
+        p = (await db.execute(select(BotPayment).where(BotPayment.application_id == app.id, BotPayment.status == "CONFIRMED")
+                              .order_by(BotPayment.created_at.desc()))).scalars().first()
+        paid_on = (p.decided_at or p.created_at).date() if p is not None and (p.decided_at or p.created_at) else None
+    d = {"consumer_number": app.ref, "number_label": "Application reference",
+         "payer": {"name": app.name, "guardian_name": guardian, "guardian_heading": "Father / guardian",
+                   "identifier": "", "group": app.program or ""},
+         "fee_name": "Admission processing fee", "installment_text": "Full payment",
+         "footer_note": "Paid at the bank counter; the admissions office confirms it from your stamped copy.",
+         "charged": float(app.fee_due or 0), "concession": 0, "payable": float(app.fee_due or 0),
+         "due_date": challan_due(app, su), "status": "PAID" if paid else "UNPAID", "paid_on": paid_on,
+         "generated_on": institute_today()}
+    return render_challan_pdf(d, bank=challan_bank(su), how_to_pay=(
+        "Pay at any branch of the bank below, into this account.", "Write the reference number on the slip. Keep your copy.",
+        "Then send a photo of your stamped copy in the admissions chat."))

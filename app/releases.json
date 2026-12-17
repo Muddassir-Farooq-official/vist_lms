@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.4.9",
+    "date": "2026-12-17",
+    "title": "Admissions chat: pay the processing fee with a bank challan",
+    "summary": "Applicants can download the processing fee as a bank challan, in the portal's usual challan format, and pay it at any branch.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "At the fee step the admissions chat offers Download fee challan (PDF): the portal's usual fee challan with the bank, institute and applicant copies, the applicant's reference, name, program, amount in words, due date and your bank account. After paying at the bank, the applicant taps I paid the challan at the bank, types the number the bank stamped and sends a photo of the stamped copy; you confirm it under Applications, as with JazzCash and Easypaisa."
+      },
+      {
+        "kind": "new",
+        "for": "Everyone",
+        "text": "The Application received email has a link to print the fee challan."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Admission bot → Admission portal → How applicants pay: the challan uses the bank account there (or Settings → Institute); Bank challan due after (days), 7 unless you change it. Without a bank account no challan is offered."
+      }
+    ]
+  },
+  {
     "version": "2.4.8",
     "date": "2026-12-16",
     "title": "Admissions chat: drop-off report and a Form cards look",
