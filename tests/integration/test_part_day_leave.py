@@ -96,7 +96,23 @@ async def test_an_unpaid_half_day_is_half_a_day_off_the_pay(app_client, admin_us
     assert "(0.5 day" in ded["label"]
 
 
+def _two_working_days_ahead():
+    """The next Monday-Thursday after today whose next day is in the same month: short leave is applied for in advance,
+    and the free minutes are counted per month (MON / TUE above can already be past late in a month)."""
+    today = institute_today()
+    d = today + timedelta(days=1)
+    while d.month == today.month:
+        if d.weekday() <= 3:
+            return d, d + timedelta(days=1)
+        d += timedelta(days=1)
+    d = d.replace(day=1)
+    while d.weekday() > 3:
+        d += timedelta(days=1)
+    return d, d + timedelta(days=1)
+
+
 async def test_short_leave_is_free_up_to_the_month_minutes_then_a_late_mark(app_client, admin_user, db_session):
+    MON, TUE = _two_working_days_ahead()  # noqa: N806
     team = await _team(app_client, db_session)
     await _login_admin(app_client)
     assert (await app_client.put(f"{SA}/timings/employees/{team['a']['id']}", json=NINE_TO_THREE)).status_code == 204
@@ -122,7 +138,8 @@ async def test_short_leave_is_free_up_to_the_month_minutes_then_a_late_mark(app_
     assert tue is None or (tue.short_from, tue.expected_out) == (None, time(15, 0))                     # the day is left as it is
     await _as(app_client, team, "a")
     b = (await app_client.get(f"{L}/me")).json()["balances"]
-    assert (b["short_used_month"], b["short_free_month"]) == (90, 120)
+    if MON.month == institute_today().month:                       # the balance shown is this month's
+        assert (b["short_used_month"], b["short_free_month"]) == (90, 120)
 
 
 async def test_a_missed_half_day_is_half_an_absence(app_client, admin_user, db_session):
