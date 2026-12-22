@@ -200,7 +200,9 @@ async def logins_pdf(body: LoginsRequest, current_user: CurrentUser = Depends(re
 
     students = await _login_students(db, current_user, body)
     rows = await hand_over(db, students, reset_others=body.reset_others, actor_id=current_user.id, how="PDF_" + body.layout.upper())
-    pdf = render_pdf(rows, layout=body.layout, title=_logins_title(students, body))
+    from starlette.concurrency import run_in_threadpool
+
+    pdf = await run_in_threadpool(render_pdf, rows, layout=body.layout, title=_logins_title(students, body))   # not on the event loop
     await db.commit()                                    # the passwords are forgotten only once the PDF is ready
     return Response(content=pdf, media_type="application/pdf", headers={
         "Content-Disposition": f'attachment; filename="student-logins-{body.layout}.pdf"', "Cache-Control": "no-store"})
