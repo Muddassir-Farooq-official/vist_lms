@@ -863,6 +863,7 @@ from app.paperfiles.router import router as paper_files_router  # noqa: E402
 from app.alumni.router import router as alumni_router  # noqa: E402
 from app.mentoring.router import router as mentoring_router  # noqa: E402
 from app.committees.router import router as committees_router  # noqa: E402
+from app.committees import models as _committee_models  # noqa: E402,F401  activities link to committees: known from startup
 from app.activities.router import router as activities_router  # noqa: E402
 from app.internship.router import router as internship_router  # noqa: E402
 from app.reports.center_router import router as report_center_router  # noqa: E402

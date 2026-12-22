@@ -925,7 +925,7 @@ class EnrollmentService:
             if table.name == "fee_assignments":
                 continue
             for fk in table.foreign_keys:
-                if fk.column.table.name == "enrollments" and fk.column.name == "id":
+                if fk.target_fullname == "enrollments.id":      # by name: never needs the other table loaded
                     if (await self.session.execute(select(fk.parent).where(fk.parent == enrollment.id).limit(1))).first():
                         out.append("marks or results are recorded" if table.name != "supplementary_attempts" else "a supplementary exam is recorded")
         paid = (await self.session.execute(select(FeeLedgerEntry.id).join(FeeAssignment, FeeAssignment.id == FeeLedgerEntry.fee_assignment_id).where(
@@ -957,7 +957,7 @@ class EnrollmentService:
             if table.name == "fee_assignments":
                 continue
             for fk in table.foreign_keys:
-                if fk.column.table.name == "enrollments" and fk.column.name == "id":
+                if fk.target_fullname == "enrollments.id":      # by name: never needs the other table loaded
                     blocked |= set((await self.session.execute(select(fk.parent).where(fk.parent.in_(ids)).distinct())).scalars())
         blocked |= set((await self.session.execute(select(FeeAssignment.enrollment_id).join(FeeLedgerEntry, FeeLedgerEntry.fee_assignment_id == FeeAssignment.id)
                                                    .where(FeeAssignment.enrollment_id.in_(ids), FeeLedgerEntry.entry_type == LedgerEntryType.CREDIT).distinct())).scalars())

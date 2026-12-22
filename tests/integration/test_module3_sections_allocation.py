@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.academics.models import Enrollment, EnrollmentStatus
+from app.core.clock import institute_today
 from app.employees.models import JobRole
 from app.programs.models import Program
 from app.students.models import Student
@@ -15,8 +16,13 @@ pytestmark = pytest.mark.asyncio
 
 ADMIN = {"username": "admin_test", "password": "AdminPass123!"}
 _DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
-FALL_START, FALL_END = date(2026, 9, 7), date(2026, 12, 18)        # a Monday
-SPRING_START, SPRING_END = date(2027, 1, 11), date(2027, 4, 30)    # also a Monday
+# Built around today, so the Fall term never ends while the tests run: a term that has ended no longer holds its rooms
+# or teachers, and fixed dates (Fall ending 18 Dec 2026) made the clash tests fail from the day after.
+_T = institute_today()
+FALL_START = _T - timedelta(days=56 + _T.weekday())                   # a Monday about 8 weeks ago
+FALL_END = FALL_START + timedelta(days=102)                         # a Friday about 6 weeks ahead (as 7 Sep - 18 Dec)
+SPRING_START = FALL_END + timedelta(days=24)                        # a Monday (as 11 Jan)
+SPRING_END = SPRING_START + timedelta(days=109)                     # (as 30 Apr)
 MONDAY = _DAYS[FALL_START.weekday()]
 
 

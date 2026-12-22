@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.4.11",
+    "date": "2026-12-22",
+    "title": "Fix: student records open again after an update or restart",
+    "summary": "Opening a student's record showed “Could not open this record — An unexpected error occurred” after the portal was updated or restarted, until someone opened a committees page. Records now always open.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Student records (Students → View) open again. The error came after every update or restart, in every institute; no data was affected."
+      }
+    ]
+  },
+  {
     "version": "2.4.10",
     "date": "2026-12-17",
     "title": "Fix: rights given on Access control now show on the fee pages",
