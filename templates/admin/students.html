@@ -28,6 +28,7 @@
           <button type="button" role="menuitem" data-incomplete="students">{{ nav_icon("file") }}<span>Incomplete profiles &amp; reminders&hellip;</span></button>
           <button id="open-advance-semester" data-need="student.update" type="button" role="menuitem">{{ nav_icon("graduation-cap") }}<span>Advance semester&hellip;</span></button>
           <a id="export-students-link" href="/api/v1/students/export" download role="menuitem">{{ nav_icon("download") }}<span>Export list (CSV)</span></a>
+          <button id="open-logins" data-need="student.update" type="button" role="menuitem">{{ nav_icon("key") }}<span>Login details (PDF / SMS)&hellip;</span></button>
           <button id="print-cards" type="button" role="menuitem">{{ nav_icon("printer") }}<span>Print ID cards (this page)</span></button>
         </div>
       </details>
@@ -142,6 +143,31 @@
   </div>
 </dialog>
 
+<dialog id="logins-modal" class="modal">
+  <div class="modal-body">
+    <h2>Students' login details</h2>
+    <p class="panel-hint">For the students the filters above pick (status, program, semester, section). Each first password is shown only once: keep the PDF until the slips are handed out.</p>
+    <p id="logins-summary" class="panel-hint" aria-live="polite">Checking&hellip;</p>
+    <div class="form-field" id="logins-reset-row" hidden>
+      <label><input type="checkbox" id="logins-reset" /> Also give a <b>new</b> password to the <span id="logins-given-n">0</span> who already received theirs</label>
+      <p class="panel-hint">Their old password stops working and they are signed out of the portal.</p>
+    </div>
+    <fieldset class="form-field">
+      <legend>PDF layout</legend>
+      <label><input type="radio" name="logins-layout" value="slips" checked /> Cut-out slips, 8 per A4 page (one per student)</label>
+      <label><input type="radio" name="logins-layout" value="list" /> One class list (a table)</label>
+    </fieldset>
+    <p id="logins-list-warning" class="dash-alert warning" hidden>Anyone who sees the list, for example in a WhatsApp group, can sign in as a classmate until that student changes their password. Slips or SMS keep each password private.</p>
+    <div class="form-actions">
+      <button id="logins-pdf" class="role-btn" type="button">Download PDF</button>
+      <button id="logins-sms" class="role-btn secondary-btn" type="button">Send each student by SMS</button>
+    </div>
+    <p id="logins-error" class="dash-alert error" hidden></p>
+    <p id="logins-success" class="success-text" hidden></p>
+    <button id="close-logins-modal" class="back-link modal-close-btn" type="button">Close</button>
+  </div>
+</dialog>
+
 <dialog id="advance-semester-modal" class="modal">
   <div class="modal-body">
     <h2>Advance Semester</h2>
@@ -176,4 +202,5 @@
 <script src="/static/js/student-sheet.js"></script>
 <script src="/static/js/missed-fees.js"></script>
 <script src="/static/js/students.js"></script>
+<script src="/static/js/student-logins.js"></script>
 {% endblock %}

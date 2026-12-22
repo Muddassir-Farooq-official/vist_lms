@@ -82,6 +82,22 @@ def normalize_pk_mobile(raw: str | None) -> str | None:
     return {"+92": "+92" + core, "0": "0" + core}.get(fmt, "92" + core)
 
 
+LOGIN_EVENT = "LOGIN_DETAILS"                     # a student's username and one-time password (app/students/logins.py)
+_PASSWORD = re.compile(r"Password: \S+")
+
+
+def hide_login_password(text: str) -> str:
+    """A login message's password, hidden: in the SMS log it is shown only to the student it was sent to."""
+    return _PASSWORD.sub("Password: (hidden)", text or "")
+
+
+def _hide_sent_logins(msgs) -> None:
+    """Once a login message has left the queue (sent, failed or only logged), its password is not kept in the log."""
+    for m in msgs:
+        if m.event == LOGIN_EVENT and m.status != SmsStatus.QUEUED:
+            m.body = hide_login_password(m.body)
+
+
 def _clip(text: str) -> str:
     text = " ".join(text.split())
     return text if len(text) <= MAX_BODY else text[: MAX_BODY - 1] + "…"
@@ -346,6 +362,7 @@ class SmsService:
         if lic.set and lic.modules is not None and "messaging" not in lic.modules:     # switched off by the plan (owner console)
             for m in msgs:
                 m.status, m.last_error = SmsStatus.LOGGED, "SMS & WhatsApp is not part of this institute's plan"
+            _hide_sent_logins(msgs)
             return {"processed": len(msgs), "sent": 0, "failed": 0, "logged": len(msgs)}
         from app.sms import whatsapp
 
@@ -353,6 +370,7 @@ class SmsService:
         if not settings.sms_provider_url and not wa.ready:
             for m in msgs:
                 m.status, m.last_error = SmsStatus.LOGGED, "No SMS provider configured (SMS_PROVIDER_URL)"
+            _hide_sent_logins(msgs)
             await self.session.flush()
             return {"processed": len(msgs), "sent": 0, "failed": 0, "logged": len(msgs)}
         own = client is None
@@ -369,6 +387,7 @@ class SmsService:
         finally:
             if own:
                 await client.aclose()
+        _hide_sent_logins(msgs)
         await self.session.flush()
         return {"processed": len(msgs), "sent": sum(m.status == SmsStatus.SENT for m in msgs),
                 "failed": sum(m.status == SmsStatus.FAILED for m in msgs), "logged": 0}
@@ -401,7 +420,8 @@ class SmsService:
         # out of date, and re-sending all of them at once would cost money for nothing
         since = datetime.now(timezone.utc) - timedelta(days=RETRY_DAYS)
         failed = list((await self.session.execute(select(SmsMessage).where(SmsMessage.status.in_([SmsStatus.FAILED, SmsStatus.LOGGED]),
-                                                                           SmsMessage.created_at >= since))).scalars())
+                                                                           SmsMessage.created_at >= since,
+                                                                           SmsMessage.event != LOGIN_EVENT))).scalars())  # password hidden: send again from Students
         for m in failed:
             m.status, m.attempts = SmsStatus.QUEUED, 0
             if m.recipient != "TEST":
@@ -447,7 +467,7 @@ class SmsService:
         if status:
             stmt = stmt.where(SmsMessage.status == status)
         items = [{"id": m.id, "created_at": m.created_at, "to_number": m.to_number, "recipient": m.recipient, "event": m.event,
-                  "status": m.status.value, "attempts": m.attempts, "body": m.body, "last_error": m.last_error, "sent_at": m.sent_at,
+                  "status": m.status.value, "attempts": m.attempts, "body": hide_login_password(m.body) if m.event == LOGIN_EVENT else m.body, "last_error": m.last_error, "sent_at": m.sent_at,
                   "channel": m.channel, "attachment": (m.attachment or "").split(":", 1)[0] or None, "whatsapp_error": m.whatsapp_error}
                  for m in (await self.session.execute(stmt)).scalars()]
         from app.sms import whatsapp

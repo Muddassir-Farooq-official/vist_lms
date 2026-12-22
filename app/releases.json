@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.4.12",
+    "date": "2026-12-22",
+    "title": "Students' login details in bulk: PDF slips, a class list, or a private SMS",
+    "summary": "Students → More → Login details gives the usernames and one-time passwords of a whole class at once, instead of printing each admission slip.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Students → More → Login details (PDF / SMS): for the students the filters pick, download cut-out slips (8 per A4 page) or one class list, or send each student their own login by SMS."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "A first password is shown once. For students who already received theirs, tick “Also give a new password”: their old password stops working and they sign in with the new one."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Login SMS never show the password on the SMS & WhatsApp page; it is removed from the log once the message has gone."
+      }
+    ]
+  },
+  {
     "version": "2.4.11",
     "date": "2026-12-22",
     "title": "Fix: student records open again after an update or restart",

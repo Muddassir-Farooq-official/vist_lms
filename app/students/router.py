@@ -147,6 +147,85 @@ async def list_students(
     )
 
 
+# ------------------------------------------------------------------ login details in bulk (PDF slips / class list, SMS)
+class LoginsRequest(BaseModel):
+    """The students: the Students page's filters (status defaults to Active), or student_ids."""
+    program_id: uuid.UUID | None = None
+    status: StudentStatus | None = StudentStatus.ACTIVE
+    semester: int | None = Field(default=None, ge=1, le=20)
+    section: str | None = Field(default=None, max_length=30)
+    student_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
+    reset_others: bool = False                      # give a NEW password to those whose first one was already handed out
+    layout: str = Field(default="slips", pattern="^(slips|list)$")
+
+
+async def _login_students(db, current_user: CurrentUser, body: LoginsRequest) -> list:
+    from app.access.scope import get_scope
+    from app.students.logins import students_for
+
+    if body.program_id:
+        await assert_program_in_scope(db, current_user, body.program_id)
+    scope = await get_scope(db, current_user)              # limited to some programs (Access control): only their students
+    return await students_for(db, programs_in_scope=set(scope.programs) if scope and scope.programs else None, program_id=body.program_id,
+                             status=body.status, semester=body.semester, section=body.section, student_ids=body.student_ids)
+
+
+def _logins_title(students: list, body: LoginsRequest) -> str:
+    from app.core.clock import institute_today
+
+    bits = [f"Semester {body.semester}" if body.semester else "", f"Section {body.section.strip()}" if body.section and body.section.strip() else ""]
+    return " · ".join(b for b in [*bits, f"{len(students)} students", institute_today().strftime("%d %b %Y")] if b)
+
+
+@router.get("/logins/check", summary="What a bulk login download or SMS would do, before anything changes")
+async def logins_check(
+    program_id: uuid.UUID | None = None,
+    status: StudentStatus | None = None,
+    semester: int | None = Query(default=None, ge=1, le=20),
+    section: str | None = Query(default=None, max_length=30),
+    student_ids: list[uuid.UUID] | None = Query(default=None, max_length=500),
+    current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
+    db=Depends(get_db),
+) -> dict:
+    from app.students.logins import summary
+
+    body = LoginsRequest(program_id=program_id, status=status, semester=semester, section=section, student_ids=student_ids)
+    return await summary(db, await _login_students(db, current_user, body))
+
+
+@router.post("/logins/pdf", summary="Students' usernames and one-time passwords as a PDF (cut-out slips or a class list)")
+async def logins_pdf(body: LoginsRequest, current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
+                     db=Depends(get_db)) -> Response:
+    from app.students.logins import hand_over, render_pdf
+
+    students = await _login_students(db, current_user, body)
+    rows = await hand_over(db, students, reset_others=body.reset_others, actor_id=current_user.id, how="PDF_" + body.layout.upper())
+    from starlette.concurrency import run_in_threadpool
+
+    pdf = await run_in_threadpool(render_pdf, rows, layout=body.layout, title=_logins_title(students, body))   # not on the event loop
+    await db.commit()                                    # the passwords are forgotten only once the PDF is ready
+    return Response(content=pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="student-logins-{body.layout}.pdf"', "Cache-Control": "no-store"})
+
+
+@router.post("/logins/sms", summary="Send each student their own username and one-time password by SMS")
+async def logins_sms(body: LoginsRequest, current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
+                     db=Depends(get_db)) -> dict:
+    from app.sms.service import SmsService, normalize_pk_mobile
+    from app.students.logins import LOGIN_EVENT, hand_over, sms_text
+
+    students = await _login_students(db, current_user, body)
+    reachable = {s.id for s in students if normalize_pk_mobile(s.contact_no)}    # no valid mobile: their password is kept for a slip
+    rows = await hand_over(db, students, reset_others=body.reset_others, actor_id=current_user.id, how="SMS", only=reachable)
+    sms, queued = SmsService(db), 0
+    for r in rows:
+        if r.password:
+            queued += await sms.queue_for_student(r.student.id, event=LOGIN_EVENT, body=sms_text(r), to_guardian=False)
+    await db.commit()
+    return {"queued": queued, "students": len(students), "no_mobile": len(students) - len(reachable),
+            "no_password": sum(1 for r in rows if r.student.id in reachable and not r.password)}
+
+
 async def _address_fields(db, student_id: uuid.UUID) -> dict:
     """Address fields live on a separate StudentAddress row, not on
     Student directly — merged in explicitly here rather than relying on
