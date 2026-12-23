@@ -1,5 +1,38 @@
 [
   {
+    "version": "2.4.14",
+    "date": "2026-12-23",
+    "title": "Library and tabs work better on phones",
+    "summary": "On phones the Library page shows all its tabs, the catalogue is a compact list, and loans are easier to read. Issue & Return fits the screen.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "On phones, pages with four or more tabs show them all as buttons in rows, instead of a strip whose last tabs were hidden off the screen (for example Library → Catalogue, Journals, E-Resources)."
+      },
+      {
+        "kind": "improved",
+        "for": "Students and staff",
+        "text": "Library → Catalogue on a phone: one compact row per book with a small cover, instead of a cover as tall as the screen for each book."
+      },
+      {
+        "kind": "improved",
+        "for": "Students and staff",
+        "text": "Library → Borrowed now, My requests and History on a phone: the title on top and the due date and status side by side."
+      },
+      {
+        "kind": "fixed",
+        "for": "Librarians",
+        "text": "Issue & Return no longer runs wider than a phone screen."
+      },
+      {
+        "kind": "improved",
+        "for": "Students and staff",
+        "text": "The journal search no longer says “nursing and health literature”: it searches journal articles on any topic."
+      }
+    ]
+  },
+  {
     "version": "2.4.13",
     "date": "2026-12-23",
     "title": "Advance semester: choose the semester to move, untick students, undo the same day",

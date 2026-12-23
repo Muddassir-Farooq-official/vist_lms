@@ -5008,3 +5008,51 @@ button.att-cal-day { cursor: pointer; }
 .rp-step.is-worst .rp-bar i { background: #dc2626; }
 .rp-lost { margin: 6px 0 0; font-size: 13px; color: var(--muted, #475569); }
 .rp-step.is-worst .rp-lost { color: #b91c1c; font-weight: 600; }
+
+/* ===================== Phones: tabs, library (2.4.14) ===================== */
+/* Issue & Return: the desk's single column may shrink to the screen (its widest form made it 26px too wide). */
+.lib-desk { grid-template-columns: minmax(0, 1fr); }
+.lib-desk > * { min-width: 0; }
+
+@media (max-width: 559px) {
+  /* Four or more tabs: wrap into pills, three to a row, instead of a strip whose last tabs are off-screen.
+     (Wizard steps keep their own row. Browsers without :has() keep the scrolling strip.) */
+  .portal-tabs:has(> .portal-tab:nth-child(4)):not(:has(.tw-num)) {
+    flex-wrap: wrap; overflow: visible; gap: 6px; padding: 0 0 12px; margin-left: 0; margin-right: 0;
+    -webkit-mask-image: none; mask-image: none;
+  }
+  .portal-tabs:has(> .portal-tab:nth-child(4)):not(:has(.tw-num)) > .portal-tab {
+    flex: 1 1 calc(33.333% - 6px); min-width: 0; justify-content: center; padding: 8px 6px;
+    border: 1px solid var(--border); border-radius: 999px; font-size: 0.8rem; white-space: normal; text-align: center; line-height: 1.2;
+  }
+  .portal-tabs:has(> .portal-tab:nth-child(4)):not(:has(.tw-num)) > .portal-tab.active {
+    background: var(--blue-600); border-color: var(--blue-600); color: var(--white, #fff);
+  }
+
+  /* Catalogue: a compact row per book (small cover beside the details), not a screen-tall cover each. */
+  .book-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .book-grid .book-card { flex-direction: row; align-items: stretch; }
+  .book-grid .book-card:hover { transform: none; }
+  .book-grid .book-card-cover { flex: 0 0 78px; width: 78px; aspect-ratio: auto; min-height: 104px; font-size: 1.5rem; }
+  .book-grid .book-card-body { padding: 10px 12px; min-width: 0; }
+  .book-grid .book-card-title { font-size: 0.9rem; }
+  .book-grid .book-card-actions .role-btn { padding: 8px 0; }
+
+  /* My library tables: title on top, the facts in two columns, the button across the bottom. */
+  #active-loans-table tbody tr, #requests-table tbody tr, #history-loans-table tbody tr {
+    display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; padding: 12px 14px;
+  }
+  #active-loans-table td, #requests-table td, #history-loans-table td {
+    display: block; text-align: left; border: 0; padding: 4px 0;
+  }
+  #active-loans-table td[data-label]:not([data-label=""])::before, #requests-table td[data-label]:not([data-label=""])::before,
+  #history-loans-table td[data-label]:not([data-label=""])::before {
+    display: block; max-width: none; margin-bottom: 1px; font-size: 0.68rem;
+  }
+  #active-loans-table td:first-child, #requests-table td:first-child, #history-loans-table td:first-child {
+    grid-column: 1 / -1; font-weight: 700; font-size: 0.95rem; color: var(--text-primary); padding-bottom: 6px;
+  }
+  #active-loans-table td:first-child::before, #requests-table td:first-child::before, #history-loans-table td:first-child::before { display: none !important; }
+  #active-loans-table td:last-child:not(:first-child), #requests-table td:last-child { grid-column: 1 / -1; }
+  #active-loans-table td:last-child .role-btn, #requests-table td:last-child .role-btn { width: 100%; justify-content: center; }
+}
