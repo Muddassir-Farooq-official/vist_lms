@@ -16,6 +16,11 @@ The administrator sets the institute up and oversees everything. Your menu is gr
 ## Students
 
 - **Students**: every student on record. Open one to see their details, guardians and courses, change their photo or update the record.
+- **Moving students to the next semester** (Students → **More** → **Advance semester**): first end the term (**Courses** → **More** → **End semester**), otherwise students are held back with "courses still in progress". Then:
+    - Pick the **Program** and the **Semester to move** (e.g. "Semester 2 → 3"; "All semesters" moves everyone up one).
+    - Press **Preview**: it lists everyone who would move, each with a tick, and who is held back and why. Untick anyone who should stay.
+    - Press **Advance**. The new semester's fees are charged automatically where a fee structure exists for it.
+    - Made a mistake? **Undo this move** (at the top of the dialog) works the same day: the students go back, and the new-semester fees this move charged are cancelled. A student who has already paid on such a fee stays and is listed, to put right by hand.
 - **Login details for a whole class** (Students → **More** → **Login details (PDF / SMS)**): pick the class with the filters (status, program, semester, section), then:
     - **Download PDF**: **cut-out slips** (8 per A4 page, one per student) or **one class list**. A class list shared in a group lets any student sign in as a classmate until that classmate changes their password, so slips or SMS are safer.
     - **Send each student by SMS**: each student gets only their own username and password on their own mobile. The password is never shown on the SMS & WhatsApp page.

@@ -171,11 +171,23 @@
 <dialog id="advance-semester-modal" class="modal">
   <div class="modal-body">
     <h2>Advance Semester</h2>
-    <p class="panel-hint">Bumps current semester by 1 for eligible active students. Use Preview first: it shows exactly who will be held back and why (courses in progress, failed courses, low CGPA, unpaid fines or fees, final semester). Nothing changes until you press Advance.</p>
+    <div id="advance-undo" class="dash-alert warning" hidden>
+      <span id="advance-undo-text"></span>
+      <button id="advance-undo-btn" class="role-btn secondary-btn" type="button">Undo this move</button>
+    </div>
+    <p class="panel-hint">Moves eligible active students up one semester. Pick the program and the semester to move, then <b>Preview</b>: it lists everyone who would move (untick anyone who should stay) and who is held back and why. Nothing changes until you press Advance, and a move can be undone the same day.</p>
     <div class="form-field">
       <label for="advance-program-select">Program</label>
       <select id="advance-program-select" class="select-input">
         <option value="">All programs</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label for="advance-from-semester">Semester to move</label>
+      <select id="advance-from-semester" class="select-input">
+        <option value="">All semesters (each student moves up one)</option>
+        {% for n in range(1, 13) %}<option value="{{ n }}">Semester {{ n }} &rarr; {{ n + 1 }}</option>
+        {% endfor %}
       </select>
     </div>
     <div class="form-field"><label><input type="checkbox" id="advance-skip-open" checked /> Hold back students whose courses are still in progress</label></div>

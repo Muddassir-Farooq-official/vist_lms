@@ -623,7 +623,8 @@ class FeeStructureService:
             return True
         return not (term.status == TermStatus.CLOSED or (term.end_date is not None and term.end_date < institute_today()))
 
-    async def assign_matching_active_structures_to_student(self, student: Student, *, actor_id: uuid.UUID) -> int:
+    async def assign_matching_active_structures_to_student(self, student: Student, *, actor_id: uuid.UUID,
+                                                           created: list | None = None) -> int:
         """Closes a real gap: activating a fee structure only ever
         charged students who were ALREADY at the matching semester at
         that moment — a student later advanced INTO that semester never
@@ -665,6 +666,8 @@ class FeeStructureService:
             )
             await self._generate_installments(assignment, structure, actor_id=actor_id)
             newly_assigned += 1
+            if created is not None:
+                created.append(assignment.id)          # a semester move remembers its own charges (undone with it)
 
             await self.audit.log(
                 actor_user_id=actor_id,

@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.4.13",
+    "date": "2026-12-23",
+    "title": "Advance semester: choose the semester to move, untick students, undo the same day",
+    "summary": "Advance semester can now move only one semester's students (e.g. 2 → 3), lets you untick students in the preview, and can be undone the same day.",
+    "changes": [
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Students → More → Advance semester: a new “Semester to move” choice (e.g. Semester 2 → 3). Students always move to the next semester."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Preview lists every student who would move, each with a tick: untick anyone who should stay where they are."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Undo this move: the same day, put the students back and cancel the new-semester fees the move charged. A student who already paid on such a fee is listed instead."
+      }
+    ]
+  },
+  {
     "version": "2.4.12",
     "date": "2026-12-22",
     "title": "Students' login details in bulk: PDF slips, a class list, or a private SMS",

@@ -526,11 +526,63 @@
     });
   }
 
+  const advanceFromSelect = document.getElementById("advance-from-semester");
+  const advanceUndoBox = document.getElementById("advance-undo");
+  const advanceUndoText = document.getElementById("advance-undo-text");
+  const advanceUndoBtn = document.getElementById("advance-undo-btn");
+  let advanceUndoBatch = null;
+
+  function showUndo(info) {
+    advanceUndoBatch = info ? info.batch_id : null;
+    advanceUndoBox.hidden = !info;
+    if (!info) return;
+    advanceUndoText.textContent = "Last move today at " + info.at + (info.by ? " by " + info.by : "") + ": " + info.student_count +
+      " student(s), " + info.program + (info.from_semester ? ", semester " + info.from_semester + " \u2192 " + (info.from_semester + 1) : "") + ". ";
+  }
+
+  async function loadLastMove() {
+    const r = await VA.fetchJson("/api/v1/students/advance-semester/last", { quiet: true });
+    showUndo(r.ok ? r.body : null);
+  }
+
   openAdvanceSemesterBtn.addEventListener("click", async function () {
     advanceSemesterError.hidden = true;
     advanceSemesterSuccess.hidden = true;
+    advancePreviewBox.hidden = true;
+    advancePreviewBox.innerHTML = "";
     await ensureProgramsLoaded();
     advanceSemesterModal.showModal();
+    loadLastMove();
+  });
+
+  // A changed program or semester makes the tick list out of date: preview again.
+  [advanceProgramSelect, advanceFromSelect].forEach(function (el) {
+    el.addEventListener("change", function () { advancePreviewBox.hidden = true; advancePreviewBox.innerHTML = ""; });
+  });
+
+  advanceUndoBtn.addEventListener("click", async function () {
+    if (!advanceUndoBatch) return;
+    if (!(await window.VistAdmin.confirm("Put these students back in their previous semester? Fees this move charged and nobody has paid yet are cancelled."))) return;
+    advanceUndoBtn.disabled = true;
+    advanceSemesterError.hidden = true;
+    advanceSemesterSuccess.hidden = true;
+    const r = await VA.fetchJson("/api/v1/students/advance-semester/undo", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ batch_id: advanceUndoBatch }),
+    });
+    advanceUndoBtn.disabled = false;
+    if (!r.ok) {
+      advanceSemesterError.textContent = (r.body && r.body.error && r.body.error.message) || "Could not undo.";
+      advanceSemesterError.hidden = false;
+      return;
+    }
+    advanceSemesterSuccess.textContent = "Undone: " + r.body.restored + " student(s) are back in their previous semester" +
+      (r.body.fees_cancelled ? "; " + r.body.fees_cancelled + " new-semester fee(s) cancelled" : "") +
+      (r.body.kept.length ? ". " + r.body.kept.length + " could not be put back (listed below)." : ".");
+    advanceSemesterSuccess.hidden = false;
+    advancePreviewBox.innerHTML = renderSkipped({ skipped_students: r.body.kept });
+    advancePreviewBox.hidden = !advancePreviewBox.innerHTML;
+    loadStudents();
+    loadLastMove();
   });
 
   closeAdvanceSemesterModalBtn.addEventListener("click", function () {
@@ -540,9 +592,20 @@
   const previewAdvanceBtn = document.getElementById("preview-advance-semester-btn");
   const advancePreviewBox = document.getElementById("advance-preview");
 
+  function uncheckedMovers() {
+    return Array.prototype.slice.call(advancePreviewBox.querySelectorAll("input.adv-move:not(:checked)"))
+      .map(function (el) { return el.getAttribute("data-sid"); });
+  }
+
+  function checkedMoverCount() {
+    return advancePreviewBox.querySelectorAll("input.adv-move:checked").length;
+  }
+
   function advanceRequestBody(dryRun) {
     return JSON.stringify({
       program_id: advanceProgramSelect.value || null,
+      from_semester: advanceFromSelect.value ? Number(advanceFromSelect.value) : null,
+      exclude_student_ids: dryRun ? [] : uncheckedMovers(),
       dry_run: dryRun,
       skip_open_enrollments: document.getElementById("advance-skip-open").checked,
       skip_overdue_fees: document.getElementById("advance-skip-fees").checked,
@@ -561,6 +624,21 @@
       r.skipped_already_at_max + " at final semester, " + r.skipped_no_semester_set + " with no semester, " +
       r.skipped_no_program + " with no program.";
     return text;
+  }
+
+  function renderMoving(r) {
+    if (!r.moving_students || !r.moving_students.length) return "";
+    return (
+      "<p><b>Will move</b> (untick anyone who should stay where they are):</p><ul class=\"adv-move-list\">" +
+      r.moving_students
+        .map(function (x) {
+          return "<li><label><input type=\"checkbox\" class=\"adv-move\" checked data-sid=\"" + VA.escapeHtml(x.id) + "\" /> " +
+            VA.escapeHtml((x.roll_number || "?") + " " + x.name + " \u2014 semester " + x.from_semester + " \u2192 " + x.to_semester) +
+            "</label></li>";
+        })
+        .join("") +
+      "</ul>" + (r.skipped_students && r.skipped_students.length ? "<p><b>Held back:</b></p>" : "")
+    );
   }
 
   function renderSkipped(r) {
@@ -592,7 +670,8 @@
       advanceSemesterError.hidden = false;
       return;
     }
-    advancePreviewBox.innerHTML = "<strong>" + VA.escapeHtml(summarizeAdvance(result.body, "Would advance")) + "</strong>" + renderSkipped(result.body);
+    advancePreviewBox.innerHTML = "<strong>" + VA.escapeHtml(summarizeAdvance(result.body, "Would advance")) + "</strong>" +
+      renderMoving(result.body) + renderSkipped(result.body);
     advancePreviewBox.hidden = false;
   });
 
@@ -601,8 +680,16 @@
     const programLabel = programId
       ? advanceProgramSelect.options[advanceProgramSelect.selectedIndex].textContent
       : "all programs";
-
-    if (!(await window.VistAdmin.confirm("Advance current_semester by 1 for every eligible active student in " + programLabel + "? This cannot be undone in bulk."))) {
+    const from = advanceFromSelect.value;
+    const previewed = advancePreviewBox.querySelectorAll("input.adv-move").length > 0;
+    const who = previewed ? checkedMoverCount() + " ticked student(s)" : "every eligible active student";
+    if (previewed && !checkedMoverCount()) {
+      advanceSemesterError.textContent = "Nobody is ticked to move.";
+      advanceSemesterError.hidden = false;
+      return;
+    }
+    if (!(await window.VistAdmin.confirm("Move " + who + " in " + programLabel +
+      (from ? " from semester " + from + " to " + (Number(from) + 1) : " up one semester") + "? You can undo this today."))) {
       return;
     }
 
@@ -625,11 +712,13 @@
       return;
     }
 
-    advanceSemesterSuccess.textContent = summarizeAdvance(result.body, "Advanced");
+    advanceSemesterSuccess.textContent = summarizeAdvance(result.body, "Advanced") +
+      (result.body.excluded_count ? " " + result.body.excluded_count + " unticked student(s) stayed where they were." : "");
     advanceSemesterSuccess.hidden = false;
     advancePreviewBox.innerHTML = renderSkipped(result.body);
     advancePreviewBox.hidden = !advancePreviewBox.innerHTML;
     loadStudents();
+    loadLastMove();
   });
 
   closeAddStudentModalBtn.addEventListener("click", function () {

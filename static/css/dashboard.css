@@ -1393,6 +1393,9 @@
   font-size: 0.9rem; line-height: 1.5;
 }
 #as-result ul, #ct-result ul, #be-result ul, #advance-preview ul, #lock-preview ul { margin: 8px 0 0; padding-left: 18px; }
+#advance-preview ul.adv-move-list { list-style: none; padding-left: 0; max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+#advance-preview ul.adv-move-list li { padding: 3px 0; }
+#advance-undo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
 
 
 /* ---- Covered topics + locked content ---- */
