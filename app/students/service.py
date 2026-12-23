@@ -756,7 +756,14 @@ class StudentService:
         stmt = select(Student).where(Student.status == StudentStatus.ACTIVE)
         if data.program_id is not None:
             stmt = stmt.where(Student.program_id == data.program_id)
-        students = (await self.session.execute(stmt)).scalars().all()
+        if data.from_semester is not None:
+            stmt = stmt.where(Student.current_semester == data.from_semester)      # only this semester's students
+        students = (await self.session.execute(stmt.order_by(Student.current_semester, Student.roll_number))).scalars().all()
+        excluded = set(data.exclude_student_ids or [])
+        excluded_count = 0
+        moving: list[dict] = []                     # who moves (the preview's tick list; after a move, who moved)
+        fee_assignments: list = []                  # fees charged for the new semester (cancelled again by an undo)
+        batch_id = uuid.uuid4()
 
         program_repo = ProgramRepository(self.session)
         total_semesters_cache: dict[uuid.UUID, int | None] = {}
@@ -798,6 +805,9 @@ class StudentService:
         fee_service = FeeStructureService(self.session)
 
         for student in students:
+            if student.id in excluded:                  # unticked in the preview: stays where they are
+                excluded_count += 1
+                continue
             if student.current_semester is None:
                 skipped_no_semester_set += 1
                 _hold(student, "No current semester set")
@@ -861,6 +871,9 @@ class StudentService:
                     continue
 
             advanced_count += 1
+            if len(moving) < 1000:
+                moving.append({"id": student.id, "roll_number": student.roll_number, "name": f"{student.first_name} {student.last_name}",
+                               "from_semester": student.current_semester, "to_semester": student.current_semester + 1})
             if data.dry_run:
                 continue
             student.current_semester += 1
@@ -870,15 +883,17 @@ class StudentService:
             # a student advanced INTO it later never got auto-charged.
             # See FeeStructureService.assign_matching_active_structures_to_student
             # for the full reasoning.
-            await fee_service.assign_matching_active_structures_to_student(student, actor_id=actor_id)
+            await fee_service.assign_matching_active_structures_to_student(student, actor_id=actor_id, created=fee_assignments)
 
         await self.audit.log(
             actor_user_id=actor_id,
             action="student.semester_advanced_bulk" if not data.dry_run else "student.semester_advance_previewed",
             entity_type="student",
-            entity_id=None,
+            entity_id=None if data.dry_run else batch_id,        # a real move: its id, which "Undo" uses
             metadata={
                 "program_id": str(data.program_id) if data.program_id else None,
+                "from_semester": data.from_semester,
+                "excluded_count": excluded_count,
                 "advanced_count": advanced_count,
                 "skipped_already_at_max": skipped_already_at_max,
                 "skipped_no_semester_set": skipped_no_semester_set,
@@ -888,11 +903,16 @@ class StudentService:
                 "skipped_failed_courses": skipped_failed_courses,
                 "skipped_low_cgpa": skipped_low_cgpa,
                 "skipped_unpaid_fines": skipped_unpaid_fines,
+                **({} if data.dry_run else {"moved": [{"id": str(m["id"]), "from": m["from_semester"]} for m in moving],
+                                            "fee_assignments": [str(a) for a in fee_assignments]}),
             },
         )
 
         return {
             "advanced_count": advanced_count,
+            "excluded_count": excluded_count,
+            "moving_students": moving,
+            "batch_id": None if data.dry_run else batch_id,
             "skipped_already_at_max": skipped_already_at_max,
             "skipped_no_semester_set": skipped_no_semester_set,
             "skipped_no_program": skipped_no_program,

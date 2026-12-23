@@ -35,6 +35,9 @@ from app.students.repository import StudentRepository
 from app.students.schemas import (
     AdvanceSemesterRequest,
     AdvanceSemesterResponse,
+    AdvanceUndoInfo,
+    AdvanceUndoRequest,
+    AdvanceUndoResponse,
     ComplaintSummary,
     EmergencyContactInfo,
     EnrollmentHistoryEntry,
@@ -502,6 +505,33 @@ async def advance_semester_bulk(
     await assert_program_in_scope(db, current_user, payload.program_id)
     result = await StudentService(db).advance_semester_bulk(payload, actor_id=current_user.id)
     return AdvanceSemesterResponse(**result)
+
+
+async def _program_limit(db, current_user: CurrentUser) -> set | None:
+    from app.access.scope import get_scope
+
+    scope = await get_scope(db, current_user)          # limited to some programs (Access control): only their moves
+    return set(scope.programs) if scope and scope.programs else None
+
+
+@router.get("/advance-semester/last", response_model=AdvanceUndoInfo | None,
+            summary="The last semester move made today that can still be undone (or nothing)")
+async def advance_semester_last(current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)), db=Depends(get_db)):
+    from app.students.advance_undo import last_undoable
+
+    found = await last_undoable(db, program_ids=await _program_limit(db, current_user))
+    return AdvanceUndoInfo(**found) if found else None
+
+
+@router.post("/advance-semester/undo", response_model=AdvanceUndoResponse,
+             summary="Undo a semester move made today: students back to their semester, the move's unpaid new fees cancelled")
+async def advance_semester_undo(payload: AdvanceUndoRequest,
+                                current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)), db=Depends(get_db)):
+    from app.students.advance_undo import undo
+
+    result = await undo(db, payload.batch_id, actor_id=current_user.id, program_ids=await _program_limit(db, current_user))
+    await db.commit()
+    return AdvanceUndoResponse(**result)
 
 
 # ---------------------------------------------------------------------------

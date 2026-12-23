@@ -488,6 +488,10 @@ class AdvanceSemesterRequest(BaseModel):
     graduation/status decision, not a semester increment)."""
 
     program_id: uuid.UUID | None = None
+    # Only students now in this semester (they move to the next one). None = every semester, as before.
+    from_semester: int | None = Field(default=None, ge=1, le=20)
+    # Students unticked in the preview: left where they are (counted as excluded, not held back).
+    exclude_student_ids: list[uuid.UUID] = Field(default_factory=list, max_length=5000)
     # dry_run=True computes exactly what WOULD happen and changes nothing:
     # the UI calls this first so the admin sees who will be held back.
     dry_run: bool = False
@@ -511,8 +515,21 @@ class SkippedStudent(BaseModel):
     reason: str
 
 
+class MovingStudent(BaseModel):
+    id: uuid.UUID
+    roll_number: str | None
+    name: str
+    from_semester: int
+    to_semester: int
+
+
 class AdvanceSemesterResponse(BaseModel):
     advanced_count: int
+    excluded_count: int = 0
+    # Preview: everyone who would move (first 1000), for the tick list. A real move: who moved.
+    moving_students: list[MovingStudent] = []
+    # A real move: its id, for "Undo this move" (the same day).
+    batch_id: uuid.UUID | None = None
     skipped_already_at_max: int
     skipped_no_semester_set: int
     skipped_no_program: int
@@ -526,6 +543,26 @@ class AdvanceSemesterResponse(BaseModel):
     dry_run: bool = False
     # First 200 held-back students with the reason, so nobody has to guess.
     skipped_students: list[SkippedStudent] = []
+
+
+class AdvanceUndoRequest(BaseModel):
+    batch_id: uuid.UUID
+
+
+class AdvanceUndoInfo(BaseModel):
+    """The last semester move made today that has not been undone, if any."""
+    batch_id: uuid.UUID
+    at: str
+    by: str | None
+    program: str
+    from_semester: int | None
+    student_count: int
+
+
+class AdvanceUndoResponse(BaseModel):
+    restored: int
+    kept: list[SkippedStudent] = []
+    fees_cancelled: int = 0
 
 
 class GuardianInfo(BaseModel):
