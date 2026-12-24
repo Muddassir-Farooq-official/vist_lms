@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.4.16",
+    "date": "2026-12-24",
+    "title": "Every student has a section (A by default)",
+    "summary": "Section / shift is now a choice on the student forms, A by default. Students who had no section were given one: the section of their current classes when they are all in one, otherwise A.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Students → Add student and the student's Edit: Section / shift is a drop-down (A to E and every section already in use, such as Morning), with A chosen. It can no longer be left empty."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "A student added without a section, or imported from a file with the Section column empty, is section A."
+      },
+      {
+        "kind": "fixed",
+        "for": "Administrators",
+        "text": "Students who had no section were given one: the section of their current classes when those are all in one section (e.g. B), otherwise A. Students who already had a section keep it. The section rule (a first attempt is taken in the student's own section) now applies to everyone."
+      }
+    ]
+  },
+  {
     "version": "2.4.15",
     "date": "2026-12-24",
     "title": "Combined classes: students see only their own batch's section",

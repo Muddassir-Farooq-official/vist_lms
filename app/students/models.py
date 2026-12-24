@@ -75,7 +75,7 @@ class Student(UUIDPKMixin, TimestampMixin, Base):
     admission_category: Mapped[str | None] = mapped_column(String(50), nullable=True)  # e.g. "Open Merit"
     # Cohort/section the student attends ("A", "B", "Morning"...). Drives which
     # section offerings they may enroll in and batch enrollment by section.
-    section_label: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    section_label: Mapped[str] = mapped_column(String(30), nullable=False, default="A", server_default="A")      # "A" unless set
 
     # Profile photo and a single combined PDF of all academic
     # certificates/degrees — uploaded files, server-generated storage

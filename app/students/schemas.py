@@ -230,13 +230,11 @@ class StudentCreateRequest(BaseModel):
     # validation — it becomes an unhandled 500. That was the bug here.)
     @field_validator("section_label", check_fields=False)
     @classmethod
-    def _validate_section_label_field(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        cleaned = " ".join(v.split())
+    def _validate_section_label_field(cls, v: str | None) -> str:
+        cleaned = " ".join((v or "").split())
         if len(cleaned) > 30:
             raise ValueError("Section must be 30 characters or fewer.")
-        return cleaned or None
+        return cleaned or "A"                          # every student has a section: A unless chosen
 
     @field_validator("email", check_fields=False)
     @classmethod

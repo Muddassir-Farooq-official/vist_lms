@@ -401,7 +401,7 @@ class ImportService:
             blood_group=n.get("blood_group"),
             admission_session=n.get("admission_session"),
             admission_category=n.get("admission_category"),
-            section_label=n.get("section_label"),
+            section_label=n.get("section_label") or "A",
             reg_number=n.get("reg_number"),
             status=StudentStatus.ACTIVE,
             source_import_job_id=job.id,
