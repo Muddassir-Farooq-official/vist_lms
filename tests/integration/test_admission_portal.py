@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.admission_bot import applicant, service
 from app.admission_bot.models import BotApplication, BotConversation, BotDocument, BotPayment, BotVisit
+from app.core.clock import institute_today
 from app.notifications.email_models import EmailOutbox
 from tests.integration.test_admission_bot import CHAT, _live
 
@@ -58,7 +59,7 @@ async def _fees(db, bsn):
 
 async def _portal(db, bsn, bba, **extra):
     s = await _live(db)
-    s.admission = {"on": True, "fee": 1500, "deadline": (date.today() + timedelta(days=20)).isoformat(),
+    s.admission = {"on": True, "fee": 1500, "deadline": (institute_today() + timedelta(days=20)).isoformat(),
                    "accounts": {"jazzcash": {"number": "0300-1112223", "title": "Vertex Institute"}, "bank": {"bank": "Meezan Bank", "title": "Vertex",
                                                                                                              "account": "0101-123", "iban": "PK00MEZN0001"}},
                    "programs": {str(bsn.id): {"min_matric": 60, "min_inter": 60, "w_matric": 10, "w_inter": 40, "w_test": 50, "subjects": "Pre-Medical",
@@ -417,7 +418,7 @@ async def test_bank_challan_in_the_portals_format_and_paid_at_the_bank(app_clien
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     text = PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
     for want in ("FEE CHALLAN", "BANK COPY", "INSTITUTE COPY", "STUDENT COPY", app.ref, "Sana Ali", "Admission processing fee", "Rs. 1,500.00",
-                 "Meezan Bank", "Account no.: 0101-123", "IBAN: PK00MEZN0001", (date.today() + timedelta(days=5)).strftime("%d %b %Y"),
+                 "Meezan Bank", "Account no.: 0101-123", "IBAN: PK00MEZN0001", (institute_today() + timedelta(days=5)).strftime("%d %b %Y"),
                  "Then send a photo of your stamped copy in the admissions chat."):
         assert want in text, want
     assert "1LINK" not in text                                     # it is not payable by consumer number through 1Bill
