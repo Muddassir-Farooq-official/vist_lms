@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.4.15",
+    "date": "2026-12-24",
+    "title": "Combined classes: students see only their own batch's section",
+    "summary": "A student's “Available this semester” list no longer shows the other batch's section of a combined class, so they no longer end up in that section and see its assignments. The Data check finds students already in the wrong section, and Move section can put them right.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Students",
+        "text": "When the same subject of two batch terms is a combined class, the student's “Available this semester” list showed both sections. It now shows only the student's own batch's section: a term of another semester of their program is left out, and when a term has no program set, each section is matched by the program of the students already in it. Term names are matched whatever the capitals."
+      },
+      {
+        "kind": "fixed",
+        "for": "Students",
+        "text": "Because they are no longer enrolled in the other batch's section, students no longer see that section's assignments."
+      },
+      {
+        "kind": "new",
+        "for": "Administrators",
+        "text": "Data check → Academics: “In another batch's section of a combined class” lists students already put in the wrong section, with a link to the course."
+      },
+      {
+        "kind": "improved",
+        "for": "Administrators",
+        "text": "Course → Students → Move section… also offers the combined class's sections in the other batch terms (named with their term), while nothing is recorded for the student yet."
+      }
+    ]
+  },
+  {
     "version": "2.4.14",
     "date": "2026-12-23",
     "title": "Library and tabs work better on phones",

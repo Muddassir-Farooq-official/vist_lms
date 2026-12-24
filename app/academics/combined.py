@@ -71,6 +71,62 @@ async def programs_of(session: AsyncSession, offering_ids) -> dict[uuid.UUID, li
     return out
 
 
+async def section_owners(session: AsyncSession, offerings) -> dict[uuid.UUID, tuple[uuid.UUID | None, int | None]]:
+    """{offering id: (program id, semester)} -- whose batch each section belongs to, as far as can be told.
+
+    A batch term belongs to one program and semester (AcademicTerm.program_id / .semester), matched by label whatever
+    the capitals. When the term does not say (an older term, or one made without a program), a section of a combined
+    class belongs to the program most of its enrolled students are in. (None, None) when nothing tells."""
+    from app.academics.terms import AcademicTerm
+    from app.students.models import Student
+
+    offerings = list(offerings)
+    if not offerings:
+        return {}
+    terms = {t.label.strip().lower(): (t.program_id, t.semester) for t in (await session.execute(select(AcademicTerm).where(
+        func.lower(func.trim(AcademicTerm.label)).in_({(o.term_label or "").strip().lower() for o in offerings})))).scalars()}
+    out = {o.id: terms.get((o.term_label or "").strip().lower(), (None, None)) for o in offerings}
+    unknown = [o.id for o in offerings if out[o.id][0] is None and o.combined_group_id is not None]
+    if unknown:
+        best: dict[uuid.UUID, tuple[int, uuid.UUID]] = {}
+        for oid, pid, n in (await session.execute(
+                select(Enrollment.course_offering_id, Student.program_id, func.count())
+                .join(Student, Student.id == Enrollment.student_id)
+                .where(Enrollment.course_offering_id.in_(unknown), Enrollment.status == EnrollmentStatus.ENROLLED, Student.program_id.is_not(None))
+                .group_by(Enrollment.course_offering_id, Student.program_id))).all():
+            if n > best.get(oid, (0, pid))[0]:
+                best[oid] = (n, pid)
+        for oid, (_n, pid) in best.items():
+            out[oid] = (pid, out[oid][1])
+    return out
+
+
+async def own_sections(session: AsyncSession, offerings: list[CourseOffering], student) -> list[CourseOffering]:
+    """The offerings that are this student's own batch's to take: not in a term of another program or another semester,
+    and of a combined class only the section(s) of the student's own program, when one of its sections is known to be."""
+    owners = await section_owners(session, offerings)
+
+    def by_term(o):
+        pid, sem = owners[o.id]
+        if pid is not None and pid != student.program_id and o.combined_group_id is None:
+            return False
+        return sem is None or student.current_semester is None or sem == student.current_semester
+
+    rows = [o for o in offerings if by_term(o)]
+    groups: dict[uuid.UUID, list[CourseOffering]] = {}
+    for o in rows:
+        if o.combined_group_id is not None:
+            groups.setdefault(o.combined_group_id, []).append(o)
+    drop: set[uuid.UUID] = set()
+    for members_ in groups.values():
+        mine = [o for o in members_ if owners[o.id][0] == student.program_id]
+        if mine:
+            drop |= {o.id for o in members_ if o not in mine}
+        else:
+            drop |= {o.id for o in members_ if owners[o.id][0] is not None}    # all known to be other programs' sections
+    return [o for o in rows if o.id not in drop]
+
+
 async def labels(session: AsyncSession, offerings) -> dict[uuid.UUID, str]:
     """{combined group id: "Combined class: BS Dental + BS Anesthesia"} for the combined classes among these offerings.
     Each section is named by its term's program (a batch term belongs to one program), else by its term and section."""
