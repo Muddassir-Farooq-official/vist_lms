@@ -895,15 +895,13 @@ class EnrollmentService:
         same combined class that belongs to the student's own program (None when there is no such mix-up)."""
         if offering.combined_group_id is None or student.program_id is None:
             return None
-        from app.academics.combined import members
-        from app.academics.terms import AcademicTerm
+        from app.academics.combined import members, section_owners
 
         group = await members(self.session, offering)
-        labels = {o.term_label for o in group}
-        prog_of = {t.label: t.program_id for t in (await self.session.execute(select(AcademicTerm).where(AcademicTerm.label.in_(labels)))).scalars()}
-        if prog_of.get(offering.term_label) in (None, student.program_id):
+        owners = await section_owners(self.session, group)
+        if owners[offering.id][0] == student.program_id:
             return None
-        mine = [o for o in group if o.id != offering.id and prog_of.get(o.term_label) == student.program_id]
+        mine = [o for o in group if o.id != offering.id and owners[o.id][0] == student.program_id]
         if student.section_label:
             mine = [o for o in mine if o.section_label.strip().lower() == student.section_label.strip().lower()] or mine
         return mine[0] if mine else None
@@ -1046,16 +1044,24 @@ class EnrollmentService:
         if enrollment is None:
             raise ResourceNotFoundError("Enrollment not found.")
         here = await self.offering_repo.get_by_id(enrollment.course_offering_id)
+        from app.academics.combined import members
+
+        candidates = {o.id: o for o in await self.offering_repo.list_by_term(here.term_label)}
+        for o in await members(self.session, here):            # a combined class's sections in other batch terms too
+            candidates.setdefault(o.id, o)
         out = []
-        for o in await self.offering_repo.list_by_term(here.term_label):
+        for o in candidates.values():
             if o.course_id != here.course_id or o.id == here.id or o.attendance_locked_at is not None:
                 continue
             seats = None if o.capacity is None else max(0, o.capacity - await self.offering_repo.enrolled_count(o.id))
-            out.append({"id": o.id, "section_label": o.section_label, "seats_left": seats})
+            same_term = o.term_label.strip().lower() == here.term_label.strip().lower()
+            out.append({"id": o.id, "section_label": o.section_label, "term_label": o.term_label, "seats_left": seats,
+                        "name": o.section_label if same_term else f"{o.section_label} · {o.term_label}"})
         return out
 
     async def move_section(self, enrollment_id: uuid.UUID, target_offering_id: uuid.UUID, *, actor_id: uuid.UUID) -> Enrollment:
-        """Move a student to another section of the same course in the same term (timetable, numbers).
+        """Move a student to another section of the same course in the same term (timetable, numbers), or to another
+        section of the same combined class (the right batch's section, in its own term).
         Only before anything is recorded for them in this section: once attendance or marks exist,
         withdraw and enrol instead so nothing is silently moved or lost."""
         from app.academics.models import CourseOffering as _CO
@@ -1067,8 +1073,11 @@ class EnrollmentService:
             raise BusinessRuleViolationError("Only a current enrollment can be moved.")
         here = await self.offering_repo.get_by_id(enrollment.course_offering_id)
         target = await self.offering_repo.get_by_id(target_offering_id)
-        if target is None or target.course_id != here.course_id or target.term_label != here.term_label or target.id == here.id:
-            raise BusinessRuleViolationError("Choose another section of the same course in the same term.")
+        from app.academics.combined import same_group
+
+        if target is None or target.course_id != here.course_id or target.id == here.id or (
+                target.term_label.strip().lower() != here.term_label.strip().lower() and not same_group(target, here)):
+            raise BusinessRuleViolationError("Choose another section of the same course in the same term, or of the same combined class.")
         await self._refuse_finished_offering(target)
         marks = (await self.session.execute(select(StudentMark.id).where(StudentMark.enrollment_id == enrollment.id))).first()
         att = (await self.session.execute(select(AttendanceRecord.id).join(ClassSession, ClassSession.id == AttendanceRecord.class_session_id)

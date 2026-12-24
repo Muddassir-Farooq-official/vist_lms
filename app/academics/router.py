@@ -673,13 +673,11 @@ async def list_eligible_offerings_for_me(
     rows = (await db.execute(
         select(CourseOffering).where(CourseOffering.course_id.in_(course_ids), CourseOffering.is_open_for_enrollment.is_(True))
     )).scalars().all()
-    # Only terms of the student's own program (or terms for everyone): another program's section of a combined class,
-    # in that program's batch term, is not theirs to pick.
-    from app.academics.terms import AcademicTerm
+    # Only the student's own batch: a term of another program, or of another semester, is not theirs to pick -- e.g.
+    # another program's section of a combined class, in that program's batch term.
+    from app.academics.combined import own_sections
 
-    term_prog = {t.label: t.program_id for t in (await db.execute(select(AcademicTerm).where(
-        AcademicTerm.label.in_({o.term_label for o in rows})))).scalars()}
-    rows = [o for o in rows if term_prog.get(o.term_label) in (None, student.program_id)]
+    rows = await own_sections(db, list(rows), student)
     # A student who belongs to a section only sees their own section's offerings.
     if student.section_label:
         mine = student.section_label.strip().lower()

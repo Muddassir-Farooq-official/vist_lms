@@ -147,10 +147,33 @@ class DataChecker:
                 .order_by(Enrollment.withdrawn_at.desc().nulls_last()).limit(300))).all()
         blocked = await EnrollmentService(self.session).blocked_ids([e for e, *_ in withdrawn])
         mistaken = [_srow(st, f"{c.code} · {o.term_label} {o.section_label}") for e, o, c, st in withdrawn if e.id not in blocked]
+        # In another batch's section of a combined class (before 2.4.15 the student's list offered every section of one):
+        # they see that section's assignments and are marked there. The student's Courses tab -> Change section moves them.
+        from app.academics.combined import section_owners
+
+        es = EnrollmentService(self.session)
+        joined = (await self.session.execute(select(Enrollment, CourseOffering, Course, Student)
+                .join(CourseOffering, CourseOffering.id == Enrollment.course_offering_id).join(Course, Course.id == CourseOffering.course_id)
+                .join(Student, Student.id == Enrollment.student_id).where(
+                    Enrollment.status == EnrollmentStatus.ENROLLED, Enrollment.is_retake.is_(False), CourseOffering.combined_group_id.is_not(None),
+                    func.lower(CourseOffering.term_label).in_(labels or [""])).order_by(Student.roll_number).limit(300))).all()
+        owners = await section_owners(self.session, list({o.id: o for _e, o, _c, _s in joined}.values()))
+        wrong = []
+        for _e, o, c, st in joined:
+            pid, sem = owners.get(o.id, (None, None))
+            twin = await es._own_program_section(o, st)
+            other_batch = pid is not None and pid == st.program_id and sem is not None and st.current_semester is not None and sem != st.current_semester
+            if twin is not None or other_batch:
+                where = f"use {twin.term_label} {twin.section_label}" if twin is not None else f"their semester is {st.current_semester}"
+                row = _srow(st, f"{c.code} · in {o.term_label} {o.section_label}, {where}")
+                row["link"] = f"/dashboard/admin/courses/offering/{o.id}"
+                wrong.append(row)
         return [
             _check("a_mistaken_withdrawal", "Academics", "Withdrawn from a course with nothing ever recorded",
                    "Often an enrollment made by mistake. If so, open the student → Courses → \u201cAdded by mistake\u201d: the W and any later "
                    "\u201cRetake\u201d go away.", mistaken, severity="low"),
+            _check("a_wrong_section", "Academics", "In another batch's section of a combined class",
+                   "They see that section's assignments and are marked there. Open the course → Students → Move section… and pick their own batch's section.", wrong),
             _check("a_no_teacher", "Academics", "Subject with no teacher (open terms)", "Nobody can take its attendance or enter its marks.", no_teacher, severity="high"),
             _check("a_not_enrolled", "Academics", "Active student enrolled in nothing this term", "They have no classes, attendance or results this term.", nothing),
             _check("a_term_dates", "Academics", "Open term without dates", "Attendance %, calendars and the rollover need the term's dates.", no_dates),

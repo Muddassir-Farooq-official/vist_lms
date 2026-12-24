@@ -725,13 +725,16 @@
           const res0 = await VA.fetchJson("/api/v1/academics/enrollments/" + e.id + "/sections");
           if (!res0.ok) return VA.toast(extractErrorMessage(res0.body, "Could not load the other sections."), "error");
           if (!res0.body.length) return VA.toast("There is no other section of this course this term.", "error");
-          const label = await VA.promptText("Move to which section? (" + res0.body.map(function (o) { return o.section_label + (o.seats_left == null ? "" : ", " + o.seats_left + " seats left"); }).join("; ") + ")", res0.body[0].section_label);
+          const nameOf = function (o) { return o.name || o.section_label; };
+          const label = await VA.promptText("Move to which section? (" + res0.body.map(function (o) { return nameOf(o) + (o.seats_left == null ? "" : ", " + o.seats_left + " seats left"); }).join("; ") + ")", nameOf(res0.body[0]));
           if (!label) return;
-          const target = res0.body.find(function (o) { return o.section_label.toLowerCase() === label.trim().toLowerCase(); });
+          const want = label.trim().toLowerCase();
+          const target = res0.body.find(function (o) { return nameOf(o).toLowerCase() === want; }) ||
+            res0.body.find(function (o) { return o.section_label.toLowerCase() === want; });
           if (!target) return VA.toast("No section called " + label + ".", "error");
           const res = await VA.fetchJson("/api/v1/academics/enrollments/" + e.id + "/move", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ course_offering_id: target.id }) });
           if (!res.ok) return VA.toast(extractErrorMessage(res.body, "Could not move."), "error");
-          VA.toast("Moved to section " + target.section_label + "."); loadRoster();
+          VA.toast("Moved to section " + nameOf(target) + "."); loadRoster();
         });
         cell.appendChild(m);
       }
