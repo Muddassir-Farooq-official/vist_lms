@@ -928,11 +928,13 @@
     box.innerHTML = html;
     box.hidden = false;
   });
-  // A prerequisite not passed, or an overload above the program's credit-hour limit: an administrator may enrol anyway, with a reason.
+  // A prerequisite not passed, an overload, or another section: an administrator may enrol anyway, with a reason.
   document.getElementById("be-result").addEventListener("click", async function (e) {
     const b = e.target.closest("[data-override]");
     if (!b || !batchOfferingId) return;
-    const what = b.getAttribute("data-rule") === "CREDIT_LIMIT" ? "an overload above the credit-hour limit" : "a prerequisite that is not passed";
+    const WHAT = { CREDIT_LIMIT: "an overload above the credit-hour limit", OTHER_SECTION: "a section that is not the student's own",
+      OTHER_PROGRAM_SECTION: "another program's section of a combined class" };
+    const what = WHAT[b.getAttribute("data-rule")] || "a prerequisite that is not passed";
     const why = await VA.ask({ title: "Enrol anyway", intro: "This allows " + what + ". The reason is kept in the activity log.",
       label: "Reason", input: "textarea", min: 10, ok: "Enrol" });
     if (why == null) return;

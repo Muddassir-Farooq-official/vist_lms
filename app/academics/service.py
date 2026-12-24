@@ -681,14 +681,19 @@ class EnrollmentService:
         # Section rule: a student who belongs to Section B attends Section B's
         # offerings (first attempts only -- a retake may join whichever
         # section suits their timetable).
+        # The office may still put them in another section, with a reason (e.g. a timetable that suits them better).
         if (
             not is_retake and student.section_label
             and offering.section_label.strip().lower() != student.section_label.strip().lower()
         ):
-            raise BusinessRuleViolationError(
-                f"'{course.code}' section '{offering.section_label}' is not your section "
-                f"('{student.section_label}'). Enroll in section '{student.section_label}' instead."
-            )
+            if override:
+                overridden.append(f"another section ({offering.section_label}; the student's section is {student.section_label})")
+            else:
+                raise BusinessRuleViolationError(
+                    f"'{course.code}' section '{offering.section_label}' is not your section "
+                    f"('{student.section_label}'). Enroll in section '{student.section_label}' instead."
+                    + (" An administrator can enrol them here anyway, with a reason, or change the student's section first." if by_admin else ""),
+                    details={"overridable": "OTHER_SECTION"} if by_admin else None)
 
         # Combined class: each program has its own section (often in its own batch term) of the same course. A student
         # goes into their own program's section, not the other program's one that happens to have the same label.

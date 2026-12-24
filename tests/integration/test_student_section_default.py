@@ -42,3 +42,24 @@ def test_an_imported_row_without_a_section_is_section_a():
 
     assert validate_and_normalize_row(2, {**VALID_ROW, "section": ""}).normalized["section_label"] == "A"
     assert validate_and_normalize_row(2, {**VALID_ROW, "section": " b "}).normalized["section_label"] == "b"
+
+
+async def test_the_office_can_put_a_section_a_student_in_section_b_with_a_reason(app_client, admin_user, db_session):
+    import uuid
+
+    from app.academics.models import Course, CourseProgram
+
+    progs = await _two_programs(app_client)
+    sid = await _student(app_client, 42, progs["SCA"])
+    course = Course(code="SD101", title="Section Default", credit_hours=3)
+    db_session.add(course)
+    await db_session.flush()
+    db_session.add(CourseProgram(course_id=course.id, program_id=uuid.UUID(progs["SCA"]), semester_number=1))
+    await db_session.commit()
+    r = await app_client.post("/api/v1/academics/offerings", json={"course_id": str(course.id), "term_label": "SCA 1st Fall 2026", "section_label": "B",
+                                                                    "term_start_date": "2026-09-01", "term_end_date": "2027-01-15"})
+    oid = r.json()["id"]
+    r = await app_client.post(f"/api/v1/academics/offerings/{oid}/enroll-student", json={"student_id": sid})
+    assert r.status_code == 422 and r.json()["error"]["details"]["overridable"] == "OTHER_SECTION", r.text
+    r = await app_client.post(f"/api/v1/academics/offerings/{oid}/enroll-student", json={"student_id": sid, "override_reason": "Section B timetable suits her"})
+    assert r.status_code == 201, r.text
