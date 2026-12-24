@@ -56,8 +56,8 @@ async def _two_programs_one_course(client, db):
     await client.patch(f"{A}/offerings/{offs[0]}", json={"assigned_teacher_id": str(e1.id)})
     await client.patch(f"{A}/offerings/{offs[1]}", json={"assigned_teacher_id": str(e2.id)})
     students = []
-    for i, (prog, off) in enumerate(((progs[0], offs[0]), (progs[0], offs[0]), (progs[1], offs[1]))):
-        sid, username = await _create_and_activate_student(client, cnic=f"74{i + 2}20-0000001-1", program_id=prog, current_semester=1)
+    for i, (prog, off, sec) in enumerate(((progs[0], offs[0], "A"), (progs[0], offs[0], "A"), (progs[1], offs[1], "B"))):
+        sid, username = await _create_and_activate_student(client, cnic=f"74{i + 2}20-0000001-1", program_id=prog, current_semester=1, section_label=sec)
         await _login(client, username, "StudentPass123!")
         assert (await client.post(f"{A}/enrollments/me", json={"course_offering_id": off})).status_code == 201
         students.append(sid)
