@@ -210,9 +210,9 @@ async def test_student_cannot_enroll_in_two_overlapping_classes(app_client, admi
     o2 = await _offering(app_client, c2, section="B", teacher=t2)  # other section => slot creation allowed
     assert (await _slot(app_client, o1, period, "R1")).status_code == 201
     assert (await _slot(app_client, o2, period, "R2")).status_code == 201
-    st = await _student(db_session, 1, prog)  # no section => could pick either
+    st = await _student(db_session, 1, prog)  # section A (the default); the office may still place them in B, with a reason
     assert (await app_client.post(f"/api/v1/academics/offerings/{o1}/enroll-student", json={"student_id": str(st.id)})).status_code == 201
-    clash = await app_client.post(f"/api/v1/academics/offerings/{o2}/enroll-student", json={"student_id": str(st.id)})
+    clash = await app_client.post(f"/api/v1/academics/offerings/{o2}/enroll-student", json={"student_id": str(st.id), "override_reason": "Section B fits better"})
     assert clash.status_code == 422 and "Timetable clash" in clash.text
 
 

@@ -418,7 +418,7 @@ class StudentService:
         if data.admission_category is not None:
             student.admission_category = data.admission_category.strip() or None
         if data.section_label is not None:
-            student.section_label = data.section_label or None
+            student.section_label = data.section_label or "A"
         if data.reg_number is not None:                      # "" clears it
             from app.imports.validators import normalize_reg_number
 
@@ -505,7 +505,7 @@ class StudentService:
         from app.students.field_rules import BY_KEY, get_rules
 
         rules = await get_rules(self.session)                  # Students -> Field rules
-        given = {"program": data.program_id, "section": data.section_label, **data.model_dump()}
+        given = {**data.model_dump(), "program": data.program_id, "section": data.section_label or "A"}
         missing = [BY_KEY[k].label for k, req in rules.items() if req and given.get(k) in (None, "")]
         if missing:
             raise ValidationAppError("Required: " + ", ".join(missing) + ".")
@@ -559,7 +559,7 @@ class StudentService:
             blood_group=data.blood_group,
             admission_session=(data.admission_session or "").strip() or None,
             admission_category=(data.admission_category or "").strip() or None,
-            section_label=data.section_label,
+            section_label=data.section_label or "A",
             status=StudentStatus.ACTIVE,
         )
         self.session.add(student)

@@ -34,6 +34,24 @@
   const closeAddStudentModalBtn = document.getElementById("close-add-student-modal");
   const programSelect = document.getElementById("as-program");
 
+  // Section / shift: a choice, A by default -- A to E and every section already in use (Morning, Evening ...).
+  function setSection(sel, value) {
+    if (!sel) return;
+    if (value && !Array.prototype.some.call(sel.options, function (o) { return o.value === value; })) {
+      sel.appendChild(new Option(value, value));
+    }
+    sel.value = value || "A";
+  }
+  (async function loadSectionOptions() {
+    const r = await VA.fetchJson("/api/v1/students/section-options", { quiet: true });
+    if (!r.ok) return;
+    document.querySelectorAll("select[data-section-select]").forEach(function (sel) {
+      const keep = sel.value;
+      r.body.forEach(function (label) { setSection(sel, label); });
+      sel.value = keep;
+    });
+  })();
+
   function syncExportLink() {
     const link = document.getElementById("export-students-link");
     if (!link) return;
@@ -263,7 +281,7 @@
     esProvinceSelect.value = s.province || "";
     populateDistrictOptions(esDistrictSelect, s.province || "", s.district || null);
     document.getElementById("es-city").value = s.city || "";
-    document.getElementById("es-section").value = s.section_label || "";
+    setSection(document.getElementById("es-section"), s.section_label || "A");
     document.getElementById("es-first-name").value = s.first_name || "";
     document.getElementById("es-last-name").value = s.last_name || "";
     document.getElementById("es-dob").value = s.date_of_birth || "";
@@ -294,7 +312,7 @@
       province: esProvinceSelect.value || null,
       district: esDistrictSelect.value || null,
       city: document.getElementById("es-city").value || null,
-      section_label: document.getElementById("es-section").value.trim() || null,
+      section_label: document.getElementById("es-section").value || "A",
       first_name: document.getElementById("es-first-name").value.trim() || null,
       last_name: document.getElementById("es-last-name").value.trim() || null,
       date_of_birth: document.getElementById("es-dob").value || null,
@@ -755,7 +773,7 @@
       district: val("as-district"),
       city: val("as-city"),
       program_id: programSelect.value || null,
-      section_label: val("as-section") || null,
+      section_label: val("as-section") || "A",
       current_semester: val("as-semester") ? parseInt(val("as-semester"), 10) : null,
       enrollment_date: val("as-enrollment-date") || null,
       admission_session: val("as-admission-session") || null,

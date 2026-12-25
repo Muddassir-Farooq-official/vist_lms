@@ -68,7 +68,7 @@ Classes, marks and results recorded before the suspension or expulsion are never
 
 ### Which details are required (field rules)
 
-On **CSV Imports**, open **Field rules** (above the template download) and tick which details must be filled when a student is added. First and last name are always required; everything else can be required or optional, including the university Reg No. Save, then download the template: required columns are red and listed on the template's *Rules* sheet, and optional columns can be left empty or left out of the file. The **Add student** form follows the same rules (required fields have a red \*).
+On **CSV Imports**, open **Field rules** (above the template download) and tick which details must be filled when a student is added. First and last name are always required; everything else can be required or optional, including the university Reg No. Save, then download the template: required columns are red and listed on the template's *Rules* sheet, and optional columns can be left empty or left out of the file. The **Add student** form follows the same rules (required fields have a red \*). Every student has a **Section / shift**: on the forms it is a drop-down (A to E and every section already in use) with **A** chosen, and an empty Section column in a file means A.
 
 - Without the guardian's CNIC the student has no parent portal and is not linked to brothers and sisters; the page warns you before you make it optional.
 - Without the student's CNIC the import cannot spot a student added twice.

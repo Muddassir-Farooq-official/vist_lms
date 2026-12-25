@@ -52,7 +52,7 @@ FIELDS: tuple[StudentField, ...] = (
     StudentField("city", "City", "Address", True),
     StudentField("program", "Program", "Admission", False, note="Without a program no roll number of that program, no fees and no courses."),
     StudentField("current_semester", "Current semester", "Admission", False),
-    StudentField("section", "Section / shift", "Admission", False),
+    StudentField("section", "Section / shift", "Admission", False, note="Every student has one: A unless another is chosen."),
     StudentField("enrollment_date", "Enrollment date", "Admission", False),
     StudentField("admission_session", "Admission session", "Admission", False),
     StudentField("admission_category", "Admission category", "Admission", False),

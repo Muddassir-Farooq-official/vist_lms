@@ -105,6 +105,21 @@ async def directory_programs(current_user: CurrentUser = Depends(require_permiss
     return [{"id": p.id, "code": p.code, "name": p.name} for p in rows]
 
 
+@router.get("/section-options", summary="The sections to choose from: A to E and every section already in use")
+async def section_options(current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_VIEW)), db=Depends(get_db)) -> list[str]:
+    from app.academics.models import CourseOffering
+
+    used = set((await db.execute(select(Student.section_label).distinct())).scalars()) | set(
+        (await db.execute(select(CourseOffering.section_label).distinct())).scalars())
+    out = ["A", "B", "C", "D", "E"]
+    seen = {x.lower() for x in out}
+    for label in sorted({" ".join((u or "").split()) for u in used} - {""}, key=str.lower):
+        if label.lower() not in seen:
+            seen.add(label.lower())
+            out.append(label)
+    return out
+
+
 @router.get("", response_model=Page[StudentListItem], summary="Search/list students (paginated)")
 async def list_students(
     q: str | None = None,

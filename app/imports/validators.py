@@ -359,7 +359,7 @@ def validate_and_normalize_row(
 
     n["admission_session"] = (_norm_str(raw_row.get("admission_session")) or "").strip()[:50] or None
     n["admission_category"] = (_norm_str(raw_row.get("admission_category")) or "").strip()[:50] or None
-    n["section_label"] = " ".join((_norm_str(raw_row.get("section")) or "").split())[:30] or None
+    n["section_label"] = " ".join((_norm_str(raw_row.get("section")) or "").split())[:30] or "A"     # blank: section A
 
     fee_paid_raw = _norm_str(raw_row.get("admission_fee_paid"))
     if fee_paid_raw:
