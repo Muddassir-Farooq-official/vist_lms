@@ -65,9 +65,16 @@ class StudentService:
 
     async def change_status(
         self, student_id: uuid.UUID, *, new_status: StudentStatus, reason: str | None, actor_id: uuid.UUID, keep_future_fees: bool = False,
-        may_undo: bool = False,
+        may_undo: bool = False, cancel_fee_ids: list[uuid.UUID] | None = None, cancel_fine_ids: list[uuid.UUID] | None = None,
     ) -> Student:
+        picked = new_status == StudentStatus.DROPPED and (cancel_fee_ids is not None or cancel_fine_ids is not None)
+        if new_status == StudentStatus.DROPPED and cancel_fee_ids is not None:
+            keep_future_fees = True          # fees: nothing is cancelled by the general rule, only what the office ticked
         student = await self.get_student(student_id)
+        if picked and student.status != StudentStatus.DROPPED:
+            from app.fees.status_rules import check_leaving_ids
+
+            await check_leaving_ids(self.session, student.id, fee_ids=cancel_fee_ids, fine_ids=cancel_fine_ids)
         allowed = _ALLOWED_TRANSITIONS.get(student.status, set())
         undoing = student.status in (StudentStatus.DROPPED, StudentStatus.GRADUATED) and new_status == StudentStatus.ACTIVE
         if undoing:
@@ -191,6 +198,11 @@ class StudentService:
 
             await apply_student_status(self.session, student.id, old_status=old_status, new_status=new_status, actor_id=actor_id,
                                        keep_future_fees=keep_future_fees, reason=reason)
+            if picked:
+                from app.fees.status_rules import cancel_on_leaving
+
+                await cancel_on_leaving(self.session, student.id, fee_ids=cancel_fee_ids or [], fine_ids=cancel_fine_ids or [],
+                                        why=reason or "", actor_id=actor_id)
 
         return student
 
