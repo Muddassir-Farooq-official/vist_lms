@@ -1,4 +1,27 @@
 [
+{
+    "version": "2.4.17",
+    "date": "2026-12-25",
+    "title": "Assignments in combined classes: set once, seen once",
+    "summary": "An assignment set on a combined class now reaches the students of every section (each often in its own batch term), so it no longer has to be set twice, and students no longer see it twice.",
+    "changes": [
+      {
+        "kind": "fixed",
+        "for": "Students",
+        "text": "The same assignment showed twice on Assignments when it had been set twice (for example once on each section of a combined class). Each assignment now shows once; if work was handed in to one copy, that copy is shown."
+      },
+      {
+        "kind": "improved",
+        "for": "Teachers",
+        "text": "Assignments → New: a combined class is one choice (“combined: Section A, … + Section A, …”). Set it once and every section's students are told, can hand in, and appear in its list of submissions and counts."
+      },
+      {
+        "kind": "improved",
+        "for": "Teachers",
+        "text": "Setting an assignment with the same title again in the same class, or in another section of the same combined class, is refused, with a pointer to the existing one."
+      }
+    ]
+  },
   {
     "version": "2.4.16",
     "date": "2026-12-24",

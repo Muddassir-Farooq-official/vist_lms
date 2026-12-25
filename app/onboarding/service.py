@@ -258,12 +258,11 @@ class OnboardingService:
             return []
         out = await self._fees(s.id, "/dashboard/student/fees")
         now = datetime.now(timezone.utc)
-        mine = select(Enrollment.course_offering_id).join(CourseOffering, CourseOffering.id == Enrollment.course_offering_id).where(
-            Enrollment.student_id == s.id, attending_filter(institute_today()))
-        done = select(AssignmentSubmission.assignment_id).where(AssignmentSubmission.student_id == s.id)
-        due = int((await self.session.execute(select(func.count()).select_from(Assignment).where(
-            Assignment.course_offering_id.in_(mine), Assignment.deadline > now, Assignment.deadline <= now + timedelta(days=3),
-            Assignment.id.not_in(done)))).scalar_one())
+        from app.assignments.service import AssignmentService
+
+        # the student's own list: a combined class's assignment once, whichever section it was set on
+        due = sum(1 for a in await AssignmentService(self.session).student_list(user_id=user_id)
+                  if a["submission"] is None and now < a["deadline"] <= now + timedelta(days=3))
         if due:
             out.append({"key": "assignments", "title": f"Assignments due: {due} in the next 3 days", "text": "Submit your work before the deadline.",
                         "link": "/dashboard/student/assignments", "count": due})

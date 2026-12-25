@@ -52,19 +52,36 @@ async def _missed(session: AsyncSession, offering_ids: list) -> dict:
     from app.academics.models import Enrollment, EnrollmentStatus
     from app.assignments.models import Assignment, AssignmentSubmission, SubmissionStatus
 
+    from app.assignments.service import AssignmentService
+
     now = datetime.now(timezone.utc)
-    rows = (await session.execute(
-        select(Enrollment.student_id, Assignment.course_offering_id, Assignment.title, AssignmentSubmission.status)
-        .join(Assignment, and_(Assignment.course_offering_id == Enrollment.course_offering_id, Assignment.deadline < now,
-                               Assignment.deadline > Enrollment.enrolled_at))
-        .outerjoin(AssignmentSubmission, and_(AssignmentSubmission.assignment_id == Assignment.id,
-                                              AssignmentSubmission.student_id == Enrollment.student_id))
-        .where(Enrollment.course_offering_id.in_(offering_ids), Enrollment.status == EnrollmentStatus.ENROLLED)
-        .order_by(Assignment.deadline))).all()
+    whole = await AssignmentService(session)._whole_class(offering_ids)      # a combined class's sections share assignments
+    every = {x for ids in whole.values() for x in ids} or set(offering_ids)
+    assignments = list((await session.execute(select(Assignment).where(Assignment.course_offering_id.in_(every), Assignment.deadline < now)
+                                              .order_by(Assignment.deadline))).scalars())
+    by_class: dict = {}
+    for a in assignments:
+        by_class.setdefault(a.course_offering_id, []).append(a)
+    enrolled = (await session.execute(select(Enrollment.student_id, Enrollment.course_offering_id, Enrollment.enrolled_at).where(
+        Enrollment.course_offering_id.in_(offering_ids), Enrollment.status == EnrollmentStatus.ENROLLED))).all()
+    handed = {(sid, aid): st for sid, aid, st in (await session.execute(select(
+        AssignmentSubmission.student_id, AssignmentSubmission.assignment_id, AssignmentSubmission.status).where(
+        AssignmentSubmission.assignment_id.in_([a.id for a in assignments] or [None])))).all()}
     out: dict = {}
-    for sid, oid, title, status in rows:
-        if status is None or status == SubmissionStatus.REJECTED:
-            out.setdefault((sid, oid), []).append(title)
+    for sid, oid, enrolled_at in enrolled:
+        seen: dict = {}                                   # the same assignment set twice counts once: handed in to either copy
+        for a in sorted((a for x in whole.get(oid, [oid]) for a in by_class.get(x, [])), key=lambda a: a.deadline):
+            if enrolled_at is not None and a.deadline <= enrolled_at:
+                continue
+            key = (a.title.strip().lower(), a.deadline)
+            ok = handed.get((sid, a.id)) not in (None, SubmissionStatus.REJECTED)
+            if key not in seen:
+                seen[key] = (a.title, ok)
+            elif ok:
+                seen[key] = (a.title, True)
+        missed = [title for title, ok in seen.values() if not ok]
+        if missed:
+            out[(sid, oid)] = missed
     return out
 
 
