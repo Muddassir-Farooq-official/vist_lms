@@ -370,7 +370,8 @@
       let t = 0;
       boxes().forEach(function (b) { if (b.checked) t += Number(b.dataset.amount) || 0; });
       const n = boxes().filter(function (b) { return b.checked; }).length;
-      total.textContent = n ? rs(t) + " will be cancelled (" + n + " item" + (n === 1 ? "" : "s") + ")." : "Nothing will be cancelled.";
+      total.textContent = (n ? rs(t) + " will be cancelled (" + n + " item" + (n === 1 ? "" : "s") + ")." : "Nothing will be cancelled.") +
+        (alreadyLeft() ? "" : " Press Update to save.");
       all.checked = boxes().length > 0 && n === boxes().length;
       cancelBtn.disabled = n === 0;
     }
@@ -384,11 +385,12 @@
         if (f.paid > 0) parts.push(rs(f.paid) + " already paid stays received");
         if (f.not_yet_due > 0 && f.due_now > 0) parts.push(rs(f.not_yet_due) + " of it not yet due");
         if (f.late_fee > 0) parts.push("late fee " + rs(f.late_fee));
-        return row("fee", f, "<b>" + VA.escapeHtml(f.name) + "</b>" + (f.term ? " \u00b7 " + VA.escapeHtml(f.term) : "") + "<small>" + VA.escapeHtml(parts.join("; ")) + "</small>",
+        const term = f.term && f.name.indexOf(f.term) === -1 ? " \u00b7 " + VA.escapeHtml(f.term) : "";
+        return row("fee", f, "<em><b>" + VA.escapeHtml(f.name) + "</b>" + term + "</em><small>" + VA.escapeHtml(parts.join("; ")) + "</small>",
           f.owed + f.late_fee, data.can_cancel_fees);
       });
       const fines = data.fines.map(function (f) {
-        return row("fine", f, "<b>Fine</b> \u00b7 " + VA.escapeHtml(f.reason) + "<small>" + rs(f.amount) + (f.awaiting_approval ? " \u00b7 still waiting for approval (it will be turned down)" : "") + "</small>",
+        return row("fine", f, "<em><b>Fine</b> \u00b7 " + VA.escapeHtml(f.reason) + "</em><small>" + rs(f.amount) + (f.awaiting_approval ? " \u00b7 still waiting for approval (it will be turned down)" : "") + "</small>",
           f.awaiting_approval ? 0 : f.amount, data.can_cancel_fines);
       });
       if (!fees.length && !fines.length) {
