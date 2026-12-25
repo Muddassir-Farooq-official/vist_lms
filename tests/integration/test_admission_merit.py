@@ -189,7 +189,7 @@ async def test_reminder_emails_go_once(app_client, db_session):
         body = (await db_session.execute(select(EmailOutbox).where(EmailOutbox.to_email == "a9@example.com"))).scalar_one().body_text
         assert "pay the processing fee of Rs 1,000" in body and "upload: Passport-size photo" in body
         # 3 days before the last date: one more
-        s.admission = {**s.admission, "deadline": (date.today() + timedelta(days=3)).isoformat()}
+        s.admission = {**s.admission, "deadline": (now.date() + timedelta(days=3)).isoformat()}   # a forced round goes by the date of `now`
         await db_session.flush()
         assert (await reminders.run(db_session, now=now, force=True))["sent"] == 2
     finally:
