@@ -160,6 +160,10 @@ class StudentStatusChangeRequest(BaseModel):
     reason: str | None = None
     # Leaving (DROPPED) cancels the fee installments not yet due; True keeps them for this student.
     keep_future_fees: bool = False
+    # Leaving: the office ticks exactly what to cancel (GET /students/{id}/leaving-dues lists it). When given, only these
+    # are cancelled (all of what is unpaid on each fee, due or not; each fine waived) and everything unticked stays owed.
+    cancel_fee_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
+    cancel_fine_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
 
 
 class StudentCreateRequest(BaseModel):

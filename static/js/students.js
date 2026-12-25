@@ -266,6 +266,7 @@
     document.getElementById("status-reason").value = "";
     document.getElementById("keep-fees-row").hidden = true;
     newStatusSelect.value = s.status;
+    LeaveDues.reset(s.status === "DROPPED");
     loadParentAccess(s.id);
 
     await ensureProgramsLoaded();
@@ -350,10 +351,107 @@
     editStudentSuccess.hidden = false;
   });
 
-  // Leaving the institute cancels the fee installments not yet due (owner decision); the office can keep them for one student.
-  newStatusSelect.addEventListener("change", function () {
-    document.getElementById("keep-fees-row").hidden = newStatusSelect.value !== "DROPPED";
-  });
+  // Leaving: the office ticks what to cancel (every unpaid fee, tuition included, and every unpaid fine; all ticked at
+  // first). Someone without the fee permission sees the list but cannot tick fees: then the old rule applies (fees not
+  // yet due are cancelled unless "keep" is ticked).
+  const LeaveDues = (function () {
+    const box = document.getElementById("leave-dues");
+    const list = document.getElementById("leave-dues-list");
+    const all = document.getElementById("leave-all");
+    const total = document.getElementById("leave-dues-total");
+    const cancelBtn = document.getElementById("leave-cancel-btn");
+    let data = null;
+    let loadedFor = null;
+    const rs = function (n) { return "Rs. " + Math.round(Number(n) || 0).toLocaleString("en-PK"); };
+
+    function boxes() { return Array.prototype.slice.call(list.querySelectorAll("input[type=checkbox]:not(:disabled)")); }
+    function ticked(kind) { return boxes().filter(function (b) { return b.checked && b.dataset.kind === kind; }).map(function (b) { return b.value; }); }
+    function sum() {
+      let t = 0;
+      boxes().forEach(function (b) { if (b.checked) t += Number(b.dataset.amount) || 0; });
+      const n = boxes().filter(function (b) { return b.checked; }).length;
+      total.textContent = n ? rs(t) + " will be cancelled (" + n + " item" + (n === 1 ? "" : "s") + ")." : "Nothing will be cancelled.";
+      all.checked = boxes().length > 0 && n === boxes().length;
+      cancelBtn.disabled = n === 0;
+    }
+    function row(kind, item, text, amount, can) {
+      return '<label class="check-row leave-row"><input type="checkbox" data-kind="' + kind + '" value="' + VA.escapeHtml(item.id) + '" data-amount="' +
+        amount + '"' + (can ? " checked" : " disabled") + " /> <span>" + text + "</span></label>";
+    }
+    function draw() {
+      const fees = data.fees.map(function (f) {
+        const parts = [rs(f.owed) + " unpaid"];
+        if (f.paid > 0) parts.push(rs(f.paid) + " already paid stays received");
+        if (f.not_yet_due > 0 && f.due_now > 0) parts.push(rs(f.not_yet_due) + " of it not yet due");
+        if (f.late_fee > 0) parts.push("late fee " + rs(f.late_fee));
+        return row("fee", f, "<b>" + VA.escapeHtml(f.name) + "</b>" + (f.term ? " \u00b7 " + VA.escapeHtml(f.term) : "") + "<small>" + VA.escapeHtml(parts.join("; ")) + "</small>",
+          f.owed + f.late_fee, data.can_cancel_fees);
+      });
+      const fines = data.fines.map(function (f) {
+        return row("fine", f, "<b>Fine</b> \u00b7 " + VA.escapeHtml(f.reason) + "<small>" + rs(f.amount) + (f.awaiting_approval ? " \u00b7 still waiting for approval (it will be turned down)" : "") + "</small>",
+          f.awaiting_approval ? 0 : f.amount, data.can_cancel_fines);
+      });
+      if (!fees.length && !fines.length) {
+        list.innerHTML = '<p class="ss-hint">Nothing is owed: no unpaid fees or fines.</p>';
+      } else {
+        list.innerHTML = (fees.length ? "<h5>Fees</h5>" + fees.join("") : "") + (fines.length ? "<h5>Fines</h5>" + fines.join("") : "");
+      }
+      const blocked = [];
+      if (data.fees.length && !data.can_cancel_fees) blocked.push("fees (the accounts office can)");
+      if (data.fines.length && !data.can_cancel_fines) blocked.push("fines (an administrator can)");
+      document.getElementById("leave-dues-intro").textContent = blocked.length
+        ? "You cannot cancel " + blocked.join(" or ") + ". Tick what you can; the rest stays owed."
+        : "Tick what this student no longer has to pay. Whatever stays unticked is still owed.";
+      document.getElementById("leave-all-row").hidden = boxes().length < 2;
+      document.getElementById("keep-fees-row").hidden = !(newStatusSelect.value === "DROPPED" && !alreadyLeft() && data.fees.length && !data.can_cancel_fees);
+      sum();
+    }
+    function alreadyLeft() { return !!(lastStudent && lastStudent.status === "DROPPED"); }
+    async function load() {
+      const id = activeStudentId;
+      if (loadedFor === id && data) { draw(); return; }
+      list.innerHTML = '<p class="ss-hint">Loading what is owed\u2026</p>';
+      const r = await VA.fetchJson("/api/v1/students/" + id + "/leaving-dues");
+      if (id !== activeStudentId) return;
+      if (!r.ok) { data = null; list.innerHTML = '<p class="ss-hint">Could not load what is owed.</p>'; return; }
+      data = r.body; loadedFor = id; draw();
+    }
+    function show() {
+      const on = newStatusSelect.value === "DROPPED";
+      box.hidden = !on;
+      cancelBtn.hidden = !alreadyLeft();
+      if (on) load(); else document.getElementById("keep-fees-row").hidden = true;
+    }
+    all.addEventListener("change", function () { boxes().forEach(function (b) { b.checked = all.checked; }); sum(); });
+    list.addEventListener("change", sum);
+    cancelBtn.addEventListener("click", async function () {
+      const reason = document.getElementById("status-reason").value.trim();
+      if (reason.length < 3) { modalError.textContent = "Write why in Reason (at least a few words): it is kept on record."; modalError.hidden = false; return; }
+      if (!(await VA.confirm(total.textContent + " This cannot be undone here."))) return;
+      cancelBtn.disabled = true;
+      const r = await VA.fetchJson("/api/v1/students/" + activeStudentId + "/leaving-dues/cancel", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason, cancel_fee_ids: ticked("fee"), cancel_fine_ids: ticked("fine") }),
+      });
+      cancelBtn.disabled = false;
+      if (!r.ok) { modalError.textContent = (r.body && r.body.error && r.body.error.message) || "Could not cancel them."; modalError.hidden = false; return; }
+      VA.toast("Cancelled " + rs(r.body.fees_amount + r.body.late_fee_amount + r.body.fines_amount) + ".");
+      loadedFor = null; load();
+    });
+    return {
+      reset: function () { data = null; loadedFor = null; show(); },
+      show: show,
+      payload: function () {
+        if (newStatusSelect.value !== "DROPPED" || alreadyLeft() || !data) return {};
+        const out = {};
+        if (data.can_cancel_fees) out.cancel_fee_ids = ticked("fee");
+        if (data.can_cancel_fines) out.cancel_fine_ids = ticked("fine");
+        return out;
+      },
+      ready: function () { return newStatusSelect.value !== "DROPPED" || alreadyLeft() || !!data; },
+    };
+  })();
+  newStatusSelect.addEventListener("change", LeaveDues.show);
 
   saveStatusBtn.addEventListener("click", async function () {
     if (!activeStudentId) return;
@@ -363,13 +461,18 @@
       modalError.hidden = false;
       return;
     }
+    if (!LeaveDues.ready()) {
+      modalError.textContent = "Wait a moment: the list of what is owed is still loading.";
+      modalError.hidden = false;
+      return;
+    }
     saveStatusBtn.disabled = true;
 
     const result = await VA.fetchJson("/api/v1/students/" + activeStudentId + "/status", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ new_status: newStatusSelect.value, reason: document.getElementById("status-reason").value.trim() || null,
-        keep_future_fees: newStatusSelect.value === "DROPPED" && document.getElementById("keep-future-fees").checked }),
+      body: JSON.stringify(Object.assign({ new_status: newStatusSelect.value, reason: document.getElementById("status-reason").value.trim() || null,
+        keep_future_fees: newStatusSelect.value === "DROPPED" && document.getElementById("keep-future-fees").checked }, LeaveDues.payload())),
     });
 
     saveStatusBtn.disabled = false;
