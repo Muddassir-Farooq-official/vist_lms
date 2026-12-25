@@ -85,7 +85,7 @@ async def test_card_check_page_says_not_valid_yet_before_the_term_starts(app_cli
         details={**doc.details, "valid_from": start.isoformat(), "valid_to": (start + timedelta(days=120)).isoformat()}))
     await db_session.commit()
     page = (await app_client.get(f"/verify/{doc.verification_code}")).text
-    assert "not valid yet" in page and f"{start:%d %B %Y}" in page
+    assert "Not valid yet" in page and f"Its term starts on {start.day} {start:%b %Y}" in page
     api = (await app_client.get(f"/api/v1/records/verify/{doc.verification_code}")).json()
     assert api["not_yet"] is True and api["expired"] is False
     _ = date
