@@ -31,6 +31,9 @@ class Program(UUIDPKMixin, TimestampMixin, Base):
     # university_parts, e.g. "MID,FINAL"; the institute keeps internal marks and imports the university's result).
     exam_body: Mapped[str] = mapped_column(String(12), nullable=False, default="INSTITUTE", server_default="INSTITUTE")
     university_parts: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Who awards the degree, as printed on the Completion and Provisional certificates ("Khyber Medical University,
+    # Peshawar"). Empty: those sentences are left out.
+    degree_awarded_by: Mapped[str | None] = mapped_column(String(150), nullable=True)
 
 
 # Case-insensitive uniqueness on trimmed name (Section 9/11) — declared as a

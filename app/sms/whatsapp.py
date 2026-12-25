@@ -180,8 +180,11 @@ async def render_document(session: AsyncSession, kind: str, ident: uuid.UUID) ->
         except Exception:  # noqa: BLE001 - cancelled or not ready
             return None
         d = parts["doc"]
+        from app.records.service import RecordsService
+
+        photo = await RecordsService(session).holder_photo_key(d)
         pdf = await run_in_threadpool(render_certificate_pdf, institute=parts["institute"], kind=d.kind, reference=reference_of(d), code=d.verification_code,
-                                      verify_url=verify_url(d.verification_code), paragraphs=parts["paragraphs"], issued_on=parts["issued_on"])
+                                      verify_url=verify_url(d.verification_code), paragraphs=parts["paragraphs"], issued_on=parts["issued_on"], photo_key=photo)
         return pdf, f"certificate-{reference_of(d)}.pdf"
     return None
 

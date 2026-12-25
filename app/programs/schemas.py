@@ -26,6 +26,7 @@ class ProgramUpdate(BaseModel):
     is_active: bool | None = None
     max_credit_hours_per_semester: int | None = Field(default=None, gt=0, le=60)
     intake_limit: int | None = Field(default=None, ge=0, le=5000)      # 0 = no limit
+    degree_awarded_by: str | None = Field(default=None, max_length=150)   # "" = clear it
 
 
 class ProgramOut(BaseModel):
@@ -39,3 +40,4 @@ class ProgramOut(BaseModel):
     is_active: bool
     max_credit_hours_per_semester: int
     intake_limit: int | None = None
+    degree_awarded_by: str | None = None

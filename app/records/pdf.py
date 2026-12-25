@@ -23,8 +23,8 @@ from app.core.config import settings
 
 INK, MUTED, LINE = colors.HexColor("#0f1b3d"), colors.HexColor("#5b6785"), colors.HexColor("#c5cde0")
 NAVY, TEAL = colors.HexColor("#14307a"), colors.HexColor("#0b6b5d")
-TITLES = {"BONAFIDE": "BONAFIDE CERTIFICATE", "CHARACTER": "CHARACTER CERTIFICATE", "COMPLETION": "COURSE COMPLETION CERTIFICATE", "PROVISIONAL": "PROVISIONAL CERTIFICATE",
-          "MIGRATION": "MIGRATION CERTIFICATE / NOC", "FEE_CLEARANCE": "FEE CLEARANCE CERTIFICATE", "EXPERIENCE": "EXPERIENCE CERTIFICATE"}
+TITLES = {"BONAFIDE": "BONAFIDE CERTIFICATE", "CHARACTER": "CHARACTER CERTIFICATE", "COMPLETION": "COMPLETION CERTIFICATE", "PROVISIONAL": "PROVISIONAL CERTIFICATE",
+          "MIGRATION": "MIGRATION CERTIFICATE / NOC", "FEE_CLEARANCE": "FEE CLEARANCE LETTER", "EXPERIENCE": "EXPERIENCE CERTIFICATE"}
 PHOTO_PX = (330, 420)            # 22 x 28 mm at about 380 dpi
 
 
@@ -133,56 +133,224 @@ def _draw_photo(c: canvas.Canvas, x: float, y: float, w: float, h: float, photo:
     c.rect(x, y, w, h, stroke=1, fill=0)
 
 
-def render_certificate_pdf(*, institute: str, kind: str, reference: str, code: str, verify_url: str, paragraphs: list[str], issued_on: date, signatory: str = "Principal / Registrar") -> bytes:
+GOLD = colors.HexColor("#f2b705")
+
+
+def _words(text: str) -> list[list[tuple[str, bool]]]:
+    """'plain **bold**, plain' -> words, each a list of (piece, bold). A comma right after a bold part stays on that word,
+    with no space before it. Text without ** (older certificates) is all plain."""
+    words: list[list[tuple[str, bool]]] = []
+    cur: list[tuple[str, bool]] = []
+    for i, part in enumerate(text.split("**")):
+        bold = i % 2 == 1
+        chunks = part.split(" ")
+        for j, chunk in enumerate(chunks):
+            if j > 0 and cur:
+                words.append(cur)
+                cur = []
+            if chunk:
+                cur.append((chunk, bold))
+    if cur:
+        words.append(cur)
+    return words
+
+
+def _rich_lines(c: canvas.Canvas, text: str, size: float, width: float, regular: str, bold: str) -> list[list[tuple[list, float]]]:
+    lines, line, used = [], [], 0.0
+    space = c.stringWidth(" ", regular, size)
+    for word in _words(text):
+        ww = sum(c.stringWidth(t, bold if b else regular, size) for t, b in word)
+        if line and used + space + ww > width:
+            lines.append(line)
+            line, used = [], 0.0
+        used += (space if line else 0) + ww
+        line.append((word, ww))
+    if line:
+        lines.append(line)
+    return lines
+
+
+def _draw_rich(c: canvas.Canvas, lines, x: float, y: float, width: float, size: float, leading: float, regular: str, bold: str) -> float:
+    """Justified, except each paragraph's last line. Returns the y below the paragraph."""
+    space = c.stringWidth(" ", regular, size)
+    for n, line in enumerate(lines):
+        gaps = len(line) - 1
+        words = sum(w for _, w in line)
+        gap = (width - words) / gaps if gaps and n < len(lines) - 1 else space
+        cx = x
+        for word, ww in line:
+            px_ = cx
+            for t, b in word:
+                font = bold if b else regular
+                c.setFont(font, size)
+                c.drawString(px_, y, t)
+                px_ += c.stringWidth(t, font, size)
+            cx += ww + gap
+        y -= leading
+    return y
+
+
+def render_certificate_pdf(*, institute: str, kind: str, reference: str, code: str, verify_url: str, paragraphs: list[str], issued_on: date,
+                           signatory: str = "Principal", photo_key: str | None = None, show_photo: bool = True) -> bytes:
+    """The letterhead certificate (design chosen December 2026): letterhead with the crest, Ref. No. and date, the
+    holder's photo at the top right, TO WHOM IT MAY CONCERN, the underlined title, the wording (**bold** parts filled in
+    from the record), the QR code with its check code, the Principal's signature and a navy footer."""
+    from app.core import brand
+
+    px = 0.75                                     # the design was drawn at 794 x 1123 (A4 at 96 dpi)
     buf = io.BytesIO()
     w, h = A4
     c = canvas.Canvas(buf, pagesize=A4)
-    c.setTitle(f"{TITLES.get(kind, kind)} {reference}")
-    c.setStrokeColor(INK)
-    c.setLineWidth(1.4)
-    c.rect(10 * mm, 10 * mm, w - 20 * mm, h - 20 * mm)
-    c.setStrokeColor(LINE)
-    c.rect(13 * mm, 13 * mm, w - 26 * mm, h - 26 * mm)
-    _draw_logo(c, w / 2 - 12 * mm, h - 40 * mm, 24 * mm, _logo_reader())
-    from app.core import brand
+    title = TITLES.get(kind, kind)
+    c.setTitle(f"{title} {reference}")
+    navy = colors.HexColor(brand.color("#13255a"))
+    grey, dark = colors.HexColor("#374151"), colors.HexColor("#111827")
+    left, right = 56 * px, w - 56 * px
+    inner = right - left
 
-    c.setFillColor(INK)
-    size = 19
-    while size > 12 and c.stringWidth(institute.upper(), "Helvetica-Bold", size) > w - 40 * mm:
-        size -= 0.5
+    # letterhead
+    logo = _logo_reader()
+    top = h - 36 * px
+    _draw_logo(c, left, top - 96 * px, 96 * px, logo)
+    name_up = (institute or brand.name()).upper()
+    text_w = inner - 2 * (96 + 22) * px
+    size = 18.75
+    while size > 11 and c.stringWidth(name_up, "Helvetica-Bold", size) > text_w * 1.9:
+        size -= 0.25
+    name_lines = _wrap(c, name_up, "Helvetica-Bold", size, text_w)[:2]
+    subs = [x for x in (settings.institute_registration_no, brand.address_line(), brand.contact_line()) if x]
+    block = len(name_lines) * size * 1.15 + len(subs) * 13 * px * 1.45
+    cy = top - 48 * px + block / 2
+    c.setFillColor(navy)
     c.setFont("Helvetica-Bold", size)
-    c.drawCentredString(w / 2, h - 50 * mm, institute.upper())
-    c.setFont("Helvetica", 8.5)
-    c.setFillColor(MUTED)
-    sub = "  ·  ".join(x for x in (brand.address_line(), brand.contact_line()) if x)
-    if sub:
-        c.drawCentredString(w / 2, h - 55 * mm, _fit(c, sub, "Helvetica", 8.5, w - 40 * mm))
-    if settings.institute_registration_no:
-        c.drawCentredString(w / 2, h - 59 * mm, _fit(c, settings.institute_registration_no, "Helvetica", 8.5, w - 40 * mm))
-    c.setFillColor(INK)
-    c.setFont("Helvetica-Bold", 14)
-    c.drawCentredString(w / 2, h - 63 * mm, TITLES.get(kind, kind))
-    c.setStrokeColor(INK)
-    c.line(w / 2 - 35 * mm, h - 66 * mm, w / 2 + 35 * mm, h - 66 * mm)
-    c.setFont("Helvetica", 9.5)
-    c.setFillColor(MUTED)
-    c.drawString(24 * mm, h - 78 * mm, f"No. {reference}")
-    c.drawRightString(w - 24 * mm, h - 78 * mm, f"Date: {issued_on.strftime('%d %B %Y')}")
-    y = h - 98 * mm
-    c.setFillColor(INK)
-    c.setFont("Helvetica", 12)
-    for para in paragraphs:
-        for line in _wrap(c, para, "Helvetica", 12, w - 48 * mm):
-            c.drawString(24 * mm, y, line)
-            y -= 7.5 * mm
-        y -= 4 * mm
-    _qr(c, verify_url, 24 * mm, 30 * mm, 28 * mm)
-    c.setFont("Helvetica", 8)
-    c.setFillColor(MUTED)
-    c.drawString(24 * mm, 26 * mm, f"Check this certificate online: code {code}")
-    # The signatory's signature image (when uploaded), name and title (Settings -> Institute).
-    brand.draw_signature(c, x=w - 80 * mm, y=38 * mm, width=56, label=settings.institute_signatory_title or signatory)
-    brand.draw_footer(c, x=24 * mm, y=17 * mm, width=w - 48 * mm)
+    for line in name_lines:
+        cy -= size
+        c.drawCentredString(w / 2, cy, line)
+        cy -= size * 0.15
+    c.setFillColor(grey)
+    c.setFont("Helvetica", 9.75)
+    for line in subs:
+        cy -= 13 * px * 1.45
+        c.drawCentredString(w / 2, cy + 2, _fit(c, line, "Helvetica", 9.75, text_w + 60))
+    rule = min(top - 96 * px, cy) - 16 * px
+    c.setFillColor(navy)
+    c.rect(left, rule - 4 * px, inner, 4 * px, stroke=0, fill=1)
+    c.setFillColor(GOLD)
+    c.rect(left, rule - 9 * px, inner, 2 * px, stroke=0, fill=1)
+
+    # Ref. No., date and photo
+    y = rule - 9 * px - 22 * px
+    c.setFillColor(grey)
+    c.setFont("Helvetica", 10.5)
+    c.drawString(left, y - 10, "Ref. No.")
+    c.drawString(left, y - 28, "Dated:")
+    c.setFillColor(dark)
+    c.setFont("Helvetica-Bold", 10.5)
+    c.drawString(left + c.stringWidth("Ref. No. ", "Helvetica", 10.5), y - 10, reference)
+    c.drawString(left + c.stringWidth("Dated: ", "Helvetica", 10.5), y - 28, f"{issued_on.day} {issued_on:%B %Y}")
+    pw, ph = 104 * px, 128 * px
+    if show_photo:
+        photo = _photo_reader(photo_key)
+        c.setStrokeColor(colors.HexColor("#9ca3af"))
+        c.setLineWidth(0.75)
+        c.rect(right - pw, y - ph, pw, ph, stroke=1, fill=0)
+        if photo is not None:
+            c.drawImage(photo, right - pw + 3 * px, y - ph + 3 * px, pw - 6 * px, ph - 6 * px)
+        else:
+            c.setFillColor(colors.HexColor("#9ca3af"))
+            c.setFont("Helvetica", 7.5)
+            c.drawCentredString(right - pw / 2, y - ph / 2 + 4, "Affix photograph")
+            c.drawCentredString(right - pw / 2, y - ph / 2 - 6, "(attested)")
+    y -= ph + 6 * px
+
+    # heading
+    c.setFillColor(grey)
+    c.setFont("Helvetica-Bold", 10.5)
+    label = "TO WHOM IT MAY CONCERN"
+    c.drawCentredString(w / 2, y - 12, label, charSpace=1.9)
+    tsize = 22.5
+    while tsize > 14 and c.stringWidth(title, "Times-Bold", tsize) > inner:
+        tsize -= 0.5
+    ty = y - 12 - 14 * px - tsize
+    c.setFillColor(navy)
+    c.setFont("Times-Bold", tsize)
+    c.drawCentredString(w / 2, ty, title)
+    tw = c.stringWidth(title, "Times-Bold", tsize)
+    c.setStrokeColor(navy)
+    c.setLineWidth(1.5)
+    c.line(w / 2 - tw / 2, ty - 6, w / 2 + tw / 2, ty - 6)
+
+    # wording: shrink a little when it is long, so it always ends above the signature
+    body_top, body_floor = ty - 6 - 30 * px, 170 * px
+    bsize = 13.5
+    while True:
+        leading = bsize * 1.9
+        laid = [_rich_lines(c, p_, bsize, inner, "Times-Roman", "Times-Bold") for p_ in paragraphs]
+        need = sum(len(x) for x in laid) * leading + (len(laid) - 1) * 14 * px
+        if body_top - need >= body_floor or bsize <= 10:
+            break
+        bsize -= 0.5
+    c.setFillColor(dark)
+    by = body_top - bsize
+    for lines in laid:
+        by = _draw_rich(c, lines, left, by, inner, bsize, leading, "Times-Roman", "Times-Bold") - 14 * px
+
+    # QR code and check code
+    fy = 32 * px                                   # footer band height
+    base = fy + 26 * px
+    _qr(c, verify_url, left, base, 90 * px)
+    c.setFont("Helvetica", 9)
+    c.setFillColor(colors.HexColor("#4b5563"))
+    tx = left + 90 * px + 12 * px
+    c.drawString(tx, base + 40, "Check this certificate:")
+    c.setFillColor(navy)
+    c.setFont("Helvetica-Bold", 9)
+    short = verify_url.split("://", 1)[-1].rsplit("/", 1)[0]
+    c.drawString(tx, base + 27, _fit(c, short, "Helvetica-Bold", 9, 170))
+    c.setFillColor(colors.HexColor("#4b5563"))
+    c.setFont("Helvetica", 9)
+    c.drawString(tx, base + 14, "Code ")
+    c.setFillColor(dark)
+    c.setFont("Helvetica-Bold", 9)
+    c.drawString(tx + c.stringWidth("Code ", "Helvetica", 9), base + 14, code)
+
+    # the Principal's signature
+    sw = 230 * px
+    sx = right - sw
+    line_y = base + 50
+    sp = brand.signature_path()
+    if sp is not None:
+        try:
+            img = ImageReader(str(sp))
+            iw, ih = img.getSize()
+            sh = min(40.0, sw * ih / iw)
+            c.drawImage(img, sx + (sw - sh * iw / ih) / 2, line_y + 2, sh * iw / ih, sh, mask="auto")
+        except Exception:  # noqa: BLE001 - a bad signature file must not stop the certificate
+            pass
+    c.setStrokeColor(dark)
+    c.setLineWidth(0.75)
+    c.line(sx, line_y, right, line_y)
+    c.setFillColor(dark)
+    c.setFont("Helvetica-Bold", 11)
+    who = settings.institute_signatory_name or ""
+    if who:
+        c.drawCentredString(sx + sw / 2, line_y - 14, _fit(c, who, "Helvetica-Bold", 11, sw))
+    c.setFont("Helvetica", 9.75)
+    c.setFillColor(colors.HexColor("#4b5563"))
+    c.drawCentredString(sx + sw / 2, line_y - (28 if who else 14), settings.institute_signatory_title or signatory)
+    c.setFont("Helvetica", 9)
+    c.setFillColor(colors.HexColor("#6b7280"))
+    c.drawCentredString(sx + sw / 2, line_y - (41 if who else 27), _fit(c, institute or brand.name(), "Helvetica", 9, sw))
+
+    # footer band
+    c.setFillColor(navy)
+    c.rect(0, 0, w, fy, stroke=0, fill=1)
+    c.setFillColor(colors.HexColor("#dbe3f5"))
+    c.setFont("Helvetica", 9)
+    c.drawString(left, fy / 2 - 3, settings.document_footer or "Not valid without the institute's seal and the Principal's signature.")
+    site = settings.institute_website or short.split("/", 1)[0]
+    if site:
+        c.drawRightString(right, fy / 2 - 3, site)
     c.showPage()
     c.save()
     return buf.getvalue()

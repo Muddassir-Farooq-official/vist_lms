@@ -37,11 +37,12 @@ def _pdf(content: bytes, name: str) -> Response:
     return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store", **SAFE_SERVE_HEADERS})
 
 
-async def _certificate_pdf(result: dict) -> Response:
+async def _certificate_pdf(result: dict, db) -> Response:
     d = result["doc"]
+    photo = await RecordsService(db).holder_photo_key(d)
     pdf = await run_in_threadpool(
         render_certificate_pdf, institute=result["institute"], kind=d.kind, reference=reference_of(d), code=d.verification_code, verify_url=verify_url(d.verification_code),
-        paragraphs=result["paragraphs"], issued_on=result["issued_on"])
+        paragraphs=result["paragraphs"], issued_on=result["issued_on"], photo_key=photo)
     return _pdf(pdf, f"{d.kind.lower()}-certificate-{reference_of(d)}.pdf")
 
 
@@ -152,12 +153,12 @@ async def student_certificate(student_id: uuid.UUID, kind: str, override_reason:
     from app.students.permissions import assert_student_id_in_scope
 
     await assert_student_id_in_scope(db, current_user, student_id)
-    return await _certificate_pdf(await RecordsService(db).issue_student_certificate(student_id, kind, actor_id=current_user.id, override_reason=override_reason))
+    return await _certificate_pdf(await RecordsService(db).issue_student_certificate(student_id, kind, actor_id=current_user.id, override_reason=override_reason), db)
 
 
 @router.post("/employees/{employee_id}/certificates/experience", summary="Issue an experience certificate (a PDF)")
 async def experience_certificate(employee_id: uuid.UUID, override_reason: str | None = Form(default=None), current_user: CurrentUser = Depends(issue), db=Depends(get_db)) -> Response:
-    return await _certificate_pdf(await RecordsService(db).issue_experience_certificate(employee_id, actor_id=current_user.id, override_reason=override_reason))
+    return await _certificate_pdf(await RecordsService(db).issue_experience_certificate(employee_id, actor_id=current_user.id, override_reason=override_reason), db)
 
 
 @router.post("/issued/{issued_id}/revoke", summary="Cancel a certificate or card")
@@ -308,7 +309,7 @@ async def my_certificate_pdf(request_id: uuid.UUID, current_user: CurrentUser = 
     from app.records.requests import CertificateRequestService
 
     s = await _me(current_user, db)
-    return await _certificate_pdf(await CertificateRequestService(db).pdf_parts(request_id, student_id=s.id))
+    return await _certificate_pdf(await CertificateRequestService(db).pdf_parts(request_id, student_id=s.id), db)
 
 
 @router.get("/certificate-requests", summary="Certificate requests from students (the office). status: OPEN, REQUESTED, AWAITING_FEE, READY, REJECTED, CANCELLED")
@@ -346,4 +347,4 @@ async def cancel_certificate(request_id: uuid.UUID, payload: CertificateNoteIn, 
 async def office_certificate_pdf(request_id: uuid.UUID, current_user: CurrentUser = Depends(issue), db=Depends(get_db)) -> Response:
     from app.records.requests import CertificateRequestService
 
-    return await _certificate_pdf(await CertificateRequestService(db).pdf_parts(request_id))
+    return await _certificate_pdf(await CertificateRequestService(db).pdf_parts(request_id), db)

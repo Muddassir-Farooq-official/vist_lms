@@ -270,40 +270,126 @@ class RecordsService:
             problems += (await self.degree_audit(student_id))["problems"]
         return problems
 
-    async def certificate_paragraphs(self, student_id: uuid.UUID, kind: str) -> list[str]:
+    async def holder_photo_key(self, d: IssuedDocument) -> str | None:
+        """The current photo of whoever a certificate belongs to (printed at its top right)."""
+        if d.owner_type == "STUDENT":
+            from app.students.models import Student
+
+            s = await self.session.get(Student, d.owner_id)
+            return s.photo_storage_key if s else None
+        if d.owner_type == "EMPLOYEE":
+            from app.employees.models import Employee
+
+            e = await self.session.get(Employee, d.owner_id)
+            return getattr(e, "photo_storage_key", None) if e else None
+        return None
+
+    async def certificate_facts(self, student_id: uuid.UUID) -> dict:
+        """What the certificate wording is filled in from (Records -> Certificates, 2.4.19). Missing facts are None."""
+        import re
+
         from app.programs.models import Program
+        from app.students.family import label_for
+        from app.students.models import StudentGuardian, StudentStatus, StudentStatusHistory
 
         s = await self._student(student_id)
-        name = f"{s.first_name} {s.last_name}"
         program = await self.session.get(Program, s.program_id) if s.program_id else None
-        prog = program.name if program else "the institute"
-        inst = settings.institute_name
+        sex = (s.gender or "").strip().upper()[:1]
+        guardians = list((await self.session.execute(select(StudentGuardian).where(StudentGuardian.student_id == s.id))).scalars())
+        g = label_for(guardians, s.gender)
+        father = g["name"] if g and g["is_father"] else None
+        cnic = re.sub(r"\D", "", s.cnic or "")
+        cnic = f"{cnic[:5]}-{cnic[5:12]}-{cnic[12]}" if len(cnic) == 13 else (s.cnic or None)
+        start_year = None
+        m = re.search(r"(19|20)\d{2}", s.admission_session or "")
+        if m:
+            start_year = int(m.group(0))
+        elif s.enrollment_date:
+            start_year = s.enrollment_date.year
+        session_label = f"{start_year}\u2013{start_year + program.duration_years}" if start_year and program and program.duration_years else None
+        left_on = None
+        if s.status in (StudentStatus.DROPPED, StudentStatus.GRADUATED):
+            h = (await self.session.execute(select(StudentStatusHistory).where(StudentStatusHistory.student_id == s.id,
+                 StudentStatusHistory.new_status == s.status).order_by(StudentStatusHistory.changed_at.desc()).limit(1))).scalar_one_or_none()
+            left_on = h.changed_at.date() if h else None
+        return {"name": f"{s.first_name} {s.last_name}".strip(), "title": "Mr." if sex == "M" else "Miss" if sex == "F" else None,
+                "child": "son" if sex == "M" else "daughter" if sex == "F" else None, "father": father, "cnic": cnic,
+                "dob": s.date_of_birth, "program": program.name if program else None, "session": session_label,
+                "roll": s.roll_number, "since": s.enrollment_date, "left_on": left_on, "semester": s.current_semester,
+                "current": s.status in (StudentStatus.ACTIVE, StudentStatus.SUSPENDED),
+                "he": "he" if sex == "M" else "she" if sex == "F" else "the student",
+                "his": "his" if sex == "M" else "her" if sex == "F" else "the student's",
+                "him": "him" if sex == "M" else "her" if sex == "F" else "the student",
+                "awarded_by": program.degree_awarded_by if program else None, "photo_key": s.photo_storage_key}
+
+    async def certificate_paragraphs(self, student_id: uuid.UUID, kind: str) -> list[str]:
+        """The wording approved for each certificate. **...** marks what is filled in from the record (printed bold);
+        a fact that is missing is left out of the sentence, never printed blank."""
+        f = await self.certificate_facts(student_id)
         today = institute_today()
+
+        def b(v) -> str:
+            if isinstance(v, date):
+                v = f"{v.day} {v:%B %Y}"
+            return "**" + str(v).replace("*", "") + "**"
+
+        def cap(t: str) -> str:
+            return t[:1].upper() + t[1:]
+
+        who = "This is to certify that " + b(" ".join(x for x in (f["title"], f["name"]) if x))
+        if f["father"]:
+            who += f", {f['child'] or 'child'} of {b(f['father'])}"
+        if f["cnic"]:
+            who += f", holding CNIC / B-Form No. {b(f['cnic'])}"
+        if f["dob"] and kind != "FEE_CLEARANCE":
+            who += f", born on {b(f['dob'])}"
+        prog = (f"in {b(f['program'])}" if f["program"] else "") + (f", session {b(f['session'])}" if f["session"] else "")
+        roll = f"under Roll No. {b(f['roll'])}" if f["roll"] else ""
+        span = (f"from {b(f['since'])}" if f["since"] else "") + (f" to {b(f['left_on'])}" if f["since"] and f["left_on"] else "")
+
+        def join(*parts: str) -> str:
+            return ", ".join(p for p in parts if p)
+
+        he, his, him = f["he"], f["his"], f["him"]
         if kind == "BONAFIDE":
-            who = f"{name}, {'son' if (s.gender or '').lower().startswith('m') else 'daughter' if (s.gender or '').lower().startswith('f') else 'child'} of the guardian on record"
-            return [f"This is to certify that {who}, holding roll number {s.roll_number}, is a bonafide student of {inst}, enrolled in {prog}"
-                    + (f" and currently studying in semester {s.current_semester}" if s.current_semester else "") + ".",
-                    "This certificate is issued on the student's request for whatever purpose it may serve."]
+            first = who + ", is a bonafide student of this institute."
+            enrolled = join(f"{cap(he)} is enrolled {prog}" if prog else "", roll)
+            if enrolled:
+                first += " " + enrolled + (f", and is at present studying in {b('Semester ' + str(f['semester']))}" if f["semester"] else "") + "."
+            return [first, f"This certificate is issued on {his} request for whatever purpose it may serve."]
         if kind == "CHARACTER":
-            return [f"This is to certify that {name}, roll number {s.roll_number}, was a student of {prog} at {inst}.",
-                    "During this time the student's conduct and character were found satisfactory, and nothing is recorded against them in the institute's disciplinary or accounts records."]
+            if f["current"]:
+                body = join(who, "has been a student of this institute " + prog if prog else "has been a student of this institute", roll,
+                            f"since {b(f['since'])}" if f["since"] else "")
+            else:
+                body = join(who, "was a student of this institute " + prog if prog else "was a student of this institute", roll, span)
+            return [body + ".", f"During {his} stay at the institute {he} has borne a good moral character, and nothing adverse has come to the "
+                    f"notice of the institute. I wish {him} every success in life."]
         if kind == "COMPLETION":
-            return [f"This is to certify that {name}, roll number {s.roll_number}, has completed all the requirements of {prog} at {inst}.",
-                    "The degree itself is awarded separately by the competent authority."]
+            what = "all the requirements of " + (b(f["program"]) if f["program"] else "the program") + (f", session {b(f['session'])}" if f["session"] else "") + ", at this institute"
+            body = join(who, f"Roll No. {b(f['roll'])}" if f["roll"] else "", "has successfully completed " + what,
+                        ("having studied here " + span) if f["since"] else "")
+            out = [body + "."]
+            if f["awarded_by"]:
+                out.append(f"{cap(his)} degree will be awarded by {b(f['awarded_by'])}.")
+            return out
         if kind == "PROVISIONAL":
             a = await self.degree_audit(student_id)
-            return [f"This is to certify that {name}, roll number {s.roll_number}, has passed the examinations of {prog} at {inst}, "
-                    f"earning {a['credits_passed']:g} credit hours with a CGPA of {a['cgpa']:.2f}.",
-                    "This provisional certificate is valid until the degree or final transcript is issued by the competent authority."]
+            what = "the final examinations of " + (b(f["program"]) if f["program"] else "the program") + (f", session {b(f['session'])}" if f["session"] else "")
+            body = join(who, f"Roll No. {b(f['roll'])}" if f["roll"] else "", "has passed " + what,
+                        f"securing a CGPA of {b(format(a['cgpa'], '.2f'))} out of 4.00 with {b(format(a['credits_passed'], 'g'))} credit hours")
+            return [body + ".", "This certificate is issued provisionally and remains valid until " + his + " degree is issued"
+                    + (f" by {b(f['awarded_by'])}" if f["awarded_by"] else "") + "."]
         if kind == "MIGRATION":
-            return [f"This is to certify that {name}, roll number {s.roll_number}, has been a student of {prog} at {inst}"
-                    + (f" up to semester {s.current_semester}" if s.current_semester else "") + ".",
-                    "Nothing is outstanding against the student in the institute's accounts, library or store, and the institute has "
-                    "no objection to the student migrating to another institution."]
+            span_m = span if f["left_on"] or not f["current"] else ((f"from {b(f['since'])} to date") if f["since"] else "")
+            body = join(who, "was a student of this institute " + prog if prog else "was a student of this institute", roll, span_m,
+                        f"up to {b('Semester ' + str(f['semester']))}" if f["semester"] else "")
+            return [body + ".", f"{cap(he)} has cleared all the dues of the institute, including fees, library and store. The institute has no "
+                    f"objection to {his} migration to any other institution."]
         if kind == "FEE_CLEARANCE":
-            return [f"This is to certify that {name}, roll number {s.roll_number}, a student of {prog} at {inst}, has paid all the fees "
-                    f"charged by the institute up to {today:%d %B %Y}.",
-                    "Nothing is outstanding in the student's fee account on this date."]
+            body = join(who, ("a student of " + b(f["program"]) + (f", session {b(f['session'])}" if f["session"] else "")) if f["program"] else "",
+                        f"Roll No. {b(f['roll'])}" if f["roll"] else "", f"has paid all the fees and dues charged by the institute up to {b(today)}")
+            return [body + ".", f"Nothing is outstanding against {him} in the accounts of the institute on this date."]
         raise ValidationAppError("Unknown certificate.")
 
     async def issue_student_certificate(self, student_id: uuid.UUID, kind: str, *, actor_id, override_reason: str | None = None,
