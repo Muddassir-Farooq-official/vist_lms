@@ -90,11 +90,27 @@ class AssignmentService:
                 "section_label": ctx["section_label"], "term_label": ctx["term_label"], "title": a.title, "instructions": a.instructions,
                 "deadline": a.deadline, "created_at": a.created_at, "is_open": _now() < a.deadline}
 
+    async def _whole_class(self, offering_ids) -> dict[uuid.UUID, list[uuid.UUID]]:
+        """{offering id: every section of its class} -- a combined class's sections (often in their own batch terms)
+        are one class: an assignment set on any of them is for all their students."""
+        offering_ids = list(set(offering_ids))
+        if not offering_ids:
+            return {}
+        rows = (await self.session.execute(select(CourseOffering.id, CourseOffering.combined_group_id).where(CourseOffering.id.in_(offering_ids)))).all()
+        groups = {g for _i, g in rows if g is not None}
+        members: dict[uuid.UUID, list[uuid.UUID]] = {}
+        if groups:
+            for oid, g in (await self.session.execute(select(CourseOffering.id, CourseOffering.combined_group_id)
+                                                      .where(CourseOffering.combined_group_id.in_(groups)))).all():
+                members.setdefault(g, []).append(oid)
+        return {oid: (members.get(g) or [oid]) if g is not None else [oid] for oid, g in rows}
+
     async def _enrolled_students(self, offering_id: uuid.UUID) -> list[Student]:
+        ids = (await self._whole_class([offering_id])).get(offering_id, [offering_id])
         stmt = (select(Student).join(Enrollment, Enrollment.student_id == Student.id).join(CourseOffering, CourseOffering.id == Enrollment.course_offering_id)
-                .where(Enrollment.course_offering_id == offering_id, attending_filter(institute_today()))
+                .where(Enrollment.course_offering_id.in_(ids), attending_filter(institute_today()))
                 .order_by(Student.roll_number, Student.first_name))
-        return list((await self.session.execute(stmt)).scalars())
+        return list({s.id: s for s in (await self.session.execute(stmt)).scalars()}.values())
 
     def _notify(self, user_ids: list[uuid.UUID], title: str, message: str, assignment_id: uuid.UUID) -> None:
         link = f"{STUDENT_PAGE}?open={assignment_id}"
@@ -114,6 +130,15 @@ class AssignmentService:
         deadline = _aware(deadline)
         if deadline <= _now():
             raise BusinessRuleViolationError("The deadline must be in the future.")
+        # The same assignment twice in one class (or in two sections of one combined class) shows students two cards.
+        same_class = (await self._whole_class([offering.id]))[offering.id]
+        twin = (await self.session.execute(select(Assignment).where(
+            Assignment.course_offering_id.in_(same_class), func.lower(func.trim(Assignment.title)) == title.strip().lower(),
+            Assignment.deadline > _now()))).scalars().first()
+        if twin is not None:
+            raise BusinessRuleViolationError(
+                f"'{twin.title}' is already set for this class" + (" (one assignment reaches every section of a combined class)" if len(same_class) > 1 else "")
+                + ". Open it to change the deadline or instructions.", details={"assignment_id": str(twin.id)})
         assignment = Assignment(course_offering_id=offering.id, title=title.strip(), instructions=instructions.strip(), deadline=deadline, created_by=user_id)
         self.session.add(assignment)
         await self.session.flush()
@@ -153,29 +178,29 @@ class AssignmentService:
         stmt = (select(Assignment).join(CourseOffering, CourseOffering.id == Assignment.course_offering_id)
                 .where(CourseOffering.assigned_teacher_id == employee.id).order_by(Assignment.deadline.desc()))
         if offering_id:
-            stmt = stmt.where(Assignment.course_offering_id == offering_id)
+            stmt = stmt.where(Assignment.course_offering_id.in_((await self._whole_class([offering_id])).get(offering_id, [offering_id])))
         assignments = list((await self.session.execute(stmt)).scalars())
         if not assignments:
             return []
         ctx = await self._context(list({a.course_offering_id for a in assignments}))
-        enrolled = {oid: n for oid, n in (await self.session.execute(
-            select(Enrollment.course_offering_id, func.count()).where(Enrollment.course_offering_id.in_(list(ctx)), Enrollment.status == EnrollmentStatus.ENROLLED)
-            .group_by(Enrollment.course_offering_id))).all()}
-        # only students who are still in the class count
+        whole = await self._whole_class(list(ctx))
+        everyone = {oid for ids in whole.values() for oid in ids}
+        in_class: dict[uuid.UUID, set[uuid.UUID]] = {}                  # offering -> students still in it
+        for oid, sid in (await self.session.execute(select(Enrollment.course_offering_id, Enrollment.student_id).where(
+                Enrollment.course_offering_id.in_(everyone), Enrollment.status == EnrollmentStatus.ENROLLED))).all():
+            in_class.setdefault(oid, set()).add(sid)
+        students_of = {oid: set().union(*(in_class.get(x, set()) for x in ids)) for oid, ids in whole.items()}
+        # only students who are still in the class (any of its sections) count
         counts: dict[uuid.UUID, dict] = {}
-        rows = (await self.session.execute(
-            select(AssignmentSubmission.assignment_id, AssignmentSubmission.status, func.count())
-            .join(Assignment, Assignment.id == AssignmentSubmission.assignment_id)
-            .join(Enrollment, (Enrollment.student_id == AssignmentSubmission.student_id) & (Enrollment.course_offering_id == Assignment.course_offering_id)
-                  & (Enrollment.status == EnrollmentStatus.ENROLLED))
-            .where(AssignmentSubmission.assignment_id.in_([a.id for a in assignments])).group_by(AssignmentSubmission.assignment_id, AssignmentSubmission.status)
-        )).all()
-        for aid, status, n in rows:
-            counts.setdefault(aid, {})[status] = n
+        by_assignment = {a.id: a for a in assignments}
+        for aid, sid, status in (await self.session.execute(select(AssignmentSubmission.assignment_id, AssignmentSubmission.student_id, AssignmentSubmission.status)
+                                                            .where(AssignmentSubmission.assignment_id.in_(list(by_assignment))))).all():
+            if sid in students_of.get(by_assignment[aid].course_offering_id, set()):
+                counts.setdefault(aid, {})[status] = counts.get(aid, {}).get(status, 0) + 1
         out = []
         for a in assignments:
             c = counts.get(a.id, {})
-            n_enrolled = enrolled.get(a.course_offering_id, 0)
+            n_enrolled = len(students_of.get(a.course_offering_id, set()))
             submitted = sum(c.values())
             out.append({**self._base(a, ctx[a.course_offering_id]), "enrolled": n_enrolled, "submitted": submitted,
                         "awaiting_review": c.get(SubmissionStatus.SUBMITTED, 0), "accepted": c.get(SubmissionStatus.ACCEPTED, 0),
@@ -237,15 +262,22 @@ class AssignmentService:
 
     async def student_list(self, *, user_id: uuid.UUID) -> list[dict]:
         student = await self._student(user_id)
-        stmt = (select(Assignment).join(Enrollment, (Enrollment.course_offering_id == Assignment.course_offering_id))
-                .join(CourseOffering, CourseOffering.id == Enrollment.course_offering_id)
-                .where(Enrollment.student_id == student.id, attending_filter(institute_today())))
-        assignments = list((await self.session.execute(stmt)).scalars())
+        mine = list((await self.session.execute(select(Enrollment.course_offering_id).join(CourseOffering, CourseOffering.id == Enrollment.course_offering_id)
+                                                .where(Enrollment.student_id == student.id, attending_filter(institute_today())))).scalars())
+        whole = await self._whole_class(mine)
+        class_of = {oid: min(ids) for ids in whole.values() for oid in ids}       # every section -> one key for its class
+        assignments = list((await self.session.execute(select(Assignment).where(Assignment.course_offering_id.in_(list(class_of))))).scalars()) if class_of else []
         if not assignments:
             return []
         ctx = await self._context(list({a.course_offering_id for a in assignments}))
         subs = {s.assignment_id: s for s in (await self.session.execute(
             select(AssignmentSubmission).where(AssignmentSubmission.student_id == student.id, AssignmentSubmission.assignment_id.in_([a.id for a in assignments])))).scalars()}
+        # The same assignment set twice (e.g. once on each section of a combined class) is one card: the copy holding
+        # the student's work, else the one on their own section.
+        best: dict[tuple, Assignment] = {}
+        for a in sorted(assignments, key=lambda a: (a.id not in subs, a.course_offering_id not in mine, a.created_at)):
+            best.setdefault((class_of[a.course_offering_id], a.title.strip().lower(), a.deadline), a)
+        assignments = list(best.values())
         out = []
         for a in assignments:
             sub = subs.get(a.id)
@@ -264,7 +296,8 @@ class AssignmentService:
         assignment = await self._assignment(assignment_id)
         enrolled = (await self.session.execute(
             select(func.count()).select_from(Enrollment).join(CourseOffering, CourseOffering.id == Enrollment.course_offering_id)
-            .where(Enrollment.student_id == student.id, Enrollment.course_offering_id == assignment.course_offering_id, attending_filter(institute_today())))).scalar_one()
+            .where(Enrollment.student_id == student.id, attending_filter(institute_today()),
+                   Enrollment.course_offering_id.in_((await self._whole_class([assignment.course_offering_id])).get(assignment.course_offering_id, [assignment.course_offering_id]))))).scalar_one()
         if not enrolled:
             raise ResourceNotFoundError("Assignment not found.")        # it simply is not there for people outside the class
         if _now() >= assignment.deadline:

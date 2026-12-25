@@ -279,6 +279,7 @@ class TeacherCourseOverviewOut(BaseModel):
     """One course a teacher teaches, at a glance."""
 
     offering_id: uuid.UUID
+    combined_group_id: uuid.UUID | None = None          # sections of one combined class share it
     course_code: str
     course_title: str
     credit_hours: int

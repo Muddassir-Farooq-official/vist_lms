@@ -182,8 +182,20 @@
   // ------------------------------------------------------------------ new assignment
   async function loadCourses() {
     const r = await VA.fetchJson("/api/v1/academics/offerings/me/overview");
-    const courses = r.ok ? r.body : [];
-    const options = courses.map(function (c) { return '<option value="' + c.offering_id + '">' + esc(c.course_code + " \u2014 " + c.course_title + " (Section " + c.section_label + ", " + c.term_label + ")") + "</option>"; }).join("");
+    // A combined class is one class: one choice, and an assignment set on it reaches every section's students.
+    const courses = [], groups = {};
+    (r.ok ? r.body : []).forEach(function (c) {
+      if (!c.combined_group_id) { courses.push({ c: c, sections: [c] }); return; }
+      if (!groups[c.combined_group_id]) { groups[c.combined_group_id] = { c: c, sections: [] }; courses.push(groups[c.combined_group_id]); }
+      groups[c.combined_group_id].sections.push(c);
+    });
+    const options = courses.map(function (g) {
+      const c = g.c;
+      const where = g.sections.length > 1
+        ? "combined: " + g.sections.map(function (s) { return "Section " + s.section_label + ", " + s.term_label; }).join(" + ")
+        : "Section " + c.section_label + ", " + c.term_label;
+      return '<option value="' + c.offering_id + '">' + esc(c.course_code + " \u2014 " + c.course_title + " (" + where + ")") + "</option>";
+    }).join("");
     $("as-course").innerHTML = options || '<option value="">You have no classes assigned this term</option>';
     $("tl-course").innerHTML = '<option value="">All my classes</option>' + options;
   }

@@ -767,7 +767,7 @@ async def my_teaching_overview(
         total, held, covered, unmarked, next_date = sessions.get(o.id, (0, 0, 0, 0, None))
         records, present = attendance.get(o.id, (0, 0))
         out.append(TeacherCourseOverviewOut(
-            offering_id=o.id, course_code=course.code if course else "Unknown", course_title=course.title if course else "Unknown",
+            offering_id=o.id, combined_group_id=o.combined_group_id, course_code=course.code if course else "Unknown", course_title=course.title if course else "Unknown",
             credit_hours=course.credit_hours if course else 0, section_label=o.section_label, term_label=o.term_label,
             enrolled_count=enrolled.get(o.id, 0), is_open_for_enrollment=o.is_open_for_enrollment,
             content_locked=o.content_locked_at is not None, classes_total=int(total), classes_held=int(held or 0),
