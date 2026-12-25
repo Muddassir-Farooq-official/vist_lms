@@ -1,5 +1,28 @@
 [
-{
+  {
+    "version": "2.4.19",
+    "date": "2026-12-25",
+    "title": "New certificates on the letterhead, and a clearer check page",
+    "summary": "Student certificates are printed on the institute letterhead with the student's photo and new wording that names the father, CNIC / B-Form, date of birth, session and dates in bold. The page the QR code opens now shows what the card or certificate should look like, with the photo and a clear verdict.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Administration",
+        "text": "Bonafide, character, completion, provisional, migration / NOC and fee clearance letters: letterhead design with the photo at the top right, Ref. No. and date, “To whom it may concern”, the QR code and the Principal's signature. The wording adds the father's name, CNIC / B-Form No., date of birth, session and the dates studied, with he / she and Mr. / Miss from the record."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "Programs → Edit → Degree awarded by: the university named on the completion and provisional certificates."
+      },
+      {
+        "kind": "improved",
+        "for": "Everyone",
+        "text": "The certificate and ID card check page shows what the document should look like, with the holder's photo, roll number or employee code and validity, and says plainly whether it is genuine, expired, not yet valid, cancelled or not found. A mistyped code can be typed again on the page."
+      }
+    ]
+  },
+  {
     "version": "2.4.17",
     "date": "2026-12-25",
     "title": "Assignments in combined classes: set once, seen once",

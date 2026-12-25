@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import AuditService
-from app.core.clock import institute_today
+from app.core.clock import institute_today, local_date
 from app.core.config import settings
 from app.core.exceptions import BusinessRuleViolationError, ResourceNotFoundError, ValidationAppError
 from app.records.models import IssuedDocument, PersonDocument
@@ -512,10 +512,25 @@ class RecordsService:
                 valid_from = date.fromisoformat(d.details["valid_from"]) if (d.details or {}).get("valid_from") else None
             except ValueError:
                 valid_to = valid_from = None
+        details = d.details or {}
+        if d.owner_type == "EMPLOYEE":
+            id_label, id_value = "Employee code", details.get("employee_code")
+        else:
+            id_label, id_value = "Roll number", details.get("roll_number")
+        today = institute_today()
         return {"reference": reference_of(d), "kind": d.kind, "kind_label": CERTIFICATES.get(d.kind, d.kind), "owner_name": d.owner_name,
-                "issued_on": d.created_at.date(), "revoked": d.revoked_at is not None, "revoke_reason": d.revoke_reason,
-                "valid_from": valid_from, "valid_to": valid_to, "expired": valid_to is not None and valid_to < institute_today(),
-                "not_yet": valid_from is not None and valid_from > institute_today()}
+                "owner_type": d.owner_type, "id_label": id_label, "id_value": id_value,
+                "issued_on": local_date(d.created_at), "revoked": d.revoked_at is not None, "revoke_reason": d.revoke_reason,
+                "revoked_on": local_date(d.revoked_at) if d.revoked_at else None,
+                "valid_from": valid_from, "valid_to": valid_to, "expired": valid_to is not None and valid_to < today,
+                "not_yet": valid_from is not None and valid_from > today,
+                "has_photo": bool(await self.holder_photo_key(d))}
+
+    async def verify_photo_key(self, code: str) -> str | None:
+        """The holder's photo for the public check page (only for a code that exists; the page shows it beside the paper)."""
+        code = (code or "").strip().upper()
+        d = (await self.session.execute(select(IssuedDocument).where(IssuedDocument.verification_code == code))).scalar_one_or_none() if code else None
+        return await self.holder_photo_key(d) if d is not None else None
 
     # ------------------------------------------------------------------ documents on file
     @staticmethod
@@ -625,6 +640,20 @@ async def verify_allowed(ip: str | None) -> None:
         return
     if n >= VERIFY_MISSES_PER_HOUR:
         raise RateLimitedError("Too many codes checked from here. Please try again in an hour.")
+
+
+async def verify_retry_at(ip: str | None):
+    """When a blocked address may check codes again (institute time), or None when not known."""
+    from datetime import timedelta
+
+    from app.core.clock import institute_now
+    from app.core.redis import get_redis
+
+    try:
+        ttl = int(await get_redis().ttl(f"ratelimit:verify:{ip or 'unknown'}"))
+    except Exception:  # noqa: BLE001
+        return None
+    return institute_now() + timedelta(seconds=ttl) if ttl > 0 else None
 
 
 async def verify_missed(ip: str | None) -> None:

@@ -1296,20 +1296,123 @@ async def manual_pdf(portal: str | None = None, current_user=Depends(_current_us
     return Response(content=pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"', "X-Content-Type-Options": "nosniff"})
 
 
+@app.get("/verify", include_in_schema=False)
+async def verify_form(request: Request, code: str | None = None):
+    """The check page's own form (type the code under the QR code): goes to /verify/<CODE>, or shows an empty form."""
+    import re
+
+    from fastapi.responses import RedirectResponse
+
+    cleaned = re.sub(r"[^A-Za-z0-9]", "", code or "").upper()[:20]
+    if cleaned:
+        return RedirectResponse(f"/verify/{cleaned}", status_code=303)
+    response = templates.TemplateResponse(request, "verify.html", _verify_context(None, "", ask=True))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _verify_context(result: dict | None, code: str, *, ask: bool = False, blocked: bool = False, retry_at=None) -> dict:
+    """What the check page (design D, December 2026) shows for each state."""
+    from app.core.clock import institute_now, institute_today
+
+    now, today = institute_now(), institute_today()
+    v: dict = {"result": result, "code": code, "app_name": settings.app_name, "checked_at": now, "ask": ask, "retry_at": retry_at,
+               "site": (settings.public_url or "").split("://", 1)[-1].rstrip("/")}
+    if result is None:
+        v["state"] = "blocked" if blocked else ("ask" if ask else "notfound")
+        return v
+    is_card = result["kind"] == "CARD"
+    if result["revoked"]:
+        state = "cancelled"
+    elif result["expired"]:
+        state = "expired"
+    elif result["not_yet"]:
+        state = "notyet"
+    else:
+        state = "genuine"
+    v.update(state=state, is_card=is_card, staff=result.get("owner_type") == "EMPLOYEE")
+    f, t = result.get("valid_from"), result.get("valid_to")
+    if is_card and t:
+        start = f or result["issued_on"]
+        span = max((t - start).days, 1)
+        pos = min(max((today - start).days / span, 0.0), 1.0)
+        v["fill"] = 0 if state in ("notyet", "cancelled") else round(pos * 100)
+        v["mark"] = round(pos * 100)
+        v["bar_from"] = start
+        if state == "expired":
+            n = (today - t).days
+            v["left"] = f"Ended {n} day{'s' if n != 1 else ''} ago"
+        elif state == "notyet":
+            n = (f - today).days if f else 0
+            v["left"] = f"Starts in {n} day{'s' if n != 1 else ''}"
+        elif state == "cancelled":
+            v["left"] = f"Cancelled {result['revoked_on'].day} {result['revoked_on']:%b}" if result.get("revoked_on") else "Cancelled"
+        else:
+            n = (t - today).days
+            v["left"] = "Last day today" if n == 0 else f"{n} day{'s' if n != 1 else ''} left"
+    return v
+
+
 @app.get("/verify/{code}", include_in_schema=False)
 async def verify_certificate_page(code: str, request: Request, db=Depends(get_db)):
     """Public: anyone holding a certificate or ID card can check it is genuine (the QR code points here)."""
+    from app.core.exceptions import RateLimitedError
+    from app.core.net import client_ip
+    from app.records.service import RecordsService, verify_allowed, verify_missed, verify_retry_at
+
+    code = code[:20].upper()
+    try:
+        await verify_allowed(client_ip(request))
+    except RateLimitedError:
+        retry = await verify_retry_at(client_ip(request))
+        response = templates.TemplateResponse(request, "verify.html", _verify_context(None, code, blocked=True, retry_at=retry),
+                                              status_code=429)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    result = await RecordsService(db).verify(code)
+    if result is None:
+        await verify_missed(client_ip(request))
+    response = templates.TemplateResponse(request, "verify.html", _verify_context(result, code), status_code=200 if result else 404)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/verify/{code}/photo", include_in_schema=False)
+async def verify_photo(code: str, request: Request, db=Depends(get_db)):
+    """The holder's photo on the check page, so the person or paper in hand can be compared. Only for a code that exists."""
+    from starlette.concurrency import run_in_threadpool
+
     from app.core.net import client_ip
     from app.records.service import RecordsService, verify_allowed, verify_missed
 
     await verify_allowed(client_ip(request))
-    result = await RecordsService(db).verify(code[:20])
-    if result is None:
-        await verify_missed(client_ip(request))
-    response = templates.TemplateResponse(request, "verify.html", {"result": result, "code": code[:20], "app_name": settings.app_name},
-                                          status_code=200 if result else 404)
-    response.headers["Cache-Control"] = "no-store"
-    return response
+    key = await RecordsService(db).verify_photo_key(code[:20])
+    data = await run_in_threadpool(_verify_photo_bytes, key) if key else None
+    if data is None:
+        if key is None and await RecordsService(db).verify(code[:20]) is None:
+            await verify_missed(client_ip(request))
+        raise HTTPException(status_code=404)
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+def _verify_photo_bytes(key: str) -> bytes | None:
+    import io
+
+    try:
+        from PIL import Image, ImageOps
+
+        from app.core.storage import get_file_path
+
+        path = get_file_path(key)
+        if path is None:
+            return None
+        with Image.open(path) as im:
+            im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (240, 300), method=Image.LANCZOS, centering=(0.5, 0.35))
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=85)
+        return buf.getvalue()
+    except Exception:  # noqa: BLE001 - an unreadable photo: the page shows "No photo"
+        return None
 
 
 _REPORT_PAGES = {
