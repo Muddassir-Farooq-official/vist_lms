@@ -1,18 +1,22 @@
 {% extends "base.html" %}
+{% block body_attrs %} data-kind="{{ kind }}"{% endblock %}
 {% block content %}
+{% set school = kind == 'school' %}
 <section class="head">
-  <div><h1>Institutes</h1><p class="muted" id="ov-sub">Loading…</p></div>
-  <div class="actions"><button type="button" class="ghost" id="ov-round">Check all now</button><button type="button" class="primary" id="ov-srv">Add from this server</button><button type="button" class="ghost" id="ov-add">Add with a key</button></div>
+  <div><h1>{{ 'Schools' if school else 'Institutes' }}</h1><p class="muted" id="ov-sub">Loading…</p></div>
+  <div class="actions"><button type="button" class="ghost" id="ov-round">Check all now</button>{% if not school %}<button type="button" class="primary" id="ov-srv">Add from this server</button>{% endif %}<button type="button" class="{{ 'primary' if school else 'ghost' }}" id="ov-add">Add with a key</button></div>
 </section>
 <section class="tiles" id="ov-tiles"></section>
 <section class="card">
   <div class="table-wrap"><table class="grid" id="ov-table">
-    <thead><tr><th>Institute</th><th>Status</th><th>Version</th><th class="num">Students</th><th class="num">Staff</th><th>Last backup</th><th>Restore test</th><th>Setup</th><th>Plan</th><th>Licence</th><th>Needs attention</th></tr></thead>
+    <thead><tr><th>{{ 'School' if school else 'Institute' }}</th><th>Status</th><th>Version</th><th class="num">Students</th><th class="num">Staff</th><th>Last backup</th><th>Restore test</th><th>Setup</th><th>Plan</th><th>Licence</th><th>Needs attention</th></tr></thead>
     <tbody id="ov-body"></tbody>
   </table></div>
-  <p class="empty" id="ov-empty" hidden>No institutes yet. On the server run <code>sites.sh console-link &lt;name&gt;</code>, then <b>Add an institute</b> with the address and key it shows.</p>
+  {% if school %}<p class="empty" id="ov-empty" hidden>No school portals yet. On the server run <code>school_site.sh console-link &lt;name&gt;</code>, then <b>Add with a key</b> with the address and key it shows.</p>
+  {% else %}<p class="empty" id="ov-empty" hidden>No institutes yet. On the server run <code>sites.sh console-link &lt;name&gt;</code>, then <b>Add an institute</b> with the address and key it shows.</p>{% endif %}
 </section>
 
+{% if not school %}
 <dialog id="srv-dlg" class="dlg">
   <div class="stack">
     <h2>Add from this server</h2>
@@ -22,15 +26,18 @@
     <div class="row-end"><button type="button" class="ghost" data-close>Close</button></div>
   </div>
 </dialog>
+{% endif %}
 <dialog id="add-dlg" class="dlg">
   <form method="dialog" id="add-form">
-    <h2>Add an institute</h2>
-    <p class="muted small">On the server: <code>bash /opt/vist-lms/scripts/server/sites.sh console-link &lt;name&gt;</code> (<code>vertex</code> for Vertex). It shows the internal address and a key once. Paste them here; never in a chat.</p>
+    {% if school %}<h2>Add a school</h2>
+    <p class="muted small">On the server: <code>sudo bash /opt/school-vist/scripts/server/school_site.sh console-link &lt;name&gt;</code>. It shows the internal address and the key. Paste them here; never in a chat or a screenshot.</p>
+    {% else %}<h2>Add an institute</h2>
+    <p class="muted small">On the server: <code>bash /opt/vist-lms/scripts/server/sites.sh console-link &lt;name&gt;</code> (<code>vertex</code> for Vertex). It shows the internal address and a key once. Paste them here; never in a chat.</p>{% endif %}
     <div class="cols">
-      <label>Name<input name="name" required maxlength="160" placeholder="ABC College of Nursing" /></label>
-      <label>Short name<input name="slug" required pattern="[a-z][a-z0-9]{1,19}" placeholder="abc" /></label>
+      <label>Name<input name="name" required maxlength="160" placeholder="{{ 'ABC School System' if school else 'ABC College of Nursing' }}" /></label>
+      <label>Short name <small class="muted">(small letters and digits, no spaces)</small><input name="slug" required pattern="[a-z][a-z0-9]{1,19}" placeholder="abc" title="2 to 20 small letters and digits, starting with a letter, no spaces (e.g. abcschool)" /></label>
       <label>Internal address<input name="url" required placeholder="http://127.0.0.1:8001" /></label>
-      <label>Web address (optional)<input name="public_url" placeholder="https://lms.abccollege.edu.pk" /></label>
+      <label>Web address (optional)<input name="public_url" placeholder="{{ 'https://portal.abcschool.edu.pk' if school else 'https://lms.abccollege.edu.pk' }}" /></label>
     </div>
     <label>Key<input name="token" required minlength="32" autocomplete="off" spellcheck="false" /></label>
     <div class="cols">

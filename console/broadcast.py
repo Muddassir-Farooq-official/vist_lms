@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from console import control, service
+from console import control, schools, service
 from console.db import DB, now
 
 
@@ -15,7 +15,7 @@ class BroadcastError(Exception):
 
 
 def targets(db: DB, who: str, plans: list[str], ids: list[int]) -> list[dict]:
-    insts = db.all("SELECT * FROM institutes ORDER BY name")
+    insts = schools.lms_only(db.all("SELECT * FROM institutes ORDER BY name"))          # schools cannot show messages yet
     if who == "ALL":
         return insts
     if who == "PLANS":

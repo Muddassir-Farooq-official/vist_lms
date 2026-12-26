@@ -15,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
 from app.licence.catalog import ALL
-from console import alerts, auth, billing, control, documents, linking, service, support, updates, videos
+from console import alerts, auth, billing, control, documents, linking, schools, service, support, updates, videos
 from console.config import ConsoleSettings
 from console.db import DB, now
 
@@ -75,8 +75,10 @@ class LicenceIn(BaseModel):
 
     @field_validator("extra_modules")
     @classmethod
-    def _known(cls, v):
-        return sorted({m for m in v if m in ALL})
+    def _known(cls, v):                       # LMS or school modules; set_licence keeps only those of the institute's kind
+        from console import schools
+
+        return sorted({m for m in v if m in ALL or m in schools.ALL})
 
 class JobIn(BaseModel):
     kind: str = Field(pattern="^(BACKUP_NOW|VERIFY)$")
@@ -231,6 +233,7 @@ class PlanIn(BaseModel):
     modules: list[str]
     price_note: str | None = Field(default=None, max_length=200)
     position: int = 0
+    kind: str = Field(default="lms", pattern="^(lms|school)$")          # an LMS plan, or a school plan (school modules)
 
 
 def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
@@ -326,17 +329,32 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     async def home(request: Request):
-        return page("overview.html", request)
+        return page("overview.html", request, kind=schools.LMS)
+
+    @app.get("/schools", response_class=HTMLResponse)
+    async def schools_page(request: Request):
+        return templates.TemplateResponse(request, "overview.html", {"active": "schools", "kind": schools.SCHOOL})
+
+    def one_page(request: Request, inst_id: int, kind: str):
+        inst = db.one("SELECT id, kind FROM institutes WHERE id = ?", inst_id)
+        if not inst:
+            raise HTTPException(404)
+        if schools.kind_of(inst) != kind:                      # a school opened as an institute, or the other way round
+            return RedirectResponse(("/schools/" if schools.is_school(inst) else "/institutes/") + str(inst_id), status_code=303)
+        return templates.TemplateResponse(request, "institute.html", {"active": "school" if kind == schools.SCHOOL else "institute",
+                                                                     "inst_id": inst_id, "kind": kind})
 
     @app.get("/institutes/{inst_id}", response_class=HTMLResponse)
     async def institute_page(request: Request, inst_id: int):
-        if not db.one("SELECT id FROM institutes WHERE id = ?", inst_id):
-            raise HTTPException(404)
-        return page("institute.html", request, inst_id=inst_id)
+        return one_page(request, inst_id, schools.LMS)
+
+    @app.get("/schools/{inst_id}", response_class=HTMLResponse)
+    async def school_page(request: Request, inst_id: int):
+        return one_page(request, inst_id, schools.SCHOOL)
 
     @app.get("/plans", response_class=HTMLResponse)
-    async def plans_page(request: Request):
-        return page("plans.html", request)
+    async def plans_page(request: Request, kind: str = schools.LMS):
+        return page("plans.html", request, kind=schools.SCHOOL if kind == schools.SCHOOL else schools.LMS)
 
     @app.get("/billing", response_class=HTMLResponse)
     async def billing_page(request: Request):
@@ -388,7 +406,7 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
     async def notices_state(institute_id: int | None = None) -> dict:
         from console import notices
 
-        insts = db.all("SELECT id, name, slug FROM institutes ORDER BY name")
+        insts = schools.lms_only(db.all("SELECT id, name, slug, kind FROM institutes ORDER BY name"))    # payment notices: LMS portals (schools: later)
         for i in insts:
             inv = notices.open_invoice(db, i["id"])
             i["open_invoice"] = {"id": inv["id"], "number": inv["number"], "left": inv["left"], "due_on": inv["due_on"], "state": inv["state"]} if inv else None
@@ -425,11 +443,11 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
     async def broadcasts_state() -> dict:
         from console import broadcast
 
-        plans = db.all("SELECT code, name FROM plans ORDER BY name")
+        plans = db.all("SELECT code, name FROM plans WHERE kind = 'lms' ORDER BY name")
         for p in plans:
             p["institutes"] = db.one("SELECT count(*) AS n FROM institutes WHERE plan_code = ?", p["code"])["n"]
         return {"broadcasts": broadcast.listing(db), "plans": plans,
-                "institutes": db.all("SELECT id, name, plan_code FROM institutes ORDER BY name")}
+                "institutes": schools.lms_only(db.all("SELECT id, name, plan_code, kind FROM institutes ORDER BY name"))}
 
     @app.post("/api/broadcasts", status_code=201)
     async def broadcasts_send(body: BroadcastIn) -> dict:
@@ -525,8 +543,9 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         return inst
 
     @app.get("/api/overview")
-    async def overview() -> dict:
-        rows = [service.summary(db, i) for i in db.all("SELECT * FROM institutes ORDER BY name")]
+    async def overview(kind: str = schools.LMS) -> dict:
+        kind = schools.SCHOOL if kind == schools.SCHOOL else schools.LMS
+        rows = [service.summary(db, i) for i in db.all("SELECT * FROM institutes ORDER BY name") if schools.kind_of(i) == kind]
         return {"institutes": rows, "last_round": db.get("last_round"), "poll_seconds": cfg.poll_seconds,
                 "totals": {"institutes": len(rows), "up": sum(1 for r in rows if r["up"]),
                            "students": sum((r["counts"] or {}).get("students") or 0 for r in rows),
@@ -546,14 +565,18 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
         except service.InstituteError as e:
             raise HTTPException(422, f"Not added. {e}") from e
         t = now()
+        kind = schools.SCHOOL if status.get("kind") == schools.SCHOOL else schools.LMS
+        # a school goes read-only the day after its licence ends (owner's decision, December 2026): grace 0 to start with
         inst_id = db.run("""INSERT INTO institutes (name, slug, url, public_url, token, contact_person, contact_phone, contact_email, price,
-                            billing_notes, notes, extra_modules, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?)""",
+                            billing_notes, notes, extra_modules, created_at, updated_at, kind, grace_days)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?)""",
                          body.name, body.slug, body.url.rstrip("/"), body.public_url or status.get("public_url"), body.token, body.contact_person,
-                         body.contact_phone, body.contact_email, body.price, body.billing_notes, body.notes, t, t)
+                         body.contact_phone, body.contact_email, body.price, body.billing_notes, body.notes, t, t, kind,
+                         0 if kind == schools.SCHOOL else 14)
         service.import_licence(db, inst_id, status.get("licence") or {})
-        db.log("institute.added", f"{body.name} ({body.slug}) at {body.url}", inst_id)
+        db.log("institute.added", f"{body.name} ({body.slug}) at {body.url}" + (" (a school)" if kind == schools.SCHOOL else ""), inst_id)
         await service.refresh(db, inst_or_404(inst_id))
-        return {"id": inst_id}
+        return {"id": inst_id, "kind": kind, "page": ("/schools/" if kind == schools.SCHOOL else "/institutes/") + str(inst_id)}
 
     @app.get("/api/institutes/{inst_id}")
     async def institute(inst_id: int) -> dict:
@@ -606,8 +629,11 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
     @app.put("/api/institutes/{inst_id}/licence")
     async def set_licence(inst_id: int, body: LicenceIn) -> dict:
         inst = inst_or_404(inst_id)
-        if body.plan_code and not db.one("SELECT code FROM plans WHERE code = ?", body.plan_code):
-            raise HTTPException(422, "No such plan.")
+        kind = schools.kind_of(inst)
+        plan_row = db.one("SELECT code, kind FROM plans WHERE code = ?", body.plan_code) if body.plan_code else None
+        if body.plan_code and (plan_row is None or schools.kind_of(plan_row) != kind):
+            raise HTTPException(422, "No such plan" + (" for schools." if kind == schools.SCHOOL else "."))
+        body.extra_modules = sorted(m for m in body.extra_modules if m in service.catalog(kind))
         if body.read_only and not (body.read_only_reason or "").strip():
             raise HTTPException(422, "Say why it is read-only; everyone at the institute sees it.")
         before = service.licence_body(db, inst)
@@ -1027,23 +1053,27 @@ def create_app(cfg: ConsoleSettings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------------ API: plans
     @app.get("/api/plans")
-    async def plans() -> dict:
-        rows = db.all("SELECT * FROM plans ORDER BY position, name")
+    async def plans(kind: str = schools.LMS) -> dict:
+        kind = schools.SCHOOL if kind == schools.SCHOOL else schools.LMS
+        rows = [r for r in db.all("SELECT * FROM plans ORDER BY position, name") if schools.kind_of(r) == kind]
         used = {r["plan_code"]: r["n"] for r in db.all("SELECT plan_code, count(*) AS n FROM institutes GROUP BY plan_code")}
         for r in rows:
             r["modules"] = json.loads(r["modules"])
             r["institutes"] = used.get(r["code"], 0)
-        return {"plans": rows, "modules": service.module_list()}
+        return {"plans": rows, "modules": service.module_list(kind), "kind": kind}
 
 
     @app.put("/api/plans/{code}")
     async def save_plan(code: str, body: PlanIn) -> dict:
         if body.code != code:
             raise HTTPException(422, "The code cannot be changed.")
-        mods = sorted({m for m in body.modules if m in ALL})
-        db.run("""INSERT INTO plans (code, name, modules, price_note, position) VALUES (?, ?, ?, ?, ?) ON CONFLICT(code) DO UPDATE SET
+        have = db.one("SELECT kind FROM plans WHERE code = ?", code)
+        if have is not None and schools.kind_of(have) != body.kind:
+            raise HTTPException(422, f"The code {code} is already used by " + ("a school plan." if schools.kind_of(have) == schools.SCHOOL else "an LMS plan."))
+        mods = sorted({m for m in body.modules if m in service.catalog(body.kind)})
+        db.run("""INSERT INTO plans (code, name, modules, price_note, position, kind) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO UPDATE SET
                   name = excluded.name, modules = excluded.modules, price_note = excluded.price_note, position = excluded.position""",
-               code, body.name, json.dumps(mods), body.price_note, body.position)
+               code, body.name, json.dumps(mods), body.price_note, body.position, body.kind)
         db.log("plan.saved", f"{code}: {', '.join(mods)}")
         users = db.all("SELECT * FROM institutes WHERE plan_code = ?", code)
         failed = []
