@@ -99,6 +99,7 @@
     document.getElementById("ep-active").value = String(program.is_active);
     document.getElementById("ep-maxch").value = program.max_credit_hours_per_semester || 18;
     document.getElementById("ep-intake").value = program.intake_limit || "";
+    document.getElementById("ep-awarded").value = program.degree_awarded_by || "";
     editModal.showModal();
   }
 
@@ -120,6 +121,7 @@
       is_active: document.getElementById("ep-active").value === "true",
       max_credit_hours_per_semester: parseInt(document.getElementById("ep-maxch").value, 10) || undefined,
       intake_limit: parseInt(document.getElementById("ep-intake").value, 10) || 0,
+      degree_awarded_by: document.getElementById("ep-awarded").value.trim(),
     };
 
     const result = await VA.fetchJson("/api/v1/programs/" + activeProgramId, {

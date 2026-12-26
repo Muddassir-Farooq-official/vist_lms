@@ -6,48 +6,143 @@
   <meta name="robots" content="noindex" />
   <title>Check a certificate &mdash; {{ brand.name }}</title>
   <link rel="stylesheet" href="/static/css/theme.css" />
+  <link rel="stylesheet" href="/static/css/verify.css" />
   {% from "_brand.html" import brand_head %}{{ brand_head() }}
 </head>
-<body class="auth-body">
-  <main class="auth-shell">
-    <section class="auth-card" aria-labelledby="auth-title">
-      <div class="auth-brand">
-        <span class="auth-logo{% if brand.has_logo %} has-logo{% endif %}" aria-hidden="true">{% if brand.has_logo %}<img src="{{ brand.logo_url }}" alt="" />{% else %}{{ brand.initials }}{% endif %}</span>
-        <span class="auth-brand-text"><strong>{{ brand.name }}</strong><small>Certificate check</small></span>
-      </div>
-      {% if result and not result.revoked and result.expired %}
-      <h1 id="auth-title">&#9888; Genuine, but expired</h1>
-      <p class="auth-error" role="alert">{{ result.kind_label }} <strong>{{ result.reference }}</strong> issued to {{ result.owner_name }} by {{ brand.name }} was valid until <strong>{{ result.valid_to.strftime("%d %B %Y") }}</strong>. It is <strong>no longer valid</strong>; a new card is needed.</p>
-      <dl class="auth-help">
-        <dt>Issued on</dt><dd>{{ result.issued_on.strftime("%d %B %Y") }}</dd>
-      </dl>
-      {% elif result and not result.revoked and result.not_yet %}
-      <h1 id="auth-title">&#9888; Genuine, but not valid yet</h1>
-      <p class="auth-error" role="alert">{{ result.kind_label }} <strong>{{ result.reference }}</strong> issued to {{ result.owner_name }} by {{ brand.name }} is valid from
-        <strong>{{ result.valid_from.strftime("%d %B %Y") }}</strong> to <strong>{{ result.valid_to.strftime("%d %B %Y") }}</strong>. Its term has <strong>not started yet</strong>.</p>
-      <dl class="auth-help">
-        <dt>Issued on</dt><dd>{{ result.issued_on.strftime("%d %B %Y") }}</dd>
-      </dl>
-      {% elif result and not result.revoked %}
-      <h1 id="auth-title">&#10003; This is genuine</h1>
-      <p class="auth-sub">{{ result.kind_label }} <strong>{{ result.reference }}</strong> was issued by {{ brand.name }}.</p>
-      <dl class="auth-help">
-        <dt>Issued to</dt><dd><strong>{{ result.owner_name }}</strong></dd>
-        <dt>Issued on</dt><dd>{{ result.issued_on.strftime("%d %B %Y") }}</dd>
-        {% if result.valid_from %}<dt>Valid from</dt><dd>{{ result.valid_from.strftime("%d %B %Y") }}</dd>{% endif %}
-        {% if result.valid_to %}<dt>Valid until</dt><dd>{{ result.valid_to.strftime("%d %B %Y") }}</dd>{% endif %}
-      </dl>
-      <p class="auth-help">Compare the name and date above with the paper in your hand.</p>
-      {% elif result %}
-      <h1 id="auth-title">&#10007; This was cancelled</h1>
-      <p class="auth-error" role="alert">{{ result.kind_label }} {{ result.reference }} issued to {{ result.owner_name }} is <strong>no longer valid</strong>.</p>
-      {% if result.revoke_reason %}<p class="auth-help">Reason: {{ result.revoke_reason }}</p>{% endif %}
+{#- Design D ("document mirror", chosen December 2026): what the paper or card should look like, its state, and what to do. -#}
+{%- set r = result -%}
+{%- set S = {
+  "genuine":   {"tone": "ok",   "badge": "GENUINE",   "stamp": "MATCHES RECORDS"},
+  "expired":   {"tone": "warn", "badge": "EXPIRED",   "stamp": "EXPIRED"},
+  "notyet":    {"tone": "info", "badge": "NOT YET",   "stamp": "NOT VALID YET"},
+  "cancelled": {"tone": "bad",  "badge": "CANCELLED", "stamp": "CANCELLED"},
+  "notfound":  {"tone": "none", "badge": "NOT FOUND", "stamp": ""},
+  "blocked":   {"tone": "none", "badge": "",          "stamp": ""},
+  "ask":       {"tone": "none", "badge": "",          "stamp": ""},
+}[state] -%}
+{%- macro d(x) %}{{ x.day }} {{ x.strftime("%b %Y") }}{% endmacro -%}
+{%- macro dlong(x) %}{{ x.day }} {{ x.strftime("%B %Y") }}{% endmacro -%}
+<body class="vf-body">
+  <main class="vf tone-{{ S.tone }}">
+    <header class="vf-top">
+      <span class="vf-brand">
+        <span class="vf-logo{% if brand.has_logo %} has-logo{% endif %}" aria-hidden="true">{% if brand.has_logo %}<img src="{{ brand.logo_url }}" alt="" />{% else %}{{ brand.initials }}{% endif %}</span>
+        <strong>{{ brand.short_name or brand.name }} certificate check</strong>
+      </span>
+      {% if S.badge %}<span class="vf-badge">{{ S.badge }}</span>{% endif %}
+    </header>
+
+    <section class="vf-head" aria-live="polite">
+      {% if state == "genuine" %}
+        <h1>{{ "This card is genuine" if is_card else "This certificate is genuine" }}</h1>
+        <p>{% if is_card %}It matches our records and is valid today. It should look like this:{% else %}We issued this {{ r.kind_label | lower }}. It should look like this:{% endif %}</p>
+      {% elif state == "expired" %}
+        <h1>Genuine, but expired</h1>
+        <p>We issued this card, but its validity has ended.</p>
+      {% elif state == "notyet" %}
+        <h1>Not valid yet</h1>
+        <p>We issued this card. Its term starts on {{ d(r.valid_from) }}.</p>
+      {% elif state == "cancelled" %}
+        <h1>{{ "This card was cancelled" if is_card else "This certificate was cancelled" }}</h1>
+        <p>We issued it, but it is no longer valid. Do not accept it.</p>
+      {% elif state == "notfound" %}
+        <h1>We could not find this</h1>
+        <p>It may be mistyped, or it is not genuine.</p>
+      {% elif state == "blocked" %}
+        <h1>Too many checks</h1>
+        <p>Too many codes that do not exist were checked from this connection in the last hour.</p>
       {% else %}
-      <h1 id="auth-title">Not found</h1>
-      <p class="auth-error" role="alert">No certificate or ID card has the code <strong>{{ code }}</strong>. It may be mistyped, or it is not genuine.</p>
+        <h1>Check a certificate or ID card</h1>
+        <p>Scan the QR code on it, or type the code printed under the QR code.</p>
       {% endif %}
     </section>
-    <p class="auth-foot">&copy; {{ brand.name }}</p>
+
+    {% if r %}
+      {% if is_card %}
+      <div class="vf-card" role="img" aria-label="What the card should look like">
+        <div class="vf-card-top">
+          <span class="vf-card-logo">{% if brand.has_logo %}<img src="{{ brand.logo_url }}" alt="" />{% else %}{{ brand.initials }}{% endif %}</span>
+          <span><strong>{{ brand.name }}</strong><em>{{ "STAFF ID CARD" if staff else "STUDENT ID CARD" }}</em></span>
+        </div>
+        <div class="vf-card-photo">
+          {% if r.has_photo %}<img src="/verify/{{ code }}/photo" alt="Photo from the office records" />{% else %}<span class="vf-nophoto">No photo on record</span>{% endif %}
+        </div>
+        <dl class="vf-card-facts">
+          <div class="vf-wide"><dt>Name</dt><dd class="vf-name">{{ r.owner_name }}</dd></div>
+          {% if r.id_value %}<div><dt>{{ r.id_label }}</dt><dd>{{ r.id_value }}</dd></div>{% endif %}
+          {% if r.valid_to %}<div><dt>Valid until</dt><dd>{{ d(r.valid_to) }}</dd></div>{% endif %}
+          <div class="vf-wide"><dt>Card number</dt><dd>{{ r.reference }}</dd></div>
+        </dl>
+        <span class="vf-stamp">{{ S.stamp }}</span>
+      </div>
+      {% else %}
+      <div class="vf-paper" role="img" aria-label="What the certificate should look like">
+        <span class="vf-paper-logo">{% if brand.has_logo %}<img src="{{ brand.logo_url }}" alt="" />{% else %}{{ brand.initials }}{% endif %}</span>
+        <span class="vf-paper-inst">{{ brand.name | upper }}</span>
+        <strong class="vf-paper-title">{{ r.kind_label | replace(" / NOC", "") }}</strong>
+        <span class="vf-paper-who">This is to certify that <strong>{{ r.owner_name }}</strong></span>
+        <span class="vf-paper-lines" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="vf-paper-no">No. {{ r.reference }}</span>
+        <span class="vf-stamp">{{ S.stamp }}</span>
+      </div>
+      <div class="vf-holder">
+        {% if r.has_photo %}<img src="/verify/{{ code }}/photo" alt="Photo from the office records" />{% else %}<span class="vf-holder-none" aria-hidden="true"></span>{% endif %}
+        <span><strong>{{ r.owner_name }}</strong>{% if r.id_value %}<small>{{ r.id_label }} {{ r.id_value }}</small>{% endif %}</span>
+      </div>
+      {% endif %}
+
+      {% if is_card and r.valid_to %}
+      <div class="vf-box">
+        <div class="vf-row"><strong>Validity</strong><span class="vf-left">{{ left }}</span></div>
+        <div class="vf-bar" role="img" aria-label="{{ left }}"><span class="vf-fill" style="width: {{ fill }}%"></span><span class="vf-mark" style="left: {{ mark }}%"></span></div>
+        <div class="vf-row vf-small"><span>{{ d(bar_from) }}</span><span>Today, {{ checked_at.day }} {{ checked_at.strftime("%b") }}</span><span>{{ d(r.valid_to) }}</span></div>
+        <div class="vf-row vf-line"><span>Issued on</span><strong>{{ d(r.issued_on) }}</strong></div>
+      </div>
+      {% else %}
+      <div class="vf-box">
+        <div class="vf-row"><span>Issued on</span><strong>{{ dlong(r.issued_on) }}</strong></div>
+        <div class="vf-row"><span>Status</span><strong class="vf-left">{% if state == "cancelled" %}Cancelled{% if r.revoked_on %} on {{ d(r.revoked_on) }}{% endif %}{% else %}Valid, not cancelled{% endif %}</strong></div>
+      </div>
+      {% endif %}
+
+      {% if state == "cancelled" and r.revoke_reason %}<p class="vf-reason">Reason: {{ r.revoke_reason }}</p>{% endif %}
+    {% endif %}
+
+    {% if state in ("notfound", "ask") %}
+      {% if state == "notfound" %}
+      <div class="vf-missing">
+        <svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <span>No document has the code</span><strong>{{ code }}</strong>
+      </div>
+      {% endif %}
+      <form class="vf-box vf-form" method="get" action="/verify">
+        <label for="vf-code">Type the code under the QR code</label>
+        <div class="vf-entry">
+          <input id="vf-code" name="code" value="{{ code }}" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" required />
+          <button type="submit">Check</button>
+        </div>
+        <small>Codes are 10 characters and never use 0, 1, O or I, so those are always a mistake.</small>
+      </form>
+    {% endif %}
+
+    {% if state == "blocked" %}
+      <div class="vf-blocked">
+        <span class="vf-lock" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 018 0v3"></path></svg></span>
+        <strong>{% if retry_at %}Try again after {{ retry_at.strftime("%I:%M %p").lstrip("0") }}{% else %}Try again in an hour{% endif %}</strong>
+        <span>This protects people's documents from someone guessing codes. Codes that are found are never counted.</span>
+      </div>
+    {% endif %}
+
+    <p class="vf-tip">
+      {%- if state == "genuine" -%}{{ "Check that the name, number and photo match the card in your hand." if is_card else "Check that the name and number match the paper, and the photo matches the person." }}
+      {%- elif state == "expired" -%}The holder should ask the office for a new card.
+      {%- elif state == "notyet" -%}It becomes valid on the start date.
+      {%- elif state == "cancelled" -%}If someone presents it, please contact the institute.
+      {%- elif state == "notfound" -%}Still not found? It is not one of ours. Please contact the institute.
+      {%- elif state == "blocked" -%}Have a real certificate or ID card? Scan its QR code again after the time above.
+      {%- endif -%}
+    </p>
+    <footer class="vf-foot">Checked {{ checked_at.day }} {{ checked_at.strftime("%b %Y, %I:%M %p").replace(", 0", ", ") }}{% if site %} &middot; {{ site }}{% endif %}</footer>
   </main>
 </body>
 </html>

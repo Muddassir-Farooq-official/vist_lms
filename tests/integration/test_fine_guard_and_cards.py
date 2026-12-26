@@ -194,13 +194,13 @@ async def test_id_cards_valid_for_the_months_in_settings_with_a_back_side(app_cl
     doc = (await db_session.execute(select(IssuedDocument).where(IssuedDocument.owner_id == sid, IssuedDocument.kind == "CARD"))).scalars().one()
     assert doc.details["valid_to"] == until.isoformat()
     ok = (await app_client.get(f"/verify/{doc.verification_code}")).text
-    assert "This is genuine" in ok and f"{until:%d %B %Y}" in ok
+    assert "This card is genuine" in ok and f"{until.day} {until:%b %Y}" in ok          # check page, design D
     # once the date has passed the online check says so
     await db_session.execute(update(IssuedDocument).where(IssuedDocument.id == doc.id)
                              .values(details={**doc.details, "valid_to": (institute_today() - timedelta(days=1)).isoformat()}))
     await db_session.commit()
     gone = (await app_client.get(f"/verify/{doc.verification_code}")).text
-    assert "expired" in gone and "no longer valid" in gone
+    assert "Genuine, but expired" in gone and "its validity has ended" in gone
     api = (await app_client.get(f"/api/v1/records/verify/{doc.verification_code}")).json()
     assert api["expired"] is True
 
