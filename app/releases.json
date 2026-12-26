@@ -23,6 +23,29 @@
     ]
   },
   {
+    "version": "2.4.18",
+    "date": "2026-12-25",
+    "title": "Leaving: choose what to cancel, tuition included",
+    "summary": "When a student is marked as left, the office now sees everything the student still owes and ticks what to cancel, including tuition already due and unpaid fines. Students who have already left can be cleared the same way.",
+    "changes": [
+      {
+        "kind": "improved",
+        "for": "Administration",
+        "text": "Students → Account → Status → Left (dropped): a list of every unpaid fee (due or not, with its late fee) and every unpaid fine, all ticked. Untick what is still to be paid. For a partly paid fee only the unpaid part is cancelled; what was paid stays received."
+      },
+      {
+        "kind": "new",
+        "for": "Administration",
+        "text": "A student who has already left (for example one entered twice) shows the same list with “Cancel the ticked”, so the fees and fines still showing against them can be cleared."
+      },
+      {
+        "kind": "fixed",
+        "for": "Accounts office",
+        "text": "Dropping or suspending a student left tuition and other fees already due still owing, with no way to clear them for a student entered twice."
+      }
+    ]
+  },
+  {
     "version": "2.4.17",
     "date": "2026-12-25",
     "title": "Assignments in combined classes: set once, seen once",

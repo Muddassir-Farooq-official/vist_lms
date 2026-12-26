@@ -142,3 +142,113 @@ async def assign_missed(session: AsyncSession, student_id: uuid.UUID, structure_
         await AuditService(session).log(actor_user_id=actor_id, action="fee.missed_while_suspended_assigned", entity_type="student", entity_id=student_id,
                                         metadata={"structures": [str(x) for x in structure_ids]})
     return n
+
+
+# ---------------------------------------------------------------------- leaving: the office picks what to cancel
+LEAVE_PREFIX = "Cancelled when the student left"
+
+
+async def leaving_dues(session: AsyncSession, student_id: uuid.UUID) -> dict:
+    """Everything a student still owes, for the Drop dialog: each fee with something unpaid on it (due or not, plus
+    the late fee built up on it) and each unpaid fine (hostel, transport, library, late fees already posted ...)."""
+    from app.fees.assignment_service import FeeStatusCalculator, late_pause, late_rate
+    from app.fines.models import Fine, FinePayerType, FineStatus
+
+    today = institute_today()
+    fees = []
+    rows = (await session.execute(select(FeeAssignment, FeeStructure).join(FeeStructure, FeeStructure.id == FeeAssignment.fee_structure_id).where(
+        FeeAssignment.payer_type == PayerType.STUDENT, FeeAssignment.payer_id == student_id, FeeAssignment.status == AssignmentStatus.ACTIVE)
+        .order_by(FeeStructure.name))).all()
+    for a, structure in rows:
+        entries = list((await session.execute(select(FeeLedgerEntry).where(FeeLedgerEntry.fee_assignment_id == a.id))).scalars())
+        inst = FeeStatusCalculator.installments(entries, late_rate(structure), pause=late_pause(a))
+        owed = round(sum(r["remaining"] for r in inst), 2)
+        late = round(sum(max(r["late_fee"] - r["late_fee_posted"], 0.0) for r in inst), 2)
+        if owed <= 0.005 and late <= 0.005:
+            continue
+        due = round(sum(r["remaining"] for r in inst if r["due_date"] and r["due_date"] <= today), 2)
+        fees.append({"id": a.id, "name": structure.name, "term": a.term_label or structure.term_label,
+                     "charged": round(sum(r["charged"] for r in inst), 2), "paid": round(sum(r["paid"] for r in inst), 2),
+                     "owed": owed, "due_now": due, "not_yet_due": round(owed - due, 2), "late_fee": late})
+    fines = [{"id": f.id, "reason": f.reason, "amount": float(f.amount), "source": f.source.value, "awaiting_approval": f.status == FineStatus.PENDING_APPROVAL}
+             for f in (await session.execute(select(Fine).where(Fine.payer_type == FinePayerType.STUDENT, Fine.payer_id == student_id,
+                                                                Fine.status.in_((FineStatus.PENDING, FineStatus.PENDING_APPROVAL)))
+                                             .order_by(Fine.issued_at))).scalars()]
+    return {"fees": fees, "fines": fines,
+            "total": round(sum(f["owed"] + f["late_fee"] for f in fees) + sum(f["amount"] for f in fines if not f["awaiting_approval"]), 2)}
+
+
+async def check_leaving_ids(session: AsyncSession, student_id: uuid.UUID, *, fee_ids, fine_ids) -> None:
+    """Refuse before anything changes when a ticked fee or fine is not an open one of this student."""
+    from app.core.exceptions import BusinessRuleViolationError
+    from app.fines.models import Fine, FinePayerType, FineStatus
+
+    for fid in fee_ids or []:
+        a = await session.get(FeeAssignment, fid)
+        if a is None or a.payer_type != PayerType.STUDENT or a.payer_id != student_id or a.status != AssignmentStatus.ACTIVE:
+            raise BusinessRuleViolationError("One of the ticked fees is not an open fee of this student. Open the dialog again.")
+    for fid in fine_ids or []:
+        f = await session.get(Fine, fid)
+        if f is None or f.payer_type != FinePayerType.STUDENT or f.payer_id != student_id or f.status not in (FineStatus.PENDING, FineStatus.PENDING_APPROVAL):
+            raise BusinessRuleViolationError("One of the ticked fines is not an open fine of this student. Open the dialog again.")
+
+
+async def cancel_on_leaving(session: AsyncSession, student_id: uuid.UUID, *, fee_ids: list[uuid.UUID], fine_ids: list[uuid.UUID],
+                            why: str, actor_id) -> dict:
+    """Cancel what the office ticked when the student left. A fee: every installment's unpaid part (due or not) is
+    cancelled with a CONCESSION row, and the late fee built up on it is closed off; money already paid on it stays
+    received. A fine: waived (or, if it was still waiting for approval, turned down). Ticked ids that do not belong to
+    this student, or are no longer open, are refused."""
+    from app.core.exceptions import BusinessRuleViolationError
+    from app.fees.assignment_service import FeeStatusCalculator, late_pause, late_rate, lock_assignment, sync_challans
+    from app.fees.repository import FeeAssignmentRepository
+    from app.fines.models import Fine, FinePayerType, FineStatus
+    from app.fines.service import FineService
+
+    why = (why or "").strip()[:150]
+    note = f"{LEAVE_PREFIX} on {institute_today():%d %b %Y}" + (f": {why}" if why else "")
+    out = {"fees": 0, "fees_amount": 0.0, "late_fee_amount": 0.0, "fines": 0, "fines_amount": 0.0}
+    for fid in dict.fromkeys(fee_ids):
+        a = await session.get(FeeAssignment, fid)
+        if a is None or a.payer_type != PayerType.STUDENT or a.payer_id != student_id or a.status != AssignmentStatus.ACTIVE:
+            raise BusinessRuleViolationError("One of the ticked fees is not an open fee of this student. Open the dialog again.")
+        a = await lock_assignment(session, fid)
+        structure = await session.get(FeeStructure, a.fee_structure_id)
+        entries = await FeeAssignmentRepository(session).get_ledger(a.id)
+        now, amount = datetime.now(timezone.utc), 0.0
+        for r in FeeStatusCalculator.installments(entries, None, pause=late_pause(a)):
+            if r["remaining"] <= 0.005:
+                continue
+            session.add(FeeLedgerEntry(fee_assignment_id=a.id, entry_type=LedgerEntryType.CONCESSION, amount=r["remaining"],
+                                       installment_number=r["installment_number"], related_entry_id=r["ledger_entry_id"],
+                                       description=note[:255], created_by=actor_id, created_at=now))
+            amount += r["remaining"]
+        await session.flush()
+        # The late fee built up until today is not owed either: mark it as dealt with on each installment.
+        late = 0.0
+        entries = await FeeAssignmentRepository(session).get_ledger(a.id)
+        debits = {e.id: e for e in entries if e.entry_type == LedgerEntryType.DEBIT}
+        for r in FeeStatusCalculator.installments(entries, late_rate(structure), pause=late_pause(a)):
+            left = r["late_fee"] - r["late_fee_posted"]
+            if left > 0.005 and r["ledger_entry_id"] in debits:
+                debits[r["ledger_entry_id"]].late_fee_charged_amount = r["late_fee"]
+                late += left
+        await session.flush()
+        await sync_challans(session, a)
+        await AuditService(session).log(actor_user_id=actor_id, action="fee.cancelled_on_leaving", entity_type="fee_assignment", entity_id=a.id,
+                                        metadata={"student_id": str(student_id), "amount": round(amount, 2), "late_fee_written_off": round(late, 2), "why": why})
+        out["fees"] += 1
+        out["fees_amount"] += amount
+        out["late_fee_amount"] += late
+    fines = FineService(session)
+    for fid in dict.fromkeys(fine_ids):
+        f = await session.get(Fine, fid)
+        if f is None or f.payer_type != FinePayerType.STUDENT or f.payer_id != student_id or f.status not in (FineStatus.PENDING, FineStatus.PENDING_APPROVAL):
+            raise BusinessRuleViolationError("One of the ticked fines is not an open fine of this student. Open the dialog again.")
+        if f.status == FineStatus.PENDING_APPROVAL:
+            await fines.reject(f.id, actor_id=actor_id, note=note)
+        else:
+            await fines.waive(f.id, actor_id=actor_id, note=note)
+            out["fines_amount"] += float(f.amount)
+        out["fines"] += 1
+    return {k: round(v, 2) if isinstance(v, float) else v for k, v in out.items()}

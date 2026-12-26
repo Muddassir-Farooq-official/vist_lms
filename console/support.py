@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from console import service
+from console import schools, service
 from console.db import DB, now
 
 
@@ -49,7 +49,7 @@ async def sync(db: DB, inst: dict) -> list[str]:
 
 async def sync_all(db: DB) -> list[str]:
     out = []
-    for inst in db.all("SELECT * FROM institutes ORDER BY name"):
+    for inst in schools.lms_only(db.all("SELECT * FROM institutes ORDER BY name")):      # schools have no support tickets yet
         out += await sync(db, inst)
     return out
 

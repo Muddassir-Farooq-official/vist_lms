@@ -68,7 +68,7 @@ def fill(db: DB, inst: dict, text: str, inv: dict | None, stop_on: str | None) -
     if not stop and inst.get("expires_on"):
         from datetime import timedelta
 
-        stop = (date.fromisoformat(inst["expires_on"]) + timedelta(days=int(inst.get("grace_days") or 14) + 1)).isoformat()
+        stop = (date.fromisoformat(inst["expires_on"]) + timedelta(days=service.days_or(inst.get("grace_days"), 14) + 1)).isoformat()
     vals = {"institute": inst["name"], "invoice": inv["number"] if inv else "", "amount": _money(db, inv["left"]) if inv else "",
             "due_date": _d(inv["due_on"]) if inv else "", "stop_date": _d(stop), "contact": inst.get("licence_contact") or ""}
     out = text

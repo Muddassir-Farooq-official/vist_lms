@@ -5056,3 +5056,14 @@ button.att-cal-day { cursor: pointer; }
   #active-loans-table td:last-child:not(:first-child), #requests-table td:last-child { grid-column: 1 / -1; }
   #active-loans-table td:last-child .role-btn, #requests-table td:last-child .role-btn { width: 100%; justify-content: center; }
 }
+
+/* Leaving: choose what to cancel (student sheet, Account → Status) */
+.leave-dues { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border, #e2e8f0); border-radius: 10px; background: var(--surface-2, #f8fafc); }
+.leave-dues h4 { margin: 0 0 4px; font-size: 15px; }
+.leave-dues h5 { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #64748b); }
+.leave-dues .leave-row { align-items: flex-start; font-weight: 500; min-height: 0; padding: 6px 0; }
+.leave-dues .leave-row span { display: flex; flex-direction: column; gap: 2px; }
+.leave-dues .leave-row em { font-style: normal; }
+.leave-dues .leave-row small { color: var(--muted, #64748b); font-weight: 400; }
+.leave-dues .leave-all { border-bottom: 1px solid var(--border, #e2e8f0); }
+.leave-dues-total { margin: 8px 0; font-weight: 600; }

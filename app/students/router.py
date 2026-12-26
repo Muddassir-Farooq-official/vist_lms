@@ -455,11 +455,58 @@ async def change_status(
         from app.core.exceptions import BusinessRuleViolationError
 
         raise BusinessRuleViolationError("Write why (at least a few words): it is kept in the student's status history.")
+    if payload.new_status == StudentStatus.DROPPED:
+        from app.core.exceptions import AuthorizationError
+
+        if payload.cancel_fee_ids and Permissions.FEE_MANAGE not in current_user.permissions:
+            raise AuthorizationError("Cancelling fees needs the accounts office's permission (fee.manage). Untick the fees, or ask them.")
+        if payload.cancel_fine_ids and Permissions.FINE_WAIVE not in current_user.permissions:
+            raise AuthorizationError("Waiving fines needs the fine.waive permission. Untick the fines, or ask an administrator.")
     student = await StudentService(db).change_status(
         student_id, new_status=payload.new_status, reason=payload.reason, actor_id=current_user.id, keep_future_fees=payload.keep_future_fees,
         may_undo=Roles.ADMIN in current_user.roles,
+        cancel_fee_ids=payload.cancel_fee_ids if payload.new_status == StudentStatus.DROPPED else None,
+        cancel_fine_ids=payload.cancel_fine_ids if payload.new_status == StudentStatus.DROPPED else None,
     )
     return await _to_admin_detail(db, student)
+
+
+@router.get("/{student_id}/leaving-dues", summary="What this student still owes, to choose what to cancel when they leave")
+async def leaving_dues(student_id: uuid.UUID, current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)),
+                       db=Depends(get_db)) -> dict:
+    await assert_student_id_in_scope(db, current_user, student_id)
+    from app.fees.status_rules import leaving_dues as dues
+
+    out = await dues(db, student_id)
+    out["can_cancel_fees"] = Permissions.FEE_MANAGE in current_user.permissions
+    out["can_cancel_fines"] = Permissions.FINE_WAIVE in current_user.permissions
+    return out
+
+
+class LeavingCancelIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=300)
+    cancel_fee_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+    cancel_fine_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+
+
+@router.post("/{student_id}/leaving-dues/cancel", summary="Cancel what a student who has already left still owes (the ticked fees and fines)")
+async def cancel_leaving_dues(student_id: uuid.UUID, payload: LeavingCancelIn,
+                              current_user: CurrentUser = Depends(require_permission(Permissions.STUDENT_UPDATE)), db=Depends(get_db)) -> dict:
+    from app.core.exceptions import AuthorizationError, BusinessRuleViolationError
+    from app.fees.status_rules import cancel_on_leaving
+
+    await assert_student_id_in_scope(db, current_user, student_id)
+    student = await StudentService(db).get_student(student_id)
+    if student.status != StudentStatus.DROPPED:
+        raise BusinessRuleViolationError("Only for a student who has left (Dropped). Set the student to Left first.")
+    if not payload.cancel_fee_ids and not payload.cancel_fine_ids:
+        raise BusinessRuleViolationError("Tick at least one fee or fine to cancel.")
+    if payload.cancel_fee_ids and Permissions.FEE_MANAGE not in current_user.permissions:
+        raise AuthorizationError("Cancelling fees needs the accounts office's permission (fee.manage).")
+    if payload.cancel_fine_ids and Permissions.FINE_WAIVE not in current_user.permissions:
+        raise AuthorizationError("Waiving fines needs the fine.waive permission.")
+    return await cancel_on_leaving(db, student_id, fee_ids=payload.cancel_fee_ids, fine_ids=payload.cancel_fine_ids,
+                                   why=payload.reason, actor_id=current_user.id)
 
 
 class MissedFeesIn(BaseModel):

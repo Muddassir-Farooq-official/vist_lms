@@ -9,7 +9,7 @@ import json
 from datetime import date, datetime, timedelta, timezone
 
 from app.licence.catalog import ALL, MODULES
-from console import service
+from console import schools, service
 from console.db import DB, now
 
 EVERY_SECONDS = 3600
@@ -101,11 +101,11 @@ def analyse(db: DB, inst: dict, u: dict | None, today: date | None = None) -> di
 
 
 def overview(db: DB) -> dict:
-    rows = [analyse(db, i, db.get(f"usage:{i['id']}")) for i in db.all("SELECT * FROM institutes ORDER BY name")]
+    rows = [analyse(db, i, db.get(f"usage:{i['id']}")) for i in schools.lms_only(db.all("SELECT * FROM institutes ORDER BY name"))]
     count = lambda kind: sum(1 for r in rows if any(h["kind"] == kind for h in r["hints"]))  # noqa: E731
     return {"institutes": rows, "labels": LABELS, "totals": {"quiet": count("QUIET"), "upsell": count("UPSELL"), "unused": count("UNUSED")}}
 
 
 async def round_once(db: DB) -> None:
-    for inst in db.all("SELECT * FROM institutes ORDER BY name"):
+    for inst in schools.lms_only(db.all("SELECT * FROM institutes ORDER BY name")):     # schools report no module usage yet
         await fetch(db, inst)

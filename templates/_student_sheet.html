@@ -131,6 +131,14 @@
               <button id="save-status" class="role-btn" type="button">Update</button>
             </div>
             <label class="check-row" id="keep-fees-row" hidden><input type="checkbox" id="keep-future-fees" /> Keep the fees not yet due (normally they are cancelled when a student leaves)</label>
+            <div class="leave-dues" id="leave-dues" hidden>
+              <h4>What to cancel</h4>
+              <p class="ss-hint" id="leave-dues-intro">Tick what this student no longer has to pay. Whatever stays unticked is still owed.</p>
+              <label class="check-row leave-all" id="leave-all-row"><input type="checkbox" id="leave-all" checked /> Everything below</label>
+              <div class="leave-dues-list" id="leave-dues-list"></div>
+              <p class="leave-dues-total" id="leave-dues-total"></p>
+              <button id="leave-cancel-btn" class="role-btn danger-btn" type="button" hidden>Cancel the ticked</button>
+            </div>
           </section>
 
           <section class="ss-block">
