@@ -124,6 +124,9 @@ table.lines input { width: 100%; }
 table.lines td.num input { text-align: right; }
 .tabs { display: flex; gap: 4px; } .tabs button { border: 1px solid var(--line, #e4e7ec); background: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .tabs button.on { background: #1d2433; color: #fff; }
+.tabs a { border: 1px solid var(--line, #e4e7ec); background: #fff; border-radius: 999px; padding: 4px 14px; text-decoration: none; color: inherit; }
+.tabs a.on { background: #1d2433; color: #fff; }
+nav.tabs { margin: 0 0 14px; }
 .totals { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 2px 18px; margin: 0; }
 .totals dt { color: #5b6475; text-align: right; } .totals dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .totals dd.big, .totals dt.big { font-weight: 700; font-size: 1.05rem; color: #1d2433; }

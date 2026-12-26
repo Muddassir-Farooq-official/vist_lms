@@ -117,6 +117,7 @@ class DB:
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.executescript(SCHEMA)
+        self._upgrade()
         if new:
             try:
                 os.chmod(path, 0o600)                 # it holds the institutes' keys
@@ -128,6 +129,14 @@ class DB:
             for code, name, mods, note, pos in DEFAULT_PLANS:
                 self.run("INSERT INTO plans (code, name, modules, price_note, position) VALUES (?, ?, ?, ?, ?)",
                          code, name, json.dumps(list(ALL) if mods is None else mods), note, pos)
+
+    def _upgrade(self) -> None:
+        """Columns added after the first version: added once to an existing file (nothing else changes)."""
+        for table, col, ddl in (("institutes", "kind", "kind TEXT NOT NULL DEFAULT 'lms'"),       # 'lms' or 'school' (school_vist)
+                                ("plans", "kind", "kind TEXT NOT NULL DEFAULT 'lms'")):
+            have = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            if col not in have:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")
 
     def run(self, sql: str, *args) -> int:
         with self.lock:

@@ -7,7 +7,7 @@ import hashlib
 import json
 import re
 
-from console import service
+from console import schools, service
 from console.db import DB, now
 
 YT_RE = re.compile(r"(?:youtu\.be/|youtube(?:-nocookie)?\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/|live/|v/))([A-Za-z0-9_-]{11})")
@@ -78,7 +78,7 @@ async def push_all(db: DB, force: bool = False) -> int:
     b = body(db)
     h = hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()
     sent = 0
-    for inst in db.all("SELECT * FROM institutes"):
+    for inst in schools.lms_only(db.all("SELECT * FROM institutes")):                   # schools have no training videos yet
         key = f"videos_hash:{inst['id']}"
         if not force and db.get(key) == h:
             continue

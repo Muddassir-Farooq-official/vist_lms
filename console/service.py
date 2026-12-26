@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 import httpx
 
 from app.licence.catalog import ALL, MODULES
+from console import schools
 from console.db import DB, now
 
 TIMEOUT = 15.0
@@ -65,21 +66,32 @@ def _dt(v) -> datetime | None:
 
 
 # ------------------------------------------------------------------ plans and licences
-def plan_modules(db: DB, plan_code: str | None, extra: list | None) -> list[str] | None:
+def catalog(kind: str) -> tuple[str, ...]:
+    """Every module an institute of this kind can have: the LMS's, or a school's (console/schools.py)."""
+    return schools.ALL if kind == schools.SCHOOL else ALL
+
+
+def plan_modules(db: DB, plan_code: str | None, extra: list | None, kind: str = schools.LMS) -> list[str] | None:
     """The modules an institute gets: its plan's plus any extras. No plan = every module (None)."""
     if not plan_code:
         return None
+    every = catalog(kind)
     p = db.one("SELECT modules FROM plans WHERE code = ?", plan_code)
-    mods = set(json.loads(p["modules"])) if p else set(ALL)
+    mods = set(json.loads(p["modules"])) if p else set(every)
     mods |= set(extra or [])
-    return sorted(m for m in mods if m in ALL)
+    return sorted(m for m in mods if m in every)
+
+
+def days_or(v, default: int) -> int:
+    """warn_days / grace_days: 0 is a real choice (e.g. read-only the day after the end date); only empty means the default."""
+    return default if v is None or v == "" else int(v)
 
 
 def licence_body(db: DB, inst: dict) -> dict:
     plan = db.one("SELECT name FROM plans WHERE code = ?", inst["plan_code"]) if inst.get("plan_code") else None
     return {"customer_name": inst["name"], "plan_code": inst.get("plan_code"), "plan_name": plan["name"] if plan else None,
-            "modules": plan_modules(db, inst.get("plan_code"), json.loads(inst.get("extra_modules") or "[]")),
-            "expires_on": inst.get("expires_on") or None, "warn_days": inst.get("warn_days") or 15, "grace_days": inst.get("grace_days") or 14,
+            "modules": plan_modules(db, inst.get("plan_code"), json.loads(inst.get("extra_modules") or "[]"), schools.kind_of(inst)),
+            "expires_on": inst.get("expires_on") or None, "warn_days": days_or(inst.get("warn_days"), 15), "grace_days": days_or(inst.get("grace_days"), 14),
             "read_only": bool(inst.get("read_only")), "read_only_reason": inst.get("read_only_reason") or None,
             "contact": inst.get("licence_contact") or None}
 
@@ -91,7 +103,10 @@ async def push_licence(db: DB, inst: dict) -> dict:
 
 
 async def push_billing(db: DB, inst: dict, *, notify: dict | None = None, force: bool = False, today=None) -> bool:
-    """Send the institute its invoices when they changed (or with something to tell its administrators). False if not sent."""
+    """Send the institute its invoices when they changed (or with something to tell its administrators). False if not sent.
+    A school keeps its billing here in the console only (school_vist does not show invoices yet)."""
+    if schools.is_school(inst):
+        return False
     from console import billing
 
     body = billing.body_for_institute(db, inst, today)
@@ -116,14 +131,16 @@ def import_licence(db: DB, inst_id: int, lic: dict) -> None:
     if not lic or not lic.get("set"):
         return
     plan = lic.get("plan_code")
+    inst = db.one("SELECT kind FROM institutes WHERE id = ?", inst_id) or {}
+    kind = schools.kind_of(inst)
     if plan and not db.one("SELECT code FROM plans WHERE code = ?", plan):
-        db.run("INSERT INTO plans (code, name, modules, price_note, position) VALUES (?, ?, ?, ?, 99)",
-               plan, lic.get("plan_name") or plan, json.dumps(lic.get("modules") or list(ALL)), "Taken over from an institute")
-    base = set(plan_modules(db, plan, []) or [])
+        db.run("INSERT INTO plans (code, name, modules, price_note, position, kind) VALUES (?, ?, ?, ?, 99, ?)",
+               plan, lic.get("plan_name") or plan, json.dumps(lic.get("modules") or list(catalog(kind))), "Taken over from an institute", kind)
+    base = set(plan_modules(db, plan, [], kind) or [])
     extra = sorted(set(lic.get("modules") or []) - base) if lic.get("modules") is not None else []
     db.run("""UPDATE institutes SET plan_code = ?, extra_modules = ?, expires_on = ?, warn_days = ?, grace_days = ?, read_only = ?,
               read_only_reason = ?, licence_contact = ?, updated_at = ? WHERE id = ?""",
-           plan, json.dumps(extra), lic.get("expires_on"), lic.get("warn_days") or 15, lic.get("grace_days") or 14,
+           plan, json.dumps(extra), lic.get("expires_on"), days_or(lic.get("warn_days"), 15), days_or(lic.get("grace_days"), 14),
            1 if lic.get("read_only") else 0, lic.get("read_only_reason"), lic.get("contact"), now(), inst_id)
 
 
@@ -138,6 +155,10 @@ async def refresh(db: DB, inst: dict, *, record: bool = False) -> dict:
         db.run("""INSERT INTO snapshots (institute_id, taken_at, ok, latency_ms, error, data, last_ok_at) VALUES (?, ?, 1, ?, NULL, ?, ?)
                   ON CONFLICT(institute_id) DO UPDATE SET taken_at = excluded.taken_at, ok = 1, latency_ms = excluded.latency_ms,
                   error = NULL, data = excluded.data, last_ok_at = excluded.last_ok_at""", inst["id"], now(), ms, json.dumps(data, default=str), now())
+        kind = schools.SCHOOL if (data or {}).get("kind") == schools.SCHOOL else schools.LMS
+        if kind != schools.kind_of(inst):                     # a school says so in its status (school_vist 4.3 and newer)
+            db.run("UPDATE institutes SET kind = ? WHERE id = ?", kind, inst["id"])
+            inst["kind"] = kind
     except InstituteError as e:
         db.run("""INSERT INTO snapshots (institute_id, taken_at, ok, latency_ms, error) VALUES (?, ?, 0, NULL, ?)
                   ON CONFLICT(institute_id) DO UPDATE SET taken_at = excluded.taken_at, ok = 0, error = excluded.error""", inst["id"], now(), str(e))
@@ -185,13 +206,14 @@ def problems_for(inst: dict, snap: dict | None, today: date | None = None) -> li
             out.append(("VERIFY", "no restore test in the last 35 days"))
         h = _dt(d.get("helper_last_seen"))
         if h is None or nowdt - h > timedelta(minutes=15):
-            out.append(("HELPER", "the server's helper (sites.sh jobs) has not checked in for 15 minutes: backups and requests wait"))
+            helper = "school_site.sh jobs" if schools.is_school(inst) else "sites.sh jobs"
+            out.append(("HELPER", f"the server's helper ({helper}) has not checked in for 15 minutes: backups and requests wait"))
         for p in ((d.get("server") or {}).get("problems") or [])[:5]:
             out.append(("SERVER", str(p)[:200]))
     lic_exp = _dt(inst.get("expires_on") + "T00:00:00+00:00") if inst.get("expires_on") else None
     if lic_exp is not None:
         days = (lic_exp.date() - today).days
-        grace = inst.get("grace_days") or 14
+        grace = days_or(inst.get("grace_days"), 14)
         if days < -grace:
             out.append(("LICENCE", f"licence ended {-days} days ago: the portal is read-only"))
         elif days < 0:
@@ -211,9 +233,11 @@ def summary(db: DB, inst: dict) -> dict:
     site = next((x for x in (((d.get("server") or {}).get("data") or {}).get("sites") or []) if x.get("name") == inst["slug"]), None) or {}
     mem = srv.get("memory") or {}
     lic = d.get("licence") or {}
-    mods = plan_modules(db, inst.get("plan_code"), json.loads(inst.get("extra_modules") or "[]"))
+    kind = schools.kind_of(inst)
+    every = catalog(kind)
+    mods = plan_modules(db, inst.get("plan_code"), json.loads(inst.get("extra_modules") or "[]"), kind)
     plan = db.one("SELECT name FROM plans WHERE code = ?", inst["plan_code"]) if inst.get("plan_code") else None
-    return {"id": inst["id"], "name": inst["name"], "slug": inst["slug"], "public_url": inst.get("public_url") or d.get("public_url"),
+    return {"id": inst["id"], "name": inst["name"], "slug": inst["slug"], "kind": kind, "public_url": inst.get("public_url") or d.get("public_url"),
             "up": bool(snap and snap["ok"]), "checked_at": (snap or {}).get("taken_at"), "latency_ms": (snap or {}).get("latency_ms"),
             "error": (snap or {}).get("error"), "version": d.get("version"), "counts": d.get("counts") or {},
             "last_backup": (b.get("last_ok") or {}).get("finished_at"), "last_backup_failed": (b.get("last") or {}).get("ok") is False,
@@ -221,7 +245,7 @@ def summary(db: DB, inst: dict) -> dict:
             "disk_used_pct": srv.get("disk_used_pct"), "disk_free": srv.get("disk_free"),
             "memory_used_pct": _mem_pct(mem), "storage_bytes": site.get("storage_bytes"), "cert_expires": site.get("cert_expires"),
             "plan": plan["name"] if plan else ("Every module" if not inst.get("plan_code") else inst["plan_code"]),
-            "modules_on": len(mods) if mods is not None else len(ALL), "modules_total": len(ALL),
+            "modules_on": len(mods) if mods is not None else len(every), "modules_total": len(every),
             "expires_on": inst.get("expires_on"), "read_only": bool(inst.get("read_only")),
             "licence_state": lic.get("state"), "licence_synced": _synced(db, inst, lic),
             "setup": d.get("setup"),
@@ -244,5 +268,6 @@ def _synced(db: DB, inst: dict, lic: dict) -> bool | None:
     return json.dumps(have, sort_keys=True, default=str) == json.dumps(wanted, sort_keys=True, default=str)
 
 
-def module_list() -> list[dict]:
-    return [{"key": k, "label": m["label"], "about": m["about"]} for k, m in MODULES.items()]
+def module_list(kind: str = schools.LMS) -> list[dict]:
+    mods = schools.MODULES if kind == schools.SCHOOL else MODULES
+    return [{"key": k, "label": m["label"], "about": m["about"]} for k, m in mods.items()]

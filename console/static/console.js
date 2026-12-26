@@ -4,7 +4,11 @@
   const $ = function (s, r) { return (r || document).querySelector(s); };
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
-  const page = document.body.getAttribute("data-page");
+  // Schools (school_vist portals) use the same pages as institutes: the list and one portal's page, with their own plans
+  const rawPage = document.body.getAttribute("data-page");
+  const page = rawPage === "schools" ? "overview" : rawPage === "school" ? "institute" : rawPage;
+  const kind = document.body.getAttribute("data-kind") === "school" ? "school" : "lms";
+  const one = kind === "school" ? "/schools/" : "/institutes/";
 
   async function api(method, url, body) {
     const opt = { method: method, credentials: "same-origin", headers: { "X-Console-Request": "1" } };
@@ -61,11 +65,11 @@
 
   // ================================================================ overview
   async function overview() {
-    const d = await api("GET", "/api/overview");
+    const d = await api("GET", "/api/overview?kind=" + kind);
     const t = d.totals;
     $("#ov-sub").textContent = "Checked every " + Math.round(d.poll_seconds / 60) + " minutes · last check " + ago(d.last_round);
     $("#ov-tiles").innerHTML =
-      '<div class="tile"><b>' + t.institutes + "</b><span>institutes</span></div>" +
+      '<div class="tile"><b>' + t.institutes + "</b><span>" + (kind === "school" ? "schools" : "institutes") + "</span></div>" +
       '<div class="tile ' + (t.up === t.institutes ? "good" : "bad") + '"><b>' + t.up + " / " + t.institutes + "</b><span>answering</span></div>" +
       '<div class="tile"><b>' + t.students.toLocaleString() + "</b><span>active students</span></div>" +
       '<div class="tile"><b>' + t.staff.toLocaleString() + "</b><span>staff</span></div>" +
@@ -73,7 +77,7 @@
     $("#ov-empty").hidden = !!d.institutes.length;
     $("#ov-body").innerHTML = d.institutes.map(function (i) {
       const c = i.counts || {};
-      return '<tr class="link" data-href="/institutes/' + i.id + '"><td><b>' + esc(i.name) + "</b><small>" + esc(i.slug) + (i.public_url ? " · " + esc(i.public_url.replace(/^https?:\/\//, "")) : "") + "</small></td>" +
+      return '<tr class="link" data-href="' + one + i.id + '"><td><b>' + esc(i.name) + "</b><small>" + esc(i.slug) + (i.public_url ? " · " + esc(i.public_url.replace(/^https?:\/\//, "")) : "") + "</small></td>" +
         "<td>" + (i.up ? '<span class="pill ok">Up</span><small>' + esc(i.latency_ms) + " ms</small>" : '<span class="pill bad">Down</span><small>' + esc(ago(i.checked_at)) + "</small>") + "</td>" +
         "<td>" + esc(i.version || "—") + "</td><td class=\"num\">" + esc(c.students == null ? "—" : c.students) + '</td><td class="num">' + esc(c.staff == null ? "—" : c.staff) + "</td>" +
         "<td>" + backupCell(i.last_backup, i.last_backup_failed) + "</td>" +
@@ -114,8 +118,8 @@
         if ($("#srv-dlg").open && r.portals.some(function (p) { return p.linking; })) srvT = setTimeout(drawSrv, 10000);
       } catch (err) { $("#srv-err").textContent = err.message; $("#srv-err").hidden = false; }
     }
-    $("#ov-srv").addEventListener("click", function () { $("#srv-err").hidden = true; $("#srv-dlg").showModal(); drawSrv(); });
-    $("#srv-body").addEventListener("click", async function (e) {
+    if ($("#ov-srv")) $("#ov-srv").addEventListener("click", function () { $("#srv-err").hidden = true; $("#srv-dlg").showModal(); drawSrv(); });
+    if ($("#srv-body")) $("#srv-body").addEventListener("click", async function (e) {
       const b = e.target.closest("[data-link]"); if (!b) return;
       b.disabled = true;
       try { await api("POST", "/api/server-portals/" + encodeURIComponent(b.getAttribute("data-link")) + "/link"); await drawSrv(); }
@@ -125,7 +129,7 @@
     $("#add-form").addEventListener("submit", async function (e) {
       e.preventDefault();
       const b = e.submitter; if (b) b.disabled = true;
-      try { const r = await api("POST", "/api/institutes", formData(e.target)); location.href = "/institutes/" + r.id; }
+      try { const r = await api("POST", "/api/institutes", formData(e.target)); location.href = r.page || ("/institutes/" + r.id); }
       catch (err) { $("#add-err").textContent = err.message; $("#add-err").hidden = false; }
       if (b) b.disabled = false;
     });
@@ -160,7 +164,7 @@
   function countMods() { $("#lic-count").textContent = "(" + $$("#lic-mods input:checked").length + " of " + catalog.length + " on)"; }
   async function institute() {
     const id = document.body.getAttribute("data-id");
-    const [d, p] = await Promise.all([api("GET", "/api/institutes/" + id), api("GET", "/api/plans")]);
+    const [d, p] = await Promise.all([api("GET", "/api/institutes/" + id), api("GET", "/api/plans?kind=" + kind)]);
     plans = p.plans; catalog = p.modules; inst = d.institute;
     if ($("#sa-vertex")) {                       // the server's own institute: the hard switch-off is refused; Close the portal works
       const vertex = inst.slug === "vertex";
@@ -221,7 +225,7 @@
       const body = formData(e.target);
       body.extra_modules = $$("#lic-mods input:checked:not(:disabled)").map(function (x) { return x.getAttribute("data-mod"); });
       body.read_only = e.target.read_only.checked;
-      if (body.warn_days == null) body.warn_days = 15; if (body.grace_days == null) body.grace_days = 14;
+      if (body.warn_days == null) body.warn_days = 15; if (body.grace_days == null) body.grace_days = kind === "school" ? 0 : 14;
       const b = e.submitter; if (b) b.disabled = true;
       try { await api("PUT", "/api/institutes/" + id + "/licence", body); toast("Saved and applied at the institute."); await institute(); }
       catch (err) { $("#lic-err").textContent = err.message; $("#lic-err").hidden = false; }
@@ -244,7 +248,7 @@
     $("#cust-remove").addEventListener("click", async function () {
       const typed = window.prompt("This removes " + inst.name + " from the console only; the institute keeps working with its current licence. Type " + inst.slug + " to remove it.");
       if (!typed) return;
-      try { await api("POST", "/api/institutes/" + id + "/remove", { confirm: typed.trim() }); location.href = "/"; } catch (err) { toast(err.message); }
+      try { await api("POST", "/api/institutes/" + id + "/remove", { confirm: typed.trim() }); location.href = kind === "school" ? "/schools" : "/"; } catch (err) { toast(err.message); }
     });
   }
 
@@ -459,7 +463,7 @@
       }).join("");
     } catch (e) { $("#pw-user").innerHTML = '<option value="">' + esc(e.message) + "</option>"; }
     if ($("#tf-user")) $("#tf-user").innerHTML = $("#pw-user").innerHTML;
-    drawMessages(id); drawPackage(id); drawDesigns(id); drawBot(id); drawClosure(id);
+    if (kind !== "school") { drawMessages(id); drawPackage(id); drawDesigns(id); drawBot(id); drawClosure(id); }   // LMS-only controls
   }
   async function drawClosure(id) {
     const st = $("#cl-state"), f = $("#cl-form"), open = $("#cl-open");
@@ -553,81 +557,83 @@
         drawControl(id);
       } catch (err) { $("#tf-err").textContent = err.message; $("#tf-err").hidden = false; }
     });
-    $("#msg-form").addEventListener("submit", async function (e) {
-      e.preventDefault(); $("#msg-err").hidden = true;
-      const b = formData(e.target); b.days = Number(b.days);
-      try { const r = await api("POST", "/api/institutes/" + id + "/messages", b); e.target.reset(); toast("Sent." + (r.told ? " " + r.told + " administrator(s) notified." : "")); drawMessages(id); }
-      catch (err) { $("#msg-err").textContent = err.message; $("#msg-err").hidden = false; }
-    });
-    $("#msg-list").addEventListener("click", async function (e) {
-      const a = e.target.closest("[data-unmsg]"); if (!a) return; e.preventDefault();
-      try { await api("DELETE", "/api/institutes/" + id + "/messages/" + a.getAttribute("data-unmsg")); toast("Taken down."); drawMessages(id); } catch (err) { toast(err.message); }
-    });
-    $("#cl-form").addEventListener("submit", async function (e) {
-      e.preventDefault();
-      const f = e.target, slug = inst ? inst.slug : "";
-      $("#cl-err").hidden = true;
-      if (!f.elements.message.value.trim()) { $("#cl-err").textContent = "Write the message people will see."; $("#cl-err").hidden = false; return; }
-      const t = window.prompt("Close " + slug + "? Everyone sees your message instead of the portal until you reopen it. Type " + slug + " to confirm.");
-      if (!t || t.trim() !== slug) return;
-      try {
-        await api("PUT", "/api/institutes/" + id + "/closure", { closed: true, title: f.elements.title.value.trim(), message: f.elements.message.value.trim(),
-          admins_may_enter: f.elements.admins_may_enter.checked });
-        toast("Closed. People see your message within a few seconds.");
-      } catch (err) { $("#cl-err").textContent = err.message; $("#cl-err").hidden = false; }
-      drawClosure(id);
-    });
-    $("#cl-open").addEventListener("click", async function (e) {
-      e.target.disabled = true;
-      try { await api("PUT", "/api/institutes/" + id + "/closure", { closed: false }); toast("Open again. Everyone can use it within a few seconds."); }
-      catch (err) { $("#cl-err").textContent = err.message; $("#cl-err").hidden = false; }
-      e.target.disabled = false; drawClosure(id);
-    });
-    $("#bot-box").addEventListener("change", async function (e) {
-      if (!e.target || e.target.id !== "bot-on") return;
-      e.target.disabled = true;
-      try { await api("PUT", "/api/institutes/" + id + "/admission-bot", { enabled: e.target.value === "1" }); toast("Saved."); }
-      catch (err) { toast(err.message); }
-      drawBot(id);
-    });
-    $("#ds-box").addEventListener("change", async function (e) {
-      const sel = e.target.closest("[data-design]"); if (!sel) return;
-      sel.disabled = true;
-      try { await api("PUT", "/api/institutes/" + id + "/designs", { key: sel.getAttribute("data-design"), value: sel.value }); toast("Saved. People see it within a minute."); }
-      catch (err) { toast(err.message); }
-      drawDesigns(id);
-    });
-    $("#ac-load").addEventListener("click", async function () {
-      $("#ac-box").textContent = "Loading…";
-      try { drawActivity(await api("GET", "/api/institutes/" + id + "/activity")); } catch (err) { $("#ac-box").textContent = err.message; }
-    });
-    $("#pk-ask").addEventListener("click", async function () {
-      $("#pk-err").hidden = true;
-      try { const r = await api("POST", "/api/institutes/" + id + "/package"); toast(r.already ? "Already being prepared." : "Asked. The server starts within a minute."); drawPackage(id); }
-      catch (err) { $("#pk-err").textContent = err.message; $("#pk-err").hidden = false; }
-    });
-    $("#pk-get").addEventListener("click", async function () {
-      $("#pk-err").hidden = true;
-      try { const r = await api("POST", "/api/institutes/" + id + "/package/unlock", { code: $("#pk-code").value }); $("#pk-code").value = ""; location.href = r.url; setTimeout(function () { drawPackage(id); }, 4000); }
-      catch (err) { $("#pk-err").textContent = err.message; $("#pk-err").hidden = false; }
-    });
-    $$("[data-sa]").forEach(function (b) {
-      b.addEventListener("click", async function () {
-        const act = b.getAttribute("data-sa"), slug = inst ? inst.slug : "";
-        const body = { action: act };
-        if (act === "off" || act === "restart") {
-          const t = window.prompt((act === "off" ? "Switch " + slug + " OFF? Nobody can use it until you switch it on (data kept)." : "Restart " + slug + "? It is unavailable for a few seconds.") + " Type " + slug + " to confirm.");
-          if (!t) return; body.confirm = t.trim();
-        }
-        try { const r = await api("POST", "/api/institutes/" + id + "/server-action", body); toast(r.note); if (act === "logs") setTimeout(loadLogs, 65000); } catch (err) { toast(err.message); }
+    if (kind !== "school") {                    // the LMS-only controls (not on a school's page)
+      $("#msg-form").addEventListener("submit", async function (e) {
+        e.preventDefault(); $("#msg-err").hidden = true;
+        const b = formData(e.target); b.days = Number(b.days);
+        try { const r = await api("POST", "/api/institutes/" + id + "/messages", b); e.target.reset(); toast("Sent." + (r.told ? " " + r.told + " administrator(s) notified." : "")); drawMessages(id); }
+        catch (err) { $("#msg-err").textContent = err.message; $("#msg-err").hidden = false; }
       });
-    });
-    async function loadLogs() {
-      const l = await api("GET", "/api/institutes/" + id + "/logs");
-      $("#lg-meta").textContent = l.taken ? "(" + l.lines + " line(s), taken " + ago(new Date(l.at * 1000).toISOString()) + ")" : "(none taken yet: press Get recent errors)";
-      $("#lg-text").textContent = l.text || "Nothing yet.";
+      $("#msg-list").addEventListener("click", async function (e) {
+        const a = e.target.closest("[data-unmsg]"); if (!a) return; e.preventDefault();
+        try { await api("DELETE", "/api/institutes/" + id + "/messages/" + a.getAttribute("data-unmsg")); toast("Taken down."); drawMessages(id); } catch (err) { toast(err.message); }
+      });
+      $("#cl-form").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const f = e.target, slug = inst ? inst.slug : "";
+        $("#cl-err").hidden = true;
+        if (!f.elements.message.value.trim()) { $("#cl-err").textContent = "Write the message people will see."; $("#cl-err").hidden = false; return; }
+        const t = window.prompt("Close " + slug + "? Everyone sees your message instead of the portal until you reopen it. Type " + slug + " to confirm.");
+        if (!t || t.trim() !== slug) return;
+        try {
+          await api("PUT", "/api/institutes/" + id + "/closure", { closed: true, title: f.elements.title.value.trim(), message: f.elements.message.value.trim(),
+            admins_may_enter: f.elements.admins_may_enter.checked });
+          toast("Closed. People see your message within a few seconds.");
+        } catch (err) { $("#cl-err").textContent = err.message; $("#cl-err").hidden = false; }
+        drawClosure(id);
+      });
+      $("#cl-open").addEventListener("click", async function (e) {
+        e.target.disabled = true;
+        try { await api("PUT", "/api/institutes/" + id + "/closure", { closed: false }); toast("Open again. Everyone can use it within a few seconds."); }
+        catch (err) { $("#cl-err").textContent = err.message; $("#cl-err").hidden = false; }
+        e.target.disabled = false; drawClosure(id);
+      });
+      $("#bot-box").addEventListener("change", async function (e) {
+        if (!e.target || e.target.id !== "bot-on") return;
+        e.target.disabled = true;
+        try { await api("PUT", "/api/institutes/" + id + "/admission-bot", { enabled: e.target.value === "1" }); toast("Saved."); }
+        catch (err) { toast(err.message); }
+        drawBot(id);
+      });
+      $("#ds-box").addEventListener("change", async function (e) {
+        const sel = e.target.closest("[data-design]"); if (!sel) return;
+        sel.disabled = true;
+        try { await api("PUT", "/api/institutes/" + id + "/designs", { key: sel.getAttribute("data-design"), value: sel.value }); toast("Saved. People see it within a minute."); }
+        catch (err) { toast(err.message); }
+        drawDesigns(id);
+      });
+      $("#ac-load").addEventListener("click", async function () {
+        $("#ac-box").textContent = "Loading…";
+        try { drawActivity(await api("GET", "/api/institutes/" + id + "/activity")); } catch (err) { $("#ac-box").textContent = err.message; }
+      });
+      $("#pk-ask").addEventListener("click", async function () {
+        $("#pk-err").hidden = true;
+        try { const r = await api("POST", "/api/institutes/" + id + "/package"); toast(r.already ? "Already being prepared." : "Asked. The server starts within a minute."); drawPackage(id); }
+        catch (err) { $("#pk-err").textContent = err.message; $("#pk-err").hidden = false; }
+      });
+      $("#pk-get").addEventListener("click", async function () {
+        $("#pk-err").hidden = true;
+        try { const r = await api("POST", "/api/institutes/" + id + "/package/unlock", { code: $("#pk-code").value }); $("#pk-code").value = ""; location.href = r.url; setTimeout(function () { drawPackage(id); }, 4000); }
+        catch (err) { $("#pk-err").textContent = err.message; $("#pk-err").hidden = false; }
+      });
+      $$("[data-sa]").forEach(function (b) {
+        b.addEventListener("click", async function () {
+          const act = b.getAttribute("data-sa"), slug = inst ? inst.slug : "";
+          const body = { action: act };
+          if (act === "off" || act === "restart") {
+            const t = window.prompt((act === "off" ? "Switch " + slug + " OFF? Nobody can use it until you switch it on (data kept)." : "Restart " + slug + "? It is unavailable for a few seconds.") + " Type " + slug + " to confirm.");
+            if (!t) return; body.confirm = t.trim();
+          }
+          try { const r = await api("POST", "/api/institutes/" + id + "/server-action", body); toast(r.note); if (act === "logs") setTimeout(loadLogs, 65000); } catch (err) { toast(err.message); }
+        });
+      });
+      async function loadLogs() {
+        const l = await api("GET", "/api/institutes/" + id + "/logs");
+        $("#lg-meta").textContent = l.taken ? "(" + l.lines + " line(s), taken " + ago(new Date(l.at * 1000).toISOString()) + ")" : "(none taken yet: press Get recent errors)";
+        $("#lg-text").textContent = l.text || "Nothing yet.";
+      }
+      loadLogs();
     }
-    loadLogs();
   }
 
   // ================================================================ the server
@@ -915,19 +921,19 @@
 
   // ================================================================ plans
   async function drawPlans() {
-    const d = await api("GET", "/api/plans");
+    const d = await api("GET", "/api/plans?kind=" + kind);
     catalog = d.modules;
     $("#pl-list").innerHTML = d.plans.map(function (p) { return planCard(p); }).join("");
   }
   function planCard(p) {
     return '<section class="card" data-plan="' + esc(p.code) + '"><form class="stack">' +
       '<div class="cols"><label>Name<input name="name" value="' + esc(p.name) + '" required maxlength="60" /></label>' +
-      '<label>Code<input name="code" value="' + esc(p.code) + '"' + (p.institutes != null ? " readonly" : "") + ' required pattern="[a-z][a-z0-9_-]{1,29}" /></label></div>' +
+      '<label>Code<input name="code" value="' + esc(p.code) + '"' + (p.institutes != null ? " readonly" : "") + ' required pattern="[a-z][a-z0-9_\\-]{1,29}" /></label></div>' +
       '<label>Price note<input name="price_note" value="' + esc(p.price_note || "") + '" maxlength="200" /></label>' +
       '<fieldset><legend>Modules</legend><div class="mods">' + catalog.map(function (m) {
         return '<label class="check"><input type="checkbox" data-mod="' + esc(m.key) + '"' + ((p.modules || []).indexOf(m.key) !== -1 ? " checked" : "") + " /><span>" + esc(m.label) + "<small>" + esc(m.about) + "</small></span></label>";
       }).join("") + "</div></fieldset>" +
-      '<div class="row-end"><span class="muted small">' + (p.institutes ? p.institutes + " institute" + (p.institutes === 1 ? "" : "s") + " on this plan" : "No institute on it") + "</span>" +
+      '<div class="row-end"><span class="muted small">' + (p.institutes ? p.institutes + (kind === "school" ? " school" : " institute") + (p.institutes === 1 ? "" : "s") + " on this plan" : (kind === "school" ? "No school on it" : "No institute on it")) + "</span>" +
       (p.institutes ? "" : '<button type="button" class="ghost danger" data-del>Delete</button>') + '<button type="submit" class="primary">Save</button></div></form></section>';
   }
   if (page === "plans") {
@@ -936,7 +942,7 @@
     $("#pl-list").addEventListener("submit", async function (e) {
       e.preventDefault();
       const f = e.target, code = f.code.value.trim();
-      const body = { code: code, name: f.name.value.trim(), price_note: f.price_note.value.trim() || null, modules: $$("input[data-mod]:checked", f).map(function (x) { return x.getAttribute("data-mod"); }) };
+      const body = { code: code, name: f.name.value.trim(), price_note: f.price_note.value.trim() || null, kind: kind, modules: $$("input[data-mod]:checked", f).map(function (x) { return x.getAttribute("data-mod"); }) };
       try { const r = await api("PUT", "/api/plans/" + encodeURIComponent(code), body); toast("Saved" + (r.institutes_updated ? " and applied to " + r.institutes_updated + " institute(s)" : "") + "." + (r.failed.length ? " Not reached: " + r.failed.join("; ") : "")); await drawPlans(); }
       catch (err) { toast(err.message); }
     });
